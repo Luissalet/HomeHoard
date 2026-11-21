@@ -84,6 +84,10 @@
     ]
   },
   "x-family": {
+    "isolated_instance": {
+      "data_env": "HOMEHOARD_DATA_DIR",
+      "port_env": "HOMEHOARD_PORT"
+    },
     "agenda": true,
     "copilot": {
       "provider": "faustus",
