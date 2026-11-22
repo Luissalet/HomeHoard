@@ -58,3 +58,7 @@ The context captures its route, form values, local rows, heading and date before
 ## App Dock
 
 The server can be framed inside the Faustus App Dock: a framed navigation (`iframe`/`frame`, GET only) passes the request guard (`check_request`) when the page that opens it is a known Faustus origin, the same rule as the family's common guard. Foreign origins and `embed`/`object` frames are still rejected. Covered by `bridge/test_http_sync.py::DockFramingTests`.
+
+The bridge test suite (`npm run test:server`) supplies its own loopback Faustus for relay tests and a reserved,
+non-listening port for the 503 checks. Both use a stubbed Hub placement response. The framing test supplies
+its own parent origin and temporary placement cache, so it can run against any local Faustus configuration.

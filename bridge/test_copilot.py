@@ -4,7 +4,9 @@ context builders."""
 import base64
 import http.client
 import json
+import os
 import shutil
+import socket
 import subprocess
 import threading
 import time
@@ -13,10 +15,12 @@ import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from unittest.mock import patch
 
 import inventory
 from helpers_test import Running, make_app, tempdir
 from homehoard_server import copilot as cp
+from homehoard_server.hoard_link import where
 from homehoard_server.hoard_link.copilot_launcher import LAUNCHER_JS
 from homehoard_server.hoard_link.app_bridge import BRIDGE_JS
 from homehoard_server.hoard_link.copilot_stdlib import CopilotRelay
@@ -92,6 +96,9 @@ def call(base, path, method="GET", body=None, headers=None):
 
 class CopilotTest(unittest.TestCase):
     def setUp(self):
+        self.enterContext(patch.dict(os.environ, {"HOARD_COPILOT": "1"}))
+        # An explicit relay URL still permits the production fallback to Hub placement.
+        self.enterContext(patch.object(where, "current", return_value={}))
         self.tmp = tempdir()
         self.fake = FakeFaustus()
         self.app, _, _, _ = make_app(self.tmp.name, mirror=False)
@@ -177,12 +184,15 @@ class CopilotTest(unittest.TestCase):
                                   {"Sec-Fetch-Site": "cross-site", "Sec-Fetch-Mode": "cors"})[0], 403)
 
     def test_faustus_closed_answers_503_not_a_crash(self):
-        self.fake.close()
-        self.app.copilot = cp.install(self.app.paths.data, urls=["http://127.0.0.1:9"], faustus_token="")
-        with Running(self.app) as base:
-            self.assertEqual(call(base, "/api/copilot/info")[0], 503)
-            self.assertEqual(call(base, "/api/copilot/panel.js")[0], 503)
-            self.assertEqual(call(base, "/api/copilot/proxy", "POST", {"path": "/api/chat_stream", "method": "POST", "body": {}})[0], 503)
+        with socket.socket() as offline:
+            # Keep the ephemeral port reserved without listening, so no service can answer.
+            offline.bind(("127.0.0.1", 0))
+            url = f"http://127.0.0.1:{offline.getsockname()[1]}"
+            self.app.copilot = cp.install(self.app.paths.data, urls=[url], faustus_token="")
+            with Running(self.app) as base:
+                self.assertEqual(call(base, "/api/copilot/info")[0], 503)
+                self.assertEqual(call(base, "/api/copilot/panel.js")[0], 503)
+                self.assertEqual(call(base, "/api/copilot/proxy", "POST", {"path": "/api/chat_stream", "method": "POST", "body": {}})[0], 503)
 
     def test_the_off_switch_removes_the_routes_the_launcher_and_the_scripts(self):
         self.app.copilot = None
@@ -190,7 +200,8 @@ class CopilotTest(unittest.TestCase):
             self.assertNotIn(b"launcher.js", call(base, "/")[1])
             self.assertNotIn(b"/copilot.js", call(base, "/")[1])
             self.assertEqual(call(base, "/api/copilot/info")[0], 404)
-            self.assertEqual(call(base, "/api/copilot/proxy", "POST", {"path": "/api/chat_stream"})[0], 404)
+            # Probe route absence without sending a body the HTTP handler will never read.
+            self.assertEqual(call(base, "/api/copilot/proxy", "POST")[0], 404)
             self.assertFalse(json.loads(call(base, "/api/health")[1])["copilot"])
 
     def test_health_reports_the_copilot(self):
@@ -198,35 +209,16 @@ class CopilotTest(unittest.TestCase):
             self.assertTrue(json.loads(call(base, "/api/health")[1])["copilot"])
 
     def test_enabled_reads_the_environment(self):
-        import os
-        old = os.environ.get("HOARD_COPILOT")
-        try:
-            os.environ["HOARD_COPILOT"] = "0"
+        with patch.dict(os.environ, {"HOARD_COPILOT": "0"}):
             self.assertFalse(cp.enabled())
             self.assertIsNone(cp.install(self.app.paths.data))
-            os.environ["HOARD_COPILOT"] = "1"
-            self.assertTrue(cp.enabled())
-        finally:
-            if old is None:
-                os.environ.pop("HOARD_COPILOT", None)
-            else:
-                os.environ["HOARD_COPILOT"] = old
+        self.assertTrue(cp.enabled())
 
     def test_faustus_url_comes_from_the_environment(self):
-        import os
-        saved = {k: os.environ.get(k) for k in ("HOMEHOARD_FAUSTUS_URL", "HOARD_FAUSTUS_TOKEN")}
-        try:
-            os.environ["HOMEHOARD_FAUSTUS_URL"] = "http://127.0.0.1:9"
-            os.environ["HOARD_FAUSTUS_TOKEN"] = "abc"
+        with patch.dict(os.environ, {"HOMEHOARD_FAUSTUS_URL": self.fake.url, "HOARD_FAUSTUS_TOKEN": "abc"}):
             relay = cp.install(self.app.paths.data)
-            self.assertEqual(relay.urls, ("http://127.0.0.1:9",))
-            self.assertEqual(relay.token, "abc")
-        finally:
-            for key, value in saved.items():
-                if value is None:
-                    os.environ.pop(key, None)
-                else:
-                    os.environ[key] = value
+        self.assertEqual(relay.urls, (self.fake.url,))
+        self.assertEqual(relay.token, "abc")
 
     def test_a_multipart_context_is_rewritten_and_the_upload_is_untouched(self):
         boundary = "XB"
