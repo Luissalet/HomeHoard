@@ -192,8 +192,15 @@ class BridgeTest(unittest.TestCase):
                         if (abs(current.create_time() - created) <= 0.01 and Path(current.cwd()).resolve() == root.resolve()
                                 and "fake_lifetime_app" in current.cmdline() and identity
                                 and Path(identity["python"]).resolve() == venv_python.resolve()):
+                            wrapper = current.parent()
+                            if wrapper and (Path(wrapper.exe()).resolve() != venv_python.resolve()
+                                            or "fake_lifetime_app" not in wrapper.cmdline()):
+                                wrapper = None
                             proc.kill_tree(pid, grace_s=0)
-                    except psutil.Error:
+                            if wrapper:
+                                # The Windows venv redirector inherits the log handle until it exits too.
+                                wrapper.wait(timeout=5)
+                    except psutil.NoSuchProcess:
                         pass
 
 
