@@ -5,9 +5,11 @@ import unittest
 import urllib.error
 import urllib.request
 from pathlib import Path
+from unittest.mock import patch
 
 import inventory
 from helpers_test import Running, make_app, sample_records, tempdir
+from homehoard_server.hoard_link import guard
 from test_inventory import fixture
 
 PNG = "data:image/png;base64," + base64.b64encode(b"\x89PNG demo").decode()
@@ -147,10 +149,17 @@ class ServerHttpTest(unittest.TestCase):
 class DockFramingTests(unittest.TestCase):
     def test_framed_navigation_needs_a_known_faustus_parent(self):
         from homehoard_server.app import check_request
+
+        parent = "https://faustus.example.test"
         local = {"Host": "127.0.0.1:5196", "Sec-Fetch-Site": "cross-site", "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Dest": "iframe"}
-        self.assertIsNone(check_request("GET", {**local, "Referer": "http://127.0.0.1:7000/"}))
-        self.assertIsNotNone(check_request("GET", {**local, "Referer": "https://evil.example/"}))
-        self.assertIsNotNone(check_request("GET", {**local, "Sec-Fetch-Dest": "embed", "Referer": "http://127.0.0.1:7000/"}))
+        known = {**local, "Referer": parent + "/"}
+        with tempdir() as tmp:
+            origins = guard.FaustusOrigins(faustus_urls=[parent], cache_path=Path(tmp) / "dock-origins.json")
+            with (patch.object(guard, "_default_faustus_origins", origins),
+                  patch.object(guard, "urlopen", side_effect=ConnectionRefusedError)):
+                self.assertIsNone(check_request("GET", known))
+                self.assertIsNotNone(check_request("GET", {**local, "Referer": "https://evil.example/"}))
+                self.assertIsNotNone(check_request("GET", {**known, "Sec-Fetch-Dest": "embed"}))
 
 
 if __name__ == "__main__":
