@@ -119,7 +119,14 @@ class CopilotTest(unittest.TestCase):
             self.assertEqual(code, 200)
             self.assertEqual((info["app_id"], info["app_name"]), ("homehoard", "HomeHoard"))
             self.assertEqual(info["panel_url"], "/api/copilot/panel.js")
-            self.assertEqual(info["settings_url"], self.fake.url + "/studio/settings")
+            self.assertIsNone(info["settings_url"])
+            self.assertEqual(info["destination"], "unknown")
+            status, body, _ = call(base, "/api/copilot/info?recheck=1")
+            self.assertEqual(status, 200)
+            refreshed = json.loads(body)
+            self.assertEqual(refreshed["destination"], "pc")
+            self.assertEqual(refreshed["settings_url"], self.fake.url + "/studio/settings")
+            self.assertEqual(refreshed["data_space_id"], info["data_space_id"])
             self.assertEqual(info["data_space_id"], (Path(self.app.paths.data) / "copilot-space-id").read_text(encoding="utf-8").strip())
             self.assertEqual(json.loads(call(base, "/api/copilot/info")[1])["data_space_id"], info["data_space_id"])
 
@@ -190,7 +197,12 @@ class CopilotTest(unittest.TestCase):
             url = f"http://127.0.0.1:{offline.getsockname()[1]}"
             self.app.copilot = cp.install(self.app.paths.data, urls=[url], faustus_token="")
             with Running(self.app) as base:
-                self.assertEqual(call(base, "/api/copilot/info")[0], 503)
+                status, body, _ = call(base, "/api/copilot/info")
+                self.assertEqual(status, 200)
+                self.assertEqual(json.loads(body)["destination"], "unknown")
+                status, body, _ = call(base, "/api/copilot/info?recheck=1")
+                self.assertEqual(status, 503)
+                self.assertEqual(json.loads(body)["code"], "copilot_unavailable")
                 self.assertEqual(call(base, "/api/copilot/panel.js")[0], 503)
                 self.assertEqual(call(base, "/api/copilot/proxy", "POST", {"path": "/api/chat_stream", "method": "POST", "body": {}})[0], 503)
 
