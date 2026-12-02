@@ -362,6 +362,35 @@ class GatewayTest(unittest.TestCase):
         self.assertEqual(wait.call_args_list[0].args, (5.0,))
         self.assertFalse(gateway.connected)
 
+    def test_listener_does_not_open_the_bus_after_stop_during_settings_read(self):
+        reading = threading.Event()
+        release = threading.Event()
+        opened = threading.Event()
+
+        def settings():
+            reading.set()
+            if not release.wait(5):
+                raise TimeoutError("test settings were not released")
+            return {"ha_url": "http://127.0.0.1:9", "ha_token": TOKEN}
+
+        def bus(url, token):
+            opened.set()
+            yield {"__connected__": True}
+
+        gateway = HA.Gateway(self.app.paths, settings, bus_factory=bus)
+        gateway.start()
+        try:
+            self.assertTrue(reading.wait(5))
+            gateway.stop()
+        finally:
+            gateway.stop()
+            release.set()
+            gateway._thread.join(5)
+
+        self.assertFalse(gateway._thread.is_alive())
+        self.assertFalse(gateway.connected)
+        self.assertFalse(opened.is_set())
+
     def test_listener_stop_reports_disconnected_and_ignores_late_frame(self):
         waiting = threading.Event()
         release = threading.Event()

@@ -5,6 +5,7 @@ import base64
 import json
 import mimetypes
 import re
+import socket
 import threading
 import time
 import uuid
@@ -34,6 +35,8 @@ LOCAL_HOSTS = ("localhost", "127.0.0.1", "[::1]")
 SAFE_METHODS = ("GET", "HEAD", "OPTIONS")
 MAX_BODY = 20_000_000
 MAX_SYNC_BODY = 80_000_000
+MAX_DISCARDED_BODY = 100_000_000
+BODY_DISCARD_TIMEOUT = 5.0
 UPLOAD_KINDS = ("invoice", "receipt", "warranty", "manual", "contract", "other", "")
 DEFAULT_SETTINGS = {"kafka_mirror": True, "ha_url": "", "ha_token": "", "ha_notify": True, **H3.DEFAULT_SETTINGS}
 HOUSE3D_STATIC = Path(__file__).resolve().parent / "static" / "casa3d"
@@ -293,6 +296,12 @@ class App:
 
 
 # ======================================================================== HTTP
+class _OversizedRequestBody(T.ToolError):
+    def __init__(self, length: int):
+        super().__init__("payload_too_large", "El cuerpo de la petición es demasiado grande.")
+        self.length = length
+
+
 def make_handler(app: App) -> type[BaseHTTPRequestHandler]:
     class Handler(BaseHTTPRequestHandler):
         server_version = "HomeHoard/" + VERSION
@@ -332,13 +341,31 @@ def make_handler(app: App) -> type[BaseHTTPRequestHandler]:
             except ValueError:
                 length = 0
             if length > limit:
-                raise T.ToolError("payload_too_large", "El cuerpo de la petición es demasiado grande.")
+                raise _OversizedRequestBody(length)
             if length <= 0:
                 raise T.ToolError("invalid", "El cuerpo de la petición está vacío.")
             try:
                 return json.loads(self.rfile.read(length))
             except ValueError as exc:
                 raise T.ToolError("invalid", "El cuerpo no es JSON válido.") from exc
+
+        def _discard_rejected_body(self, length: int) -> None:
+            # End the response before draining so the client can read the error while still sending.
+            deadline = time.monotonic() + BODY_DISCARD_TIMEOUT
+            remaining = min(length, MAX_DISCARDED_BODY)
+            try:
+                self.connection.shutdown(socket.SHUT_WR)
+                while remaining:
+                    timeout = deadline - time.monotonic()
+                    if timeout <= 0:
+                        break
+                    self.connection.settimeout(timeout)
+                    chunk = self.rfile.read1(min(65_536, remaining))
+                    if not chunk:
+                        break
+                    remaining -= len(chunk)
+            except OSError:
+                pass
 
         def _bearer_ok(self) -> bool:
             return check_bearer(self.headers.get("Authorization", ""), app.token)
@@ -478,6 +505,9 @@ def make_handler(app: App) -> type[BaseHTTPRequestHandler]:
                     self._json(200, {**result, **app.kafka_status(force=True)})
                 else:
                     self._json(404, {"error": "No encontrado"})
+            except _OversizedRequestBody as exc:
+                self._json(413, exc.to_dict())
+                self._discard_rejected_body(exc.length)
             except T.ToolError as exc:
                 status = {"unknown_tool": 404, "payload_too_large": 413, "upload_write_failed": 500}.get(exc.code, 400)
                 self._json(status, exc.to_dict())

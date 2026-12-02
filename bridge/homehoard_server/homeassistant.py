@@ -518,6 +518,8 @@ class Gateway:
                 if not cfg:
                     self._stop.wait(5.0)
                     continue
+                if self._stop.is_set():
+                    break
                 for data in self._bus_factory(cfg["url"], cfg["token"]):
                     if self._stop.is_set():
                         break

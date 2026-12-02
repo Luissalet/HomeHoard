@@ -97,6 +97,20 @@ class ServerHttpTest(unittest.TestCase):
                     finally:
                         conn.close()
 
+    def test_oversized_import_delivers_413_after_sending_the_body(self):
+        body = b'{"fixture":"' + b"x" * server.MAX_BODY + b'"}'
+        with Running(self.app) as base:
+            port = int(base.rsplit(":", 1)[1])
+            connection = http.client.HTTPConnection("127.0.0.1", port, timeout=30)
+            try:
+                connection.request("POST", "/api/import", body, {"Content-Type": "application/json"})
+                response = connection.getresponse()
+                self.assertEqual((response.status, json.load(response)["code"], response.getheader("Connection")),
+                                 (413, "payload_too_large", "close"))
+            finally:
+                connection.close()
+        self.assertEqual(self.app.store.client_state()["tables"]["items"], [])
+
     def test_kafka_upload_rejects_an_oversized_decoded_file(self):
         self.app.store.merge(sample_records())
         with Running(self.app) as base, patch.object(server.base64, "b64decode", return_value=range(40_000_001)):
