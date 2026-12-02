@@ -1,8 +1,15 @@
 # HomeHoard server HTTP API
 
-`bridge/server.py` listens on `127.0.0.1:5196` by default (`HOMEHOARD_PORT`). Every request passes the family guard:
-loopback `Host`, local `Origin`, no cross-site fetches, no form posts. Use `Authorization: Bearer <token>` for
-`POST /api/agent/call` and `GET /api/family/agenda` (default token file `data/mcp-token`). The tool catalogue and browser routes are available without this token.
+`bridge/server.py` listens on `127.0.0.1:5196` by default (`HOMEHOARD_PORT`). The family guard applies to GET, HEAD and
+POST. It requires a loopback `Host` and checks that any non-null `Origin` is local. Using Fetch Metadata, it allows
+cross-site top-level navigations and framed GET navigations in the [Faustus App Dock](#app-dock). Cross-site API
+fetches and POST form navigations are rejected.
+
+`OPTIONS` has a separate CORS preflight handler. It returns 204 for `/api/` paths with an HTTP origin on
+`localhost` or `127.0.0.1` and an explicit port. Other preflights return 403.
+
+Use `Authorization: Bearer <token>` for `POST /api/agent/call` and `GET /api/family/agenda` (default token file
+`data/mcp-token`). The tool catalogue and browser routes are available without this token.
 
 ## The home
 

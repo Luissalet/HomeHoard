@@ -8,7 +8,7 @@ A fully local home inventory: record where things live and find them by name, ro
 
 HomeHoard keeps a hierarchy of Home > Floor > Room > Furniture > Item, with photos, tags, quantities, appliance data sheets, warranties and maintenance tasks. No account or cloud service is needed.
 
-The HomeHoard server (`python bridge/server.py`, loopback only, `127.0.0.1:5196` by default) stores the inventory and photos, serves the web app and answers Faustus. The web app syncs with it and keeps a browser copy for offline use. The mobile app uses SQLite on the device and transfers its data to the computer through a local JSON export. The interface is in Spanish.
+The HomeHoard server (`python bridge/server.py`, loopback only, `127.0.0.1:5196` by default) stores the inventory and photos, serves the web app and answers Faustus. The web app syncs with it and keeps a browser copy for offline use. The mobile app uses SQLite on the device and transfers its data to the computer through a local JSON export. The interface is in Spanish. The [initial design of the data model, 2D plan and interface](HomeHoard_Spec-Tecnico_ModeloDatos-Plano2D-UI.md) is available as a historical reference in Spanish.
 
 ## What it does
 

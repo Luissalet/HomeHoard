@@ -8,7 +8,7 @@ Inventario doméstico totalmente local: anota dónde está cada cosa y encuéntr
 
 HomeHoard guarda una jerarquía Casa > Planta > Habitación > Mueble > Objeto, con fotos, etiquetas, cantidades, fichas de electrodomésticos, garantías y tareas de mantenimiento. No necesita cuenta ni servicio en la nube.
 
-El servidor de HomeHoard (`python bridge/server.py`, solo en loopback, `127.0.0.1:5196` por defecto) guarda el inventario y las fotos, sirve la aplicación web y responde a Faustus. La web se sincroniza con el servidor y conserva una copia en el navegador para trabajar sin conexión. La app móvil usa SQLite en el dispositivo y transfiere los datos al ordenador mediante una exportación JSON local. La interfaz está en castellano.
+El servidor de HomeHoard (`python bridge/server.py`, solo en loopback, `127.0.0.1:5196` por defecto) guarda el inventario y las fotos, sirve la aplicación web y responde a Faustus. La web se sincroniza con el servidor y conserva una copia en el navegador para trabajar sin conexión. La app móvil usa SQLite en el dispositivo y transfiere los datos al ordenador mediante una exportación JSON local. La interfaz está en castellano. El [diseño inicial del modelo de datos, el plano 2D y la interfaz](HomeHoard_Spec-Tecnico_ModeloDatos-Plano2D-UI.md) se conserva como referencia histórica.
 
 ## Qué hace
 
