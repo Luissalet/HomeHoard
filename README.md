@@ -8,7 +8,7 @@ A fully local home inventory: record where things live and find them by name, ro
 
 HomeHoard keeps a hierarchy of Home > Floor > Room > Furniture > Item, with photos, tags, quantities, appliance data sheets, warranties and maintenance tasks. No account or cloud service is needed.
 
-The computer holds the home. The HomeHoard server (`python bridge/server.py`, loopback only on `127.0.0.1:5196`) keeps the whole inventory and its photos, serves the web app and answers Faustus. The web app syncs with it and keeps an offline copy in the browser. The mobile app uses SQLite on the device and moves its data to the computer through a local JSON export. A detailed design (data model, 2D plan, UI) is in [`HomeHoard_Spec-Tecnico_ModeloDatos-Plano2D-UI.md`](HomeHoard_Spec-Tecnico_ModeloDatos-Plano2D-UI.md) (Spanish).
+The HomeHoard server (`python bridge/server.py`, loopback only, `127.0.0.1:5196` by default) stores the inventory and photos, serves the web app and answers Faustus. The web app syncs with it and keeps a browser copy for offline use. The mobile app uses SQLite on the device and transfers its data to the computer through a local JSON export. The interface is in Spanish.
 
 ## What it does
 
@@ -16,34 +16,34 @@ The computer holds the home. The HomeHoard server (`python bridge/server.py`, lo
 - Quick item entry with a photo, location chosen from context, tags, quantity and favourite flag; duplicate warnings and "save and add another".
 - Accent-insensitive, multiword relevance search across names, notes, tags and locations; an empty search shows favourites and recent items.
 - Quick quantity, move, favourite and delete actions; deletion is undoable (tombstones).
-- Room and furniture views that include nested contents, inventory statistics and manageable tags.
+- Room and furniture views with nested contents. Manage tags and view inventory statistics in Settings (Ajustes).
 - Printable QR labels for items and furniture, with an offline scanner that opens the matching record.
 - Portable JSON backup with embedded photos; older backup versions remain importable.
 - An empty first launch; a sample home loads only when you select it.
 
 **Plan and 3D**
 - Editable SVG floor plan with rooms and furniture: zoom, drag, corner resizing, grid snapping.
-- 3D view of the home built from the saved plan (rooms, furniture, doors, windows). `home_3d_locate` focuses an inventory item and `home_3d_export` saves GLB or OBJ.
+- In the computer’s web app, open **Plano → Casa 3D** or go to `/casa3d`. Walk through or orbit the saved floor plan, find objects, open their records, edit doors and windows, and download a GLB. `home_3d_locate` returns the camera position and a link that opens the view focused on the object. `home_3d_export` saves GLB or OBJ and can send an OBJ to Vulcan's Hoard through the Hub.
 
 **Appliances, warranties and papers**
 - Appliance card per object: brand, model, serial number, purchase date and shop, price, warranty end, manual link, consumables and spare parts, notes.
-- Warranty overview (`/warranties`, `home_warranties`): filter expiring, active, expired or missing date, by horizon, reference date and room; shows days left, recorded source and full location. It reads the stored cards and never infers a legal term.
+- Recorded warranty overview (`/warranties`, `home_warranties`) on the computer: filter by status, reference date, room or furniture, and set a horizon for warranties expiring soon. It shows days left, the recorded source and full location. It reads stored dates without inferring a legal term.
 - Papers in Kafka's Hoard: link invoices, receipts, warranties and manuals to an object, see the warranty status with its basis and citation, upload papers, and search inside linked manuals with page citations.
 
 **Maintenance**
 - Tasks on an object, furniture, room or the home, every N days or months, optionally in a given month. A Mantenimiento tab (overdue, this month, upcoming, by place), mark done with date, note, cost and who, history, pause and fixed dates.
-- Templates state their basis: legal duties name the norm (gas boiler servicing under the RITE regulation, gas installation review, air-conditioning inspection), everything else is presented as advice.
+- Templates marked as legal duties cite the applicable regulation (for example, the RITE for gas boilers and air conditioning). Other templates are marked as advice.
 - Reminders through Kafka: with "Avisar mediante Kafka" on (default) each active task is kept as one Kafka deadline, moved when marked done and closed when deleted or paused; if Kafka or the hub is away the change is queued and retried.
 
 **Packing lists and kits**
 - Compare requested quantities with recorded stock (`home_check_list`): repeated ids are combined and shortages are shown with full locations. The check reads one snapshot and changes nothing.
-- Saved reusable kits (`home_kits`), searchable by name and notes, which can be combined; the **Prepare a kit** page (`/kits`) edits them and checks stock. Temporary collection checkmarks never move stock. See [`docs/PACKING_LISTS.md`](docs/PACKING_LISTS.md) and [`docs/kits-search.md`](docs/kits-search.md).
+- Saved reusable kits (`home_kits`), searchable by name and notes, which can be combined. Open **Preparar un kit** (`/kits`) in the connected web app to edit them and check stock. Temporary collection checkmarks leave stock unchanged. See [packing lists](docs/PACKING_LISTS.md) and [kit search](docs/kits-search.md).
 
 **Purchases**
-- `item_add_from_purchase` files something that was bought (shop, price, date, source reference, warranty paper) idempotently; without a matching place the object goes to a "Por colocar" room. The prefilled form `#/add?name=...` opens the add form with those values.
+- `item_add_from_purchase` records a purchase (shop, price, date, source reference, warranty paper) and reuses an existing item when the source reference and name match. Without a matching place, the tool files it in the «Por colocar» room. In the web app, `#/add?name=...` opens the prefilled form for you to review and save.
 
 **Home Assistant**
-- Connect a Home Assistant instance with its address and a long-lived token (Ajustes > Home Assistant, or the page `/homeassistant`): the token stays on this computer and is never sent back to the browser.
+- On the computer, open **Ajustes → Home Assistant** or go to `/homeassistant` to connect an instance using its address and a long-lived token. The settings API returns only whether the token is set.
 - Entities and states (`ha_list_entities`, `ha_get_state`), filtered by domain and by text, with unit and attributes; service calls (`ha_call_service`) for lights, climate, scripts and the rest.
 - Rules «when X changes to Y, notify or call Z» (`ha_watch`): the server listens to the instance's event bus over WebSocket, and a matching change sends a notification through the family's notifications (toast, ntfy, Telegram or mail, with the hub's quiet hours and limits) and/or calls a service. Rules live in `data/homeassistant-rules.json`, accept a domain wildcard (`light.*`) and a cooldown. The page `/homeassistant` edits the connection, browses the entities, calls a service and manages the rules. See [`docs/HOME_ASSISTANT.md`](docs/HOME_ASSISTANT.md).
 
@@ -52,14 +52,14 @@ The computer holds the home. The HomeHoard server (`python bridge/server.py`, lo
 
 ## Run it
 
-Requires Node.js 18 or newer for the app and Python 3.11+ for the server (standard library only; `pip install -r bridge/requirements.txt` adds `mcp` for the Faustus bridge).
+Use Node.js 18.18 or newer for the app and Python 3.11+ for the server. The server uses the standard library. The stdio MCP bridge requires `mcp`; `pip install -r bridge/requirements.txt` installs `mcp` and `httpx`.
 
 ```sh
 npm install
 npm run build:web
 python bridge/server.py   # http://127.0.0.1:5196
-npm run web     # browser, development; connects to the server when it runs
-npm start       # Expo Go or native build
+npm run web     # browser development on localhost; finds the server on its default port
+npm start       # start the Expo development server
 npm run android
 npm run ios
 ```
@@ -69,8 +69,12 @@ npm run ios
 | `HOMEHOARD_DATA_DIR` | Data folder (default `data/`). |
 | `HOMEHOARD_PORT` | Server port (default `5196`). |
 | `HOMEHOARD_WEB_DIR` | Exported web app (default `bridge/web`). |
-| `HOARD_HUB_URL` | Where the family hub is. |
-| `HOMEHOARD_URL`, `HOMEHOARD_TOKEN_FILE`, `HOMEHOARD_BRIDGE_AUTOSTART` | MCP bridge: server URL, token file, and whether the bridge starts the server. |
+| `HOARD_HUB_URL` | Override the family Hub URL. |
+| `HOMEHOARD_URL`, `HOMEHOARD_TOKEN_FILE` | MCP bridge: local server URL and access token file. `HOMEHOARD_TOKEN` overrides the file. |
+| `HOMEHOARD_BRIDGE_AUTOSTART` | Set to `0` to prevent the MCP bridge from starting the server. |
+| `HOARD_COPILOT` | Set to `0` to disable the Faustus panel. |
+| `HOMEHOARD_FAUSTUS_URL`, `HOARD_FAUSTUS_URL`, `HOARD_FAUSTUS_TOKEN` | Faustus relay settings. The app-specific URL takes precedence over the shared URL. |
+| `HOARD_SKILLS` | Set to `0` to disable the bridge’s skill tools. |
 
 The QR scanner uses `expo-camera`; adding its permission needs a new native build.
 
@@ -79,26 +83,26 @@ The QR scanner uses `expo-camera`; adding its permission needs a new native buil
 - `npm run build:web` exports the web app into `bridge/web/`, served at `/` with deep links.
 - The web app loads the home from the server, keeps `localStorage` as an offline copy, pushes changes (debounced, retried) and polls for changes made by Faustus. Offline it says so and edits wait in the browser.
 - Merge rule: per record the newest `updated_at` wins and a tombstone wins a tie. Photos become server files; the sample home is never sent.
-- Backups from the phone are imported at `http://127.0.0.1:5196/importar` or in Settings > Import (versions 1 to 4, merged with the same rule; a backup without photos never deletes one).
+- Import phone backups (versions 1–4) on the computer at `http://127.0.0.1:5196/importar` or from **Ajustes → Copia de seguridad** in the synced web app. Both merge by record. The `/importar` page preserves existing server photos when the backup omits them. On the phone or in a browser that has never synced, importing from Settings replaces the local inventory.
 
 ## Connect to Faustus and the Hoard family
 
-- **MCP bridge**: `bridge/mcp_server.py` is a stdio bridge that proxies every call to the server with the token in `data/mcp-token`, starts the server when needed, refreshes its tool list, and answers `outcome_unknown` when a write loses its connection so the assistant reads the state before repeating it. The server answers the family contract (`GET /api/agent/tools`, `POST /api/agent/call`). The API reference is in [`docs/API.md`](docs/API.md).
+- **MCP bridge**. `bridge/mcp_server.py` runs over stdio. It refreshes its tool list from `GET /api/agent/tools` and forwards HomeHoard tool calls to `POST /api/agent/call` with the app’s Bearer token (default file `data/mcp-token`). With autostart enabled, fetching the initial catalogue or calling a tool can start the local server. If a write loses its reply, the bridge returns `outcome_unknown` so the agent can read the current state before retrying. See the [HTTP API](docs/API.md).
 - **Tool groups**:
 
 | Area | Tools |
 | --- | --- |
-| Find and read | `home_find_item`, `home_list_location`, `home_item_details`, `home_inventory_status` |
-| Change | `home_add_item`, `item_add_from_purchase`, `home_update_item`, `home_move_item` |
+| Find and read | `home_find_item`, `home_list_location`, `home_item_details` (without `set`), `home_inventory_status` |
+| Change | `home_add_item`, `item_add_from_purchase`, `home_update_item`, `home_move_item`, `home_item_details` (with `set`) |
 | Packing | `home_check_list`, `home_kits` |
 | Warranties and papers | `home_warranties`, `home_item_papers`, `home_manual_search` |
 | Maintenance | `maintenance_list`, `maintenance_add`, `maintenance_done`, `maintenance_update`, `maintenance_delete` (`confirm=true`), `maintenance_templates` |
 | Plan and 3D | `home_plan_openings`, `home_3d_scene`, `home_3d_locate`, `home_3d_export` |
 | Home Assistant | `ha_list_entities`, `ha_get_state`, `ha_call_service`, `ha_watch` |
 
-- **Hub**: papers, manuals and reminders reach Kafka's Hoard through the hub and say plainly when the hub or Kafka is not available. Events: `homehoard.item.created`, `homehoard.maintenance.done`, `homehoard.maintenance.due` and a daily `homehoard.maintenance.upcoming`. The family agenda (`GET /api/family/agenda`) lists maintenance tasks as all-day items, overdue ones with high priority, each with a dedupe key so a hub shows a task once.
-- **Copilot**: every page the server serves has a floating Faustus button. The assistant sees the object, room or furniture you have open (location, data sheet, maintenance tasks), the current page and any text typed and not saved. When a turn ends the page syncs at once and keeps what you typed. Conversation, model and tools live in Faustus; the phone app does not have the panel. The item form sends only the fields you edited, so an agent's concurrent changes are preserved.
-- **Skills**: `household-inventory-and-maintenance` is offered to connecting agents.
+- **Hub**. Papers, manuals and reminders reach Kafka's Hoard through the Hub. HomeHoard reports when the Hub or Kafka is unavailable. It emits `homehoard.item.added`, `homehoard.item.created`, `homehoard.maintenance.done`, `homehoard.maintenance.due` and `homehoard.homeassistant.rule`. It also emits `homehoard.maintenance.upcoming` once a day when there are active tasks overdue or due within seven days. The family agenda (`GET /api/family/agenda`) lists active dated maintenance tasks as all-day entries, with high priority for overdue or legally required tasks and a key to deduplicate them against Kafka reminders.
+- **Copilot**. The server adds a floating Faustus button to the web app, the import and Home Assistant pages, and the standalone 3D page. The panel runs through Faustus and is available in the computer’s browser. For each turn the web app shares the current page, the open object, room or furniture when available, and text from visible form fields. After a turn it requests a sync and preserves the draft. When online, the item form applies only the edited fields to the server record.
+- **Skills**. The manifest requests `household-inventory-and-maintenance`. When the bridge has local skill copies, it adds `skills_list`, `skill_read`, `skills_library` and `skills_assign` to the MCP catalogue.
 
 ## Architecture and checks
 
@@ -109,9 +113,10 @@ One `DataSource` interface has a mobile `expo-sqlite` implementation and a web i
 | `app/`, `src/` | Expo / React Native app and web app |
 | `bridge/` | Python server, MCP bridge and server tests |
 | `shared/` | Maintenance templates |
-| `docs/` | API, packing lists, kit search |
+| `docs/` | HTTP API, Home Assistant, packing lists and kit search |
 | `tests/` | Node tests |
 
+The Node tests use `--experimental-strip-types` and need a Node.js release that supports it.
 ```sh
 npm test
 npm run typecheck

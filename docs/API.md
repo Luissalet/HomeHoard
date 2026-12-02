@@ -1,8 +1,8 @@
 # HomeHoard server HTTP API
 
-`bridge/server.py` listens on `127.0.0.1:5196` (`HOMEHOARD_PORT`). Every request passes the family guard: loopback
-`Host`, local `Origin`, no cross-site fetches, no form posts. The agent routes need `Authorization: Bearer <token>`
-(`data/mcp-token`); the web app's own routes need none.
+`bridge/server.py` listens on `127.0.0.1:5196` by default (`HOMEHOARD_PORT`). Every request passes the family guard:
+loopback `Host`, local `Origin`, no cross-site fetches, no form posts. Use `Authorization: Bearer <token>` for
+`POST /api/agent/call` and `GET /api/family/agenda` (default token file `data/mcp-token`). The tool catalogue and browser routes are available without this token.
 
 ## The home
 
@@ -13,7 +13,7 @@
 | `GET /api/home/version` | `{version, instance}`, cheap to poll |
 | `POST /api/home/sync` | `{base_version, records, photos}`: merge the web app's changes (the most recent change of each record wins) and return the new state |
 | `POST /api/home/item-patch` | `{id, patch}`: atomically change only submitted item fields on the current computer row; returns `{ok, state}`. Fields: `name`, `description`, `quantity`, `room_id`, `container_id`, `photo_uri`, `favorite`, `tagIds`; null and empty tag lists retain their clearing meaning. Photos use the existing data-image or stored-photo representation. |
-| `POST /api/import` | import a JSON backup |
+| `POST /api/import` | merge a JSON backup (versions 1–4) by record and preserve existing server photos when the backup omits them |
 | `GET /photos/<id>` | an object's photo |
 | `GET /importar` | the import page |
 | `GET /api/settings`, `POST /api/settings` | `kafka_mirror`, `wall_height_cm`, `infer_doors`, `ha_url`, `ha_token`, `ha_notify`. The Home Assistant token is never returned: it comes back empty with `ha_token_set` |
@@ -22,6 +22,18 @@
 | `GET /api/kafka/status`, `POST /api/kafka/search`, `/api/kafka/upload`, `/api/kafka/mirror/run` | papers and reminders through the hub |
 | `GET /api/maintenance/templates` | maintenance templates |
 | `POST /api/ui/call` | `{tool, arguments}`: the web app runs a tool without the token |
+
+## House in 3D
+
+| Route | What it does |
+|---|---|
+| `GET /casa3d` | browser viewer. `?objeto=<id>` focuses an item and `?embed=1` opens the embedded view |
+| `GET /api/house3d/scene` | full geometry, optionally for `?home=<id or name>` |
+| `GET /api/house3d/locate` | search by `q` or item ID and return matches with camera positions and links |
+| `GET /api/house3d/export.glb`, `GET /api/house3d/export.obj` | download the model. Optional query fields are `home`, `items` and `scale` (OBJ only) |
+| `POST /api/house3d/export` | save a model under the data directory. Accepts the same arguments as `home_3d_export` |
+| `GET /api/house3d/vulcan` | whether Vulcan's Hoard can accept an export through the Hub |
+| `POST /api/house3d/openings` | read or edit doors, windows and wall settings. Accepts the same arguments as `home_plan_openings` |
 
 ## Agent
 
@@ -40,18 +52,18 @@ guard as everything above, no token (like the web app).
 |---|---|
 | `GET /api/copilot/info` | `{app_id: "homehoard", app_name, data_space_id, panel_url, server, tool_server_id, settings_url}`; the data space id is stable (`data/copilot-space-id`); 503 when Faustus cannot be reached |
 | `GET /api/copilot/panel.js` | the `<faustus-chat>` element, served by Faustus through the relay |
-| `POST /api/copilot/proxy` | `{path, method, headers?, body? \| raw_body?, content_type?}` to Faustus; chat turns stream as Server-Sent Events (chunked); the Faustus token stays on the server, `origin.app_id` / `data_space_id` are forced; only `/api/hoard-copilot/`, `/api/chat/`, `/api/session(s)` and `/api/chat_stream` paths are allowed (no `..`, no encoded dots, no `//`), anything else answers 400 |
+| `POST /api/copilot/proxy` | `{path, method, headers?, body? \| raw_body?, content_type?}` to Faustus. Chat turns stream as Server-Sent Events. The Faustus token stays on the server and the relay supplies the origin. Allowed paths include `/api/hoard-copilot/`, `/api/chat/`, `/api/session/`, `/api/sessions/` and the exact endpoints `/api/session`, `/api/sessions`, `/api/chat_stream` and `/api/upload` |
 | `GET /api/copilot/launcher.js` | the floating button and side panel script |
 | `GET /copilot.js` | the page script (`window.hoardCopilot`) |
 
-Every HTML page the server serves (the web export, its single-page fallback, `/importar`) gets the page script and the
-launcher added before `</body>`.
+With the relay enabled, the server adds the page script and launcher before `</body>` on the exported web app and its
+single-page fallback, `/importar`, `/homeassistant` and the standalone 3D viewer.
 
 The page side is `window.hoardCopilot` (`bridge/homehoard_server/static/copilot.js`): `context(base)` returns `project`
 (the home), `active_objects` (the open object, room or furniture, read from `GET /api/home`) and `view` (`page`,
-`summary`, `view.editor`); `onTurnEnd(detail)` makes the app sync with the computer at once.
+`summary`, `view.editor`). After each turn it requests a browser sync with the computer.
 
-An unknown URL id with no computer or browser row has no active object. A verified row in the browser's persisted offline store may be sent with `unsynced: true`. The item form compares against its saved baseline, preserves dirty fields as native updates arrive, and sends only edited fields through the atomic patch route while online. A later edit during Save remains on screen for the next Save. Existing offline/local record synchronization stays available; the 19 native MCP tools retain their catalogue.
+An unknown URL id with no computer or browser row has no active object. A verified row in the browser's persisted offline store may be sent with `unsynced: true`. The item form compares against its saved baseline, preserves dirty fields as native updates arrive, and sends only edited fields through the atomic patch route while online. A later edit during Save remains on screen for the next Save. The offline and local record paths use the usual record merge on reconnection.
 
 The context captures its route, form values, local rows, heading and date before awaiting the computer. Navigating during that read does not replace the original turn's screen or pending draft; the next context request reads the new screen.
 

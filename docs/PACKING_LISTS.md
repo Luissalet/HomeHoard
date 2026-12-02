@@ -69,11 +69,11 @@ without silently substituting another object. Renaming or correcting a kit
 does not move objects, reserve them or deduct stock. The connected web editor
 has temporary collection checkmarks; no packing-run history is stored.
 
-Kits use the normal record merge (`updated_at`, tombstone wins an exact tie),
-web sync and version **4** portable backups. Versions 1–3 remain importable.
-The native SQLite adapter retains kit records through import/export; mobile
-still exchanges JSON rather than syncing with the computer. In the connected
-web app, Home → **Prepare a kit** opens `/kits`. Search inventory objects, edit
+Kits use the normal record merge (`updated_at`, tombstone wins an exact tie)
+and web sync. Portable exports from the app are version **3** and include kit
+records. Versions 1–4 are importable. The native SQLite adapter retains kit
+records through import and export and transfers data by JSON. In the connected
+web app, **Inicio → Preparar un kit** opens `/kits`. Search inventory objects, edit
 quantities and notes, save or reopen a kit, and check the draft without saving.
 The result shows the current recorded stock, deficits and full locations.
 Collection checkmarks count the available units, including the available part
