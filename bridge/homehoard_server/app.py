@@ -263,15 +263,19 @@ class App:
             content = base64.b64decode(raw, validate=True)
         except (ValueError, TypeError) as exc:
             raise T.ToolError("invalid", "El archivo no llegó bien.") from exc
-        if not content or len(content) > 40_000_000:
-            raise T.ToolError("invalid", "El archivo está vacío o es demasiado grande (máximo 40 MB).")
+        if not content:
+            raise T.ToolError("invalid", "El archivo está vacío.")
+        if len(content) > 40_000_000:
+            raise T.ToolError("payload_too_large", "El archivo es demasiado grande (máximo 40 MB).")
         folder = self.paths.outbox
-        folder.mkdir(parents=True, exist_ok=True)
         path = folder / f"{uuid.uuid4().hex[:8]}-{name}"
-        path.write_bytes(content)
         try:
+            folder.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(content)
             r = self.kafka.call("doc_add_file", {"path": str(path.resolve()), **({"kind": kind} if kind else {}),
                                                  "item": (item.get("name") or "")[:160]}, timeout=180)
+        except OSError as exc:
+            raise T.ToolError("upload_write_failed", "No se pudo preparar el archivo para subirlo.") from exc
         finally:
             try:
                 path.unlink()
@@ -316,15 +320,21 @@ def make_handler(app: App) -> type[BaseHTTPRequestHandler]:
                 self.wfile.write(body)
 
         def _json(self, code: int, payload: Any) -> None:
-            self._send(code, json.dumps(payload, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8", {"Cache-Control": "no-store"})
+            headers = {"Cache-Control": "no-store"}
+            if code == 413:
+                self.close_connection = True
+                headers["Connection"] = "close"
+            self._send(code, json.dumps(payload, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8", headers)
 
         def _body(self, limit: int = MAX_BODY) -> Any:
             try:
                 length = int(self.headers.get("Content-Length", "0"))
             except ValueError:
                 length = 0
-            if length <= 0 or length > limit:
-                raise T.ToolError("invalid", "El cuerpo de la petición está vacío o es demasiado grande.")
+            if length > limit:
+                raise T.ToolError("payload_too_large", "El cuerpo de la petición es demasiado grande.")
+            if length <= 0:
+                raise T.ToolError("invalid", "El cuerpo de la petición está vacío.")
             try:
                 return json.loads(self.rfile.read(length))
             except ValueError as exc:
@@ -469,7 +479,8 @@ def make_handler(app: App) -> type[BaseHTTPRequestHandler]:
                 else:
                     self._json(404, {"error": "No encontrado"})
             except T.ToolError as exc:
-                self._json(404 if exc.code == "unknown_tool" else 400, exc.to_dict())
+                status = {"unknown_tool": 404, "payload_too_large": 413, "upload_write_failed": 500}.get(exc.code, 400)
+                self._json(status, exc.to_dict())
             except ValueError as exc:
                 self._json(400, {"error": str(exc)})
 
@@ -584,14 +595,16 @@ def serve(app: Optional[App] = None, *, host: str = "127.0.0.1") -> None:
     app = app or App()
     server = ThreadingHTTPServer((host, app.port), make_handler(app))
     server.daemon_threads = True
-    app.start_background()
     try:
-        write_url(app.paths.data / "url", f"http://127.0.0.1:{app.port}")
-    except OSError:
-        pass
-    print(f"HomeHoard: http://127.0.0.1:{app.port}", flush=True)
-    try:
+        app.start_background()
+        try:
+            write_url(app.paths.data / "url", f"http://127.0.0.1:{app.port}")
+        except OSError:
+            pass
+        print(f"HomeHoard: http://127.0.0.1:{app.port}", flush=True)
         server.serve_forever()
     finally:
+        app.ha.stop()
         if app.mirror:
             app.mirror.stop()
+        server.server_close()

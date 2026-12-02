@@ -9,6 +9,7 @@ from unittest.mock import patch
 
 import inventory
 from helpers_test import Running, make_app, sample_records, tempdir
+from homehoard_server import app as server
 from homehoard_server.hoard_link import guard
 from test_inventory import fixture
 
@@ -76,6 +77,62 @@ class ServerHttpTest(unittest.TestCase):
             self.assertIn("maintenance_tasks", state["tables"])
             status, body = post(base + "/api/home/sync", {"records": "nada"})
             self.assertEqual(status, 400)
+
+    def test_oversized_request_closes_the_connection_without_reading_body(self):
+        with Running(self.app) as base:
+            port = int(base.rsplit(":", 1)[1])
+            for endpoint, size in (
+                ("/api/import", server.MAX_BODY + 1),
+                ("/api/home/sync", server.MAX_SYNC_BODY + 1),
+                ("/api/kafka/upload", 60_000_001),
+            ):
+                with self.subTest(endpoint=endpoint):
+                    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+                    try:
+                        conn.request("POST", endpoint, headers={"Content-Length": str(size)})
+                        response = conn.getresponse()
+                        body = json.load(response)
+                        self.assertEqual((response.status, body["code"], response.getheader("Connection")),
+                                         (413, "payload_too_large", "close"))
+                    finally:
+                        conn.close()
+
+    def test_kafka_upload_rejects_an_oversized_decoded_file(self):
+        self.app.store.merge(sample_records())
+        with Running(self.app) as base, patch.object(server.base64, "b64decode", return_value=range(40_000_001)):
+            code, body = post(base + "/api/kafka/upload",
+                              {"item_id": "torch", "filename": "fixture.pdf", "data": "AA=="})
+        self.assertEqual((code, body["code"]), (413, "payload_too_large"))
+        self.assertFalse(self.app.paths.outbox.exists())
+        self.assertEqual(self.kafka.calls, [])
+
+    def test_kafka_upload_cleans_up_if_writing_the_staging_file_fails(self):
+        self.app.store.merge(sample_records())
+        write_bytes = Path.write_bytes
+
+        def fail_after_partial_write(path, data):
+            write_bytes(path, data[:1])
+            raise OSError("simulated disk failure")
+
+        with Running(self.app) as base, patch.object(Path, "write_bytes", fail_after_partial_write):
+            payload = {"item_id": "torch", "filename": "fixture.pdf", "data": "Zml4dHVyZQ=="}
+            try:
+                code, body = post(base + "/api/kafka/upload", payload)
+            except http.client.RemoteDisconnected:
+                code, body = None, {}
+        self.assertEqual(list(self.app.paths.outbox.iterdir()), [])
+        self.assertEqual(self.kafka.calls, [])
+        self.assertEqual((code, body.get("code")), (500, "upload_write_failed"))
+
+    def test_http_server_stops_the_listener_and_closes_its_socket(self):
+        with patch.object(server, "ThreadingHTTPServer") as make_httpd, \
+             patch.object(self.app, "start_background"), \
+             patch.object(self.app.ha, "stop") as stop:
+            make_httpd.return_value.serve_forever.side_effect = KeyboardInterrupt
+            with self.assertRaises(KeyboardInterrupt):
+                server.serve(self.app)
+        stop.assert_called_once()
+        make_httpd.return_value.server_close.assert_called_once()
 
     def test_guard_rejects_foreign_hosts_origins_and_cross_site_requests(self):
         with Running(self.app) as base:

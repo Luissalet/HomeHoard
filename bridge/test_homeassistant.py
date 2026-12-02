@@ -13,6 +13,7 @@ import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from unittest.mock import patch
 
 import inventory
 from helpers_test import Running, make_app, tempdir
@@ -342,6 +343,53 @@ class GatewayTest(unittest.TestCase):
                 self.assertEqual(gateway.events()[0]["entity_id"], "sensor.salon_temperature")
             finally:
                 gateway.stop()
+
+    def test_listener_recovers_after_a_settings_error(self):
+        values = {"ha_url": "http://127.0.0.1:9", "ha_token": TOKEN}
+        errors = []
+
+        def bus(url, token):
+            errors.append(gateway.last_error)
+            gateway.stop()
+            return iter(())
+
+        gateway = HA.Gateway(self.app.paths, lambda: values, bus_factory=bus)
+        with patch.object(gateway, "settings", side_effect=[OSError("settings unavailable"), values]), \
+             patch.object(gateway._stop, "wait", return_value=False) as wait:
+            gateway._loop()
+
+        self.assertEqual(errors, ["OSError: settings unavailable"])
+        self.assertEqual(wait.call_args_list[0].args, (5.0,))
+        self.assertFalse(gateway.connected)
+
+    def test_listener_stop_reports_disconnected_and_ignores_late_frame(self):
+        waiting = threading.Event()
+        release = threading.Event()
+
+        def bus(url, token):
+            yield {}
+            waiting.set()
+            if release.wait(5):
+                yield {"entity_id": "sensor.synthetic", "new_state": {"state": "late"}}
+
+        gateway = HA.Gateway(
+            self.app.paths,
+            lambda: {"ha_url": "http://127.0.0.1:9", "ha_token": TOKEN},
+            bus_factory=bus,
+        )
+        gateway.start()
+        try:
+            self.assertTrue(waiting.wait(5))
+            self.assertTrue(gateway.connected)
+            gateway.stop()
+            connected_after_stop = gateway.connected
+        finally:
+            gateway.stop()
+            release.set()
+            gateway._thread.join(5)
+
+        self.assertFalse(gateway._thread.is_alive())
+        self.assertEqual((connected_after_stop, gateway.events()), (False, []))
 
     def test_status_says_what_is_missing_and_what_answers(self):
         gateway = self.gateway("")

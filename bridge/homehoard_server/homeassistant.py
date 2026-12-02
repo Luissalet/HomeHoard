@@ -343,7 +343,7 @@ class Gateway:
         self._thread: Optional[threading.Thread] = None
         self._states: tuple[float, list[dict[str, Any]]] = (0.0, [])
         self._events: list[dict[str, Any]] = []
-        self.connected = False
+        self._connected = False
         self.last_error = ""
         self.last_event: Optional[dict[str, Any]] = None
         self.last_notify: dict[str, Any] = {}
@@ -503,20 +503,25 @@ class Gateway:
             self._thread = threading.Thread(target=self._loop, name="homehoard-homeassistant", daemon=True)
             self._thread.start()
 
+    @property
+    def connected(self) -> bool:
+        return self._connected and not self._stop.is_set()
+
     def stop(self) -> None:
         self._stop.set()
 
     def _loop(self) -> None:
         backoff = 5.0
         while not self._stop.is_set():
-            cfg = self.config()
-            if not cfg:
-                self.connected = False
-                self._stop.wait(5.0)
-                continue
             try:
+                cfg = self.config()
+                if not cfg:
+                    self._stop.wait(5.0)
+                    continue
                 for data in self._bus_factory(cfg["url"], cfg["token"]):
-                    self.connected = True
+                    if self._stop.is_set():
+                        break
+                    self._connected = True
                     self.last_error = ""
                     backoff = 5.0
                     self.handle_event(data)
@@ -525,7 +530,7 @@ class Gateway:
             except Exception as exc:  # noqa: BLE001 — the bus reconnects; the reason is shown in the status
                 self.last_error = f"{type(exc).__name__}: {exc}"
             finally:
-                self.connected = False
+                self._connected = False
             self._stop.wait(backoff)
             backoff = min(backoff * 2, 60.0)
 
