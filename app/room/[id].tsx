@@ -138,6 +138,11 @@ export default function RoomScreen() {
         <View style={{ height: space(2) }} />
         <SectionTitle>Objetos sueltos</SectionTitle>
         <Button
+          label={Intl.DateTimeFormat().resolvedOptions().locale.startsWith('en') ? 'Count stock' : 'Recontar existencias'}
+          variant="ghost"
+          onPress={() => router.push({ pathname: '/stocktake', params: { location: id } })}
+        />
+        <Button
           label={Intl.DateTimeFormat().resolvedOptions().locale.startsWith('en') ? 'Move items from here' : 'Mover objetos de aquí'}
           variant="ghost"
           onPress={() => router.push({ pathname: '/(tabs)/search', params: { scope: id, kind: 'room' } })}

@@ -121,3 +121,16 @@ class HouseholdWorkflowsTest(unittest.TestCase):
             self.assertEqual(tools.call(app.ctx, "home_purchase_inbox", {})["room"]["uri"], received["room"]["uri"])
             tools.call(app.ctx, "home_move_items", {"items": [purchase["item_id"]], "location": "drawer"})
             self.assertEqual(tools.call(app.ctx, "home_purchase_inbox", {})["count"], 0)
+
+    def test_stocktake_keeps_lent_units_and_updates_only_items_still_in_place(self):
+        with tempdir() as tmp:
+            app, *_ = make_app(tmp, mirror=False)
+            app.store.merge(sample_records(), origin="app")
+            tools.call(app.ctx, "home_loans", {"action": "lend", "item": "torch", "borrower": "Demo"})
+            before = tools.call(app.ctx, "home_stocktake", {"location": "shelf"})
+            self.assertEqual([(row["id"], row["available"], row["loaned"]) for row in before["items"]], [("torch", 0, 1)])
+            result = tools.call(app.ctx, "home_stocktake", {"location": "shelf", "counts": {"torch": 3, "washer": 0}})
+            self.assertEqual((result["updated"], result["missing"]), (["torch"], ["washer"]))
+            self.assertEqual((result["items"][0]["quantity"], result["items"][0]["available"]), (4, 3))
+            self.assertEqual(app.store.get("items", "torch")["container_id"], "redbox")
+            self.assertEqual(app.store.get("items", "washer")["quantity"], 1)

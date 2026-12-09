@@ -156,14 +156,14 @@ def find(query: str, limit: int = 5) -> dict:
     return {"status": "found" if found else "not_found", "query": query, "matches": found, "exported_at": snapshot.get("exported_at"), "message": "Objeto no encontrado en el inventario de HomeHoard." if not found else None}
 
 
-def list_location(location: str, offset: int = 0, limit: int = 50) -> dict:
+def list_location(location: str, offset: int = 0, limit: int | None = 50) -> dict:
     """List the complete contents of one room or container, with pagination."""
     snapshot = load()
     if snapshot is None:
         return {"status": "no_snapshot", "locations": [], "items": []}
     if not isinstance(location, str) or not location.strip():
         return {"status": "empty_location", "locations": [], "items": []}
-    if not isinstance(offset, int) or isinstance(offset, bool) or offset < 0 or not isinstance(limit, int) or isinstance(limit, bool) or not 1 <= limit <= 100:
+    if not isinstance(offset, int) or isinstance(offset, bool) or offset < 0 or (limit is not None and (not isinstance(limit, int) or isinstance(limit, bool) or not 1 <= limit <= 100)):
         raise ValueError("offset debe ser >= 0 y limit debe estar entre 1 y 100")
 
     data = snapshot["data"]
@@ -242,4 +242,4 @@ def list_location(location: str, offset: int = 0, limit: int = 50) -> dict:
     items.sort(key=lambda item: (normalized(str(item["name"])), str(item["id"])))
     return {"status": "found", "location": selected, "total_items": len(items),
             "total_quantity": sum(item["quantity"] for item in items), "offset": offset,
-            "items": items[offset:offset + limit], "exported_at": snapshot.get("exported_at")}
+            "items": items[offset:None if limit is None else offset + limit], "exported_at": snapshot.get("exported_at")}

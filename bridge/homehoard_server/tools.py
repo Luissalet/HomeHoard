@@ -311,6 +311,40 @@ def t_list_location(ctx: Ctx, a: dict[str, Any]) -> dict[str, Any]:
         raise ToolError("invalid", str(exc)) from exc
 
 
+def t_stocktake(ctx: Ctx, a: dict[str, Any]) -> dict[str, Any]:
+    ref = _arg(a, "location", str, required=True)
+    counts = _arg(a, "counts", dict, {})
+    if any(type(units) is not int or units < 0 for units in counts.values()):
+        raise ToolError("invalid", "Indica un número entero de unidades contadas, incluido cero.")
+    with ctx.store.lock:
+        listed = inventory.list_location(ref, limit=None)
+        if listed["status"] != "found":
+            _resolve_location(ctx, ref)
+        place = listed["location"]
+        loaned = _loaned_quantities(ctx)
+        rows = {row["id"]: row for row in listed["items"]}
+        changes = []
+        for rid, available in counts.items():
+            if rid not in rows:
+                continue
+            row = rows[rid]
+            total = available + loaned.get(rid, 0)
+            if total == row["quantity"]:
+                continue
+            record = ctx.store.get("items", rid)
+            changes.append({**record, "quantity": total,
+                            "updated_at": max(ctx.now_ms(), (record.get("updated_at") or 0) + 1)})
+            row["quantity"] = total
+        if changes:
+            ctx.store.merge({"items": changes}, origin="tool")
+        for rid, row in rows.items():
+            row["loaned"] = loaned.get(rid, 0)
+            row["available"] = _available(row["quantity"], row["loaned"])
+            row["uri"] = address("item", rid)
+        return {"location": {**place, "uri": address(place["kind"], place["id"])}, "items": list(rows.values()),
+                "updated": [row["id"] for row in changes], "missing": [rid for rid in counts if rid not in rows]}
+
+
 def _loaned_quantities(ctx: Ctx) -> dict[str, int]:
     totals: dict[str, int] = {}
     for loan in ctx.store.alive("item_loans"):
@@ -1629,6 +1663,11 @@ TOOLS: list[Tool] = [
                                  "Search contacts; publish for a loan ID; close the linked commitment after recording the full return.",
                                  "contacto de préstamo, compromiso de devolución, loan commitment"),
          _obj({"action": S("Operation", enum=["search", "publish", "close"]), "query": S("Contact name"), "loan": S("Loan ID")}), False, t_loan_contact),
+    Tool("home_stocktake", _d("Review and reconcile available stock in a room or nested container.",
+                              "Lists all items with available and lent units. Pass counts keyed by item ID to set physically counted units.",
+                              "recuento de existencias, revisar inventario, count stock"),
+         _obj({"location": LOCATION, "counts": {"type": "object", "additionalProperties": I("Physically counted units", minimum=0)}},
+              ("location",)), False, t_stocktake),
     Tool("home_update_item", _d("Change an object: name, quantity, note, place, tags, favorite. Editar un objeto del inventario.",
                                 "Only the fields given change; tags replace the object's tags. Returns the new state.",
                                 "cambia el nombre, ahora tengo 3, quita la etiqueta, marca como favorito"),
