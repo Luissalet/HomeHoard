@@ -6,6 +6,7 @@ import json
 import re
 import threading
 import uuid
+from urllib.parse import quote
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -18,7 +19,7 @@ from . import house3d_export as HX
 from . import maintenance as MT
 from .bundle import link_id
 from .family_related import address
-from .hoard_link import fam_refs, family
+from .hoard_link import fam_know, fam_refs, family
 from .hoard_link.atomic import write_bytes_atomic
 from .kafka import KafkaLink, KafkaMirror
 
@@ -405,6 +406,26 @@ def t_restock(ctx: Ctx, a: dict[str, Any]) -> dict[str, Any]:
                                  "available": available, "missing": missing, "location": _item_path(paths, row)})
         rows.sort(key=lambda row: (-(row["missing"] or 0), MT.fold(row["name"])))
         return {"items": rows}
+
+
+def t_publish_appliance(ctx: Ctx, a: dict[str, Any]) -> dict[str, Any]:
+    item = _resolve_item(ctx, _arg(a, "item", str, required=True))
+    card = details_of(ctx, item["id"])
+    uri = address("item", item["id"])
+    metadata = {key: card[key] for key in ("brand", "model") if card.get(key)}
+    published = fam_know.remember({"uri": uri, "kind": "appliance", "title": item["name"],
+                                  "meta": metadata, "by_app": "homehoard", "scope": {"sphere": "personal"}})
+    if not published.get("ok"):
+        return {"ok": False, "reason": published.get("kind"), "uri": uri}
+    targets = {f"hoard://kafka/document/{quote(doc, safe='')}" for doc in card["kafka_doc_ids"]}
+    if card.get("warranty_ref"):
+        targets.add(card["warranty_ref"])
+    failed = []
+    for target in sorted(targets):
+        linked = fam_know.relate(uri, target, "related", idempotency_key=f"{uri}:related:{target}")
+        if not linked.get("ok"):
+            failed.append(target)
+    return {"ok": True, "uri": uri, "unlinked": failed}
 
 
 def _kit_requirements(requests: list[Any]) -> dict[str, int]:
@@ -1490,6 +1511,10 @@ TOOLS: list[Tool] = [
                              "Use list for the household shortages, or set a minimum for an item. Zero turns off its reminder.",
                              "reponer, existencias mínimas, restock, reorder level"),
          _obj({"action": S("Operation", enum=["list", "set"]), "item": ITEM, "minimum": I("Minimum units", minimum=0)}), False, t_restock),
+    Tool("home_publish_appliance", _d("Publish an appliance and links to its papers in central memory.",
+                                      "Uses the current name, brand and model plus the linked documents. Can be run again after an edit.",
+                                      "publicar aparato, memoria central, appliance memory"),
+         _obj({"item": ITEM}, ("item",)), False, t_publish_appliance),
     Tool("home_update_item", _d("Change an object: name, quantity, note, place, tags, favorite. Editar un objeto del inventario.",
                                 "Only the fields given change; tags replace the object's tags. Returns the new state.",
                                 "cambia el nombre, ahora tengo 3, quita la etiqueta, marca como favorito"),

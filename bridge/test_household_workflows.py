@@ -1,5 +1,6 @@
 """The household actions reuse the same inventory and tool API."""
 import unittest
+from unittest.mock import patch
 
 from helpers_test import make_app, sample_records, tempdir
 from homehoard_server import tools
@@ -40,3 +41,17 @@ class HouseholdWorkflowsTest(unittest.TestCase):
             shortage = tools.call(app.ctx, "home_restock", {})["items"][0]
             self.assertEqual((shortage["available"], shortage["missing"]), (0, 1))
             self.assertEqual(shortage["uri"], "hoard://homehoard/item/torch")
+
+    def test_publishing_an_appliance_uses_its_stable_address_and_links_documents(self):
+        with tempdir() as tmp:
+            app, *_ = make_app(tmp, mirror=False)
+            app.store.merge(sample_records(), origin="app")
+            tools.save_details(app.ctx, "washer", {"brand": "Example", "model": "D4", "serial": "NOT-A-TITLE",
+                                                   "kafka_doc_ids": ["manual-demo"]})
+            with patch.object(tools.fam_know, "remember", return_value={"ok": True}) as remember, \
+                 patch.object(tools.fam_know, "relate", return_value={"ok": True}) as relate:
+                result = tools.call(app.ctx, "home_publish_appliance", {"item": "washer"})
+            self.assertEqual(result, {"ok": True, "uri": "hoard://homehoard/item/washer", "unlinked": []})
+            item = remember.call_args.args[0]
+            self.assertEqual(item["meta"], {"brand": "Example", "model": "D4"})
+            self.assertEqual(relate.call_args.args[:2], (item["uri"], "hoard://kafka/document/manual-demo"))

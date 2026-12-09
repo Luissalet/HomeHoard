@@ -9,6 +9,7 @@ import { FamilyRelated, FamilyRelatedJump } from '../../src/features/FamilyRelat
 import { ItemCardSection } from '../../src/features/ItemCardSection';
 import { ItemForm, type ItemFormValues } from '../../src/features/ItemForm';
 import { MaintenanceBlock } from '../../src/features/MaintenanceBlock';
+import { PublishAppliance } from '../../src/features/PublishAppliance';
 import { PapersSection } from '../../src/features/PapersSection';
 import { printLabel } from '../../src/features/qrLabels';
 import { FamilyArrival } from '../../src/features/FamilyArrival';
@@ -140,6 +141,7 @@ export default function ItemScreen() {
       <View style={{ marginTop: space(6), gap: space(4) }}>
         <ItemCardSection itemId={id} />
         <PapersSection itemId={id} itemName={item.name} />
+        <PublishAppliance itemId={id} />
         <Button
           label={Intl.DateTimeFormat().resolvedOptions().locale.startsWith('en') ? 'Loans and returns' : 'Préstamos y devoluciones'}
           variant="ghost"
