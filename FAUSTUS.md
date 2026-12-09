@@ -12,6 +12,8 @@ Para localizar un objeto, usa `home_find_item` con su nombre o una descripción 
 
 - `receive_delivery_lines` suma las cantidades efectivas de un bulto en su habitación o mueble, conservando las unidades de origen. Devuelve cada ficha resultante con su revisión y el localizador del justificante. `home_deliveries` muestra recepciones y `family_delivery_get` recupera la respuesta original por `request_id`. Repetir el envío con los mismos datos devuelve ese justificante.
 
+- `reserve_inventory` reserva existencias de una habitación o mueble para un plan y devuelve lo reservado y lo que falta por línea en sus unidades originales. La referencia de recogida abre Kits con el plan, la ubicación y las fichas de inventario. Terminar la recogida libera su reserva.
+
 ## Aplicaciones de la familia
 
 - `home_publish_appliance` publica el aparato en la memoria central por su dirección estable. Envía el nombre y la marca y el modelo registrados, y enlaza las referencias a documentos que ya figuran en la ficha.

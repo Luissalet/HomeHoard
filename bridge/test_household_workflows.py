@@ -16,6 +16,27 @@ def handoff(request_id, origin, payload):
 
 
 class HouseholdWorkflowsTest(unittest.TestCase):
+    def test_reserve_plan_stock_once_and_release_from_packing(self):
+        with tempdir() as tmp:
+            app, *_ = make_app(tmp, mirror=False)
+            app.store.merge(sample_records())
+            plan = stock_ref("plan", "demo-plan", app="dantzig", locator="section:parts")
+            args = handoff("kit-one", plan, {"plan": plan, "location": stock_ref("container", "shelf"),
+                "parts": [{"line_id": "torch", "part_ref": stock_ref("item", "torch"), "quantity": 2, "unit": "ud"}]})
+            first = tools.call(app.ctx, "reserve_inventory", args)
+            self.assertEqual(first["details"]["lines"], [{"line_id": "torch", "reserved": 1, "missing": 1, "unit": "ud"}])
+            self.assertEqual(tools.call(app.ctx, "reserve_inventory", args), first)
+            args_two = {**args, "request_id": "kit-two"}
+            self.assertEqual(tools.call(app.ctx, "reserve_inventory", args_two)["details"]["lines"][0]["missing"], 2)
+            collection = first["result"]["uri"].rsplit("/", 1)[-1]
+            entry = tools.call(app.ctx, "home_packing_progress", {"collection": collection})["progress"]
+            self.assertEqual(entry["reservation"]["plan"], plan)
+            self.assertEqual(first["result"]["revision"], str(entry["updated_at"]))
+            tools.call(app.ctx, "home_packing_progress", {"action": "clear", "collection": collection})
+            args_three = {**args, "request_id": "kit-three"}
+            self.assertEqual(tools.call(app.ctx, "reserve_inventory", args_three)["details"]["lines"][0]["reserved"], 1)
+            self.assertEqual(tools.call(app.ctx, "family_delivery_get", {"request_id": "kit-one"}), first)
+
     def test_receive_two_partial_packages_and_replay_first(self):
         with tempdir() as tmp:
             app, *_ = make_app(tmp, mirror=False)

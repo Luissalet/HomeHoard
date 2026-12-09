@@ -1,4 +1,5 @@
 import type { PackingKit } from '../db/types';
+import type { StockRef } from './stockHandoffs';
 import { flushLocal, refreshFromServer, uiCall } from './serverApi';
 
 export interface KitSummary { id: string; name: string; items: number; updated_at: number }
@@ -47,7 +48,16 @@ export async function checkKits(kits: string[]) {
   return uiCall<PackingCheck>('home_check_list', {kits});
 }
 
+export interface StockReservation {
+  plan: StockRef;
+  place: StockRef;
+  place_name: string;
+  lines: {line_id: string; name: string; unit: string; reserved: number; missing: number;
+    allocations: {item: StockRef; name: string; quantity: number}[]}[];
+}
+
 export interface PackingProgress {
+  reservation?: StockReservation;
   id: string;
   name: string;
   collected: Record<string, number>;

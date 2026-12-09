@@ -412,6 +412,81 @@ def t_receive_delivery(ctx: Ctx, args: dict) -> dict:
     return response
 
 
+def _reserved_stock(ctx: Ctx) -> dict[str, Decimal]:
+    reserved: dict[str, Decimal] = {}
+    for collection in ctx.store.alive("packing_progress"):
+        for item, amount in collection.get("reservations", {}).items():
+            reserved[item] = reserved.get(item, Decimal(0)) + Decimal(str(amount))
+    return reserved
+
+
+def t_reserve_inventory(ctx: Ctx, args: dict) -> dict:
+    operation = "reserve_inventory"
+    try:
+        with ctx.store.lock:
+            key, saved = _handoff_start(ctx, operation, args)
+            if saved is not None:
+                return saved
+            payload = _arg(args, "payload", dict, required=True)
+            plan = _handoff_ref(payload.get("plan"))
+            place = _handoff_ref(payload.get("location"))
+            location = _handoff_place(ctx, place)
+            parts = _arg(payload, "parts", list, required=True)
+            rows = inventory.list_location(location["id"], limit=None)["items"]
+            prior = _reserved_stock(ctx)
+            loaned = _loaned_quantities(ctx)
+            stock, remaining = {}, {}
+            for row in rows:
+                item = ctx.store.get("items", row["id"])
+                iid = item["id"]
+                available = _available(row["quantity"], loaned.get(iid, 0))
+                remaining[iid] = max(Decimal(0), Decimal(str(available or 0)) - prior.get(iid, Decimal(0)))
+                identities = {_stock_identity(item), address("item", iid)}
+                card_origin = (ctx.store.get("item_details", iid) or {}).get("source_ref")
+                if card_origin:
+                    identities.add(card_origin)
+                for identity in identities:
+                    stock.setdefault((identity, _stock_unit(item.get("stock_unit") or "unit")), []).append(item)
+            response_lines, display, booked, outputs = [], [], {}, {}
+            for part in parts:
+                source = _handoff_ref(part.get("part_ref") if isinstance(part, dict) else None)
+                line_id = _arg(part, "line_id", str, required=True)
+                unit = _arg(part, "unit", str, required=True)
+                quantity = missing = _positive_quantity(part.get("quantity"))
+                exact = _home_ref_id(source, "item")
+                native = ctx.store.get("items", exact) if exact else None
+                identity = _stock_identity(native) if native else source["uri"]
+                candidates = stock.get((identity, _stock_unit(unit)), [])
+                allocations = []
+                for item in sorted(candidates, key=lambda row: row["id"] != exact):
+                    iid = item["id"]
+                    take = min(remaining[iid], missing)
+                    if not take:
+                        continue
+                    remaining[iid] -= take
+                    missing -= take
+                    booked[iid] = booked.get(iid, Decimal(0)) + take
+                    outputs[iid] = ref = _stock_ref("item", item)
+                    allocations.append({"item": ref, "name": item["name"], "quantity": _stock_number(take)})
+                    if not missing:
+                        break
+                line = {"line_id": line_id, "unit": unit, "reserved": _stock_number(quantity - missing), "missing": _stock_number(missing)}
+                response_lines.append(line)
+                name = (native or (candidates[0] if candidates else {})).get("name") or unquote(urlsplit(source["uri"]).path.rsplit("/", 1)[-1])
+                display.append({**line, "name": name or line_id, "allocations": allocations})
+            collection = {"id": key, "name": payload.get("label") or unquote(urlsplit(plan["uri"]).path.rsplit("/", 1)[-1]),
+                          "created_at": ctx.now_ms(), "updated_at": ctx.now_ms(),
+                          "reservation": {"plan": plan, "place": place, "place_name": location["path"], "lines": display},
+                          "reservations": {iid: _stock_number(amount) for iid, amount in booked.items()}}
+            response = {"status": "done", "request_id": args["request_id"], "result": _stock_ref("collection", collection),
+                        "outputs": list(outputs.values()), "details": {"lines": response_lines}}
+            receipt = _handoff_record(ctx, key, operation, args, response)
+            ctx.store.merge({"packing_progress": [collection], "family_deliveries": [receipt]}, origin="tool")
+    except ToolError as exc:
+        return _handoff_failure(args, exc.code)
+    return response
+
+
 def t_family_delivery_get(ctx: Ctx, args: dict) -> dict:
     request_id = _arg(args, "request_id", str, required=True)
     rows = ctx.store.alive("family_deliveries")
@@ -766,6 +841,8 @@ def t_packing_progress(ctx: Ctx, a: dict[str, Any]) -> dict[str, Any]:
         if action == "get":
             if not current or current.get("deleted_at") is not None:
                 return {"progress": None, "check": None}
+            if current.get("reservation"):
+                return {"progress": current, "check": None}
             return {"progress": current, "check": t_check_list(ctx, {"requests": current["requests"]}, combined_snapshot=True)}
         if action == "clear":
             if current and current.get("deleted_at") is None:
@@ -871,11 +948,14 @@ def t_check_list(ctx: Ctx, a: dict[str, Any], *, combined_snapshot: bool = False
         paths = _paths(ctx)
         version = ctx.store.info()["version"]
         loaned = _loaned_quantities(ctx)
+        reserved = _reserved_stock(ctx)
     rows = []
     for item_id, quantity in required.items():
         item = paths["items"].get(item_id)
         available = _available(item.get("quantity", 1), loaned.get(item_id, 0)) if item else None
-        known = type(available) is int and available >= 0
+        known = available is not None
+        if known:
+            available = int(max(Decimal(0), Decimal(str(available)) - reserved.get(item_id, Decimal(0))))
         to_pack = min(quantity, available) if known else None
         missing = max(0, quantity - available) if known else None
         rows.append({"item_id": item_id, "name": item.get("name") if item else None,
@@ -1774,6 +1854,9 @@ TOOLS: list[Tool] = [
     Tool("receive_delivery_lines", _d("Receive effective quantities into a room or container.",
          "Returns exact stock references and a repeatable receipt.", "recibir bulto, entrega parcial"),
          HANDOFF_SCHEMA, False, t_receive_delivery),
+    Tool("reserve_inventory", _d("Reserve available stock for a plan and report shortages by line.",
+         "Opens as a saved packing list, and releases booked stock when finished.", "reservar material, faltantes"),
+         HANDOFF_SCHEMA, False, t_reserve_inventory),
     Tool("family_delivery_get", _d("Look up the committed receipt for a family request.",
          synonyms="justificante, entrega anterior"), _obj({"request_id": S("Family request ID")}, ("request_id",)),
          True, t_family_delivery_get),

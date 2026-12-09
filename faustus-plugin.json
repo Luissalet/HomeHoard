@@ -90,6 +90,7 @@
     },
     "agenda": true,
     "handoffs": [
+      {"v": 1, "tool": "reserve_inventory", "accepts": ["dantzig/plan"], "result_kind": "homehoard/collection"},
       {"v": 1, "tool": "receive_delivery_lines", "accepts": ["hermes/shipment"], "result_kind": "homehoard/item"}
     ],
     "open": [

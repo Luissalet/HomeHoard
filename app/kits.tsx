@@ -4,6 +4,8 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { FamilyArrival } from '../src/features/FamilyArrival';
+import { FamilyRef } from '../src/features/FamilyRelated';
+import { stockRefId, stockRefLink } from '../src/features/stockHandoffs';
 import { FamilyDetailState } from '../src/features/FamilyDetailState';
 import { ServerError } from '../src/features/serverApi';
 import { newId } from '../src/db/ids';
@@ -11,10 +13,10 @@ import type { PackingKit } from '../src/db/types';
 import { useData } from '../src/db/provider';
 import { normalizeText, rankSearch } from '../src/db/searchUtil';
 import { useSyncStatus } from '../src/db/useSync';
-import { checkKits, checkPacking, deleteKit, getKit, listKits, listPackingProgress, packingProgress, saveKit, type KitSummary, type PackingCheck } from '../src/features/packingKits';
+import { checkKits, checkPacking, deleteKit, getKit, listKits, listPackingProgress, packingProgress, saveKit, type KitSummary, type PackingCheck, type StockReservation } from '../src/features/packingKits';
 import { reconcileKitSelection } from '../src/features/kitSelection';
 import { colors, fonts, radius, space } from '../src/theme';
-import { Input } from '../src/ui/components';
+import { Input, NavRow } from '../src/ui/components';
 import { Field } from '../src/ui/form';
 import { useToast } from '../src/ui/ToastProvider';
 
@@ -52,6 +54,7 @@ export default function KitsScreen() {
   const [requests, setRequests] = useState<RequestRow[]>([]);
   const [combining, setCombining] = useState(false), [selectedKits, setSelectedKits] = useState<KitSummary[]>([]);
   const [check, setCheck] = useState<PackingCheck | null>(null);
+  const [reservation, setReservation] = useState<StockReservation | null>(null);
   const [collected, setCollected] = useState<Record<string, number>>({});
   const [stockChanged, setStockChanged] = useState(false);
   const [collectionName, setCollectionName] = useState<string | null>(null);
@@ -79,6 +82,7 @@ export default function KitsScreen() {
   const collectable = check?.items.reduce((sum, row) => sum + Math.max(collected[row.item_id] ?? 0, row.to_pack ?? 0), 0) ?? 0;
   const clearCheck = () => {
     setCheck(null);
+    setReservation(null);
     setCollected({});
     setStockChanged(false);
     setMissingCollection(false);
@@ -134,7 +138,7 @@ export default function KitsScreen() {
   const inspectKits = () => run(async () => {clearCheck(); setCheck(await checkKits(selectedKits.map(kit => kit.id)));});
   const resume = (id: string) => run(async () => {
     const { progress, check: current } = await packingProgress({ collection: id });
-    if (!progress || !current) {
+    if (!progress || (!current && !progress.reservation)) {
       clearCheck();
       setMissingCollection(true);
       await saved.refetch();
@@ -145,8 +149,9 @@ export default function KitsScreen() {
     setCollectionId(progress.id);
     setCollectionName(progress.name);
     setCheck(current);
-    setCollected(progress.collected);
-    setStockChanged(current.items.some(row => row.available !== progress.availability[row.item_id]));
+    setReservation(progress.reservation ?? null);
+    setCollected(progress.collected ?? {});
+    setStockChanged(current?.items.some(row => row.available !== progress.availability[row.item_id]) ?? false);
   });
   const saveCollection = () => run(async () => {
     if (!check) return;
@@ -230,6 +235,23 @@ export default function KitsScreen() {
     {!connected && <Text style={styles.notice}>Los kits se guardan en el ordenador. Abre HomeHoard conectado para crear listas y comprobar sus existencias. Tu inventario local sigue disponible.</Text>}
     {error && !combining ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
     {(busy || addressedKit.isLoading) && <View style={styles.busy}><ActivityIndicator color={colors.accent}/><Text style={styles.help}>Procesando la lista…</Text></View>}
+    {reservation ? <View style={styles.saved}>
+      <FamilyArrival active={from === 'hoard'} title={collectionName || unnamed}>
+        <Text accessibilityRole="header" style={styles.section}>{english ? 'Reserved stock' : 'Material reservado'} · {collectionName || unnamed}</Text>
+      </FamilyArrival>
+      <NavRow icon="location-outline" title={reservation.place_name} onPress={() => {
+        const id = stockRefId(reservation.place);
+        router.push(reservation.place.uri.includes('/container/') ? `/container/${id}` : `/room/${id}`);
+      }} />
+      <FamilyRef value={stockRefLink(reservation.plan)} style={styles.help} />
+      {reservation.lines.map((line, index) => <View key={`${line.line_id}-${index}`} style={styles.saved}>
+        <Text style={styles.itemName}>{line.name}</Text>
+        <Text style={styles.help}>{english ? 'Reserved' : 'Reservado'} · {line.reserved} {line.unit} · {english ? 'Missing' : 'Falta'} · {line.missing} {line.unit}</Text>
+        {line.allocations.map(({item, name: itemName, quantity}) => <NavRow key={item.uri} title={itemName} icon="cube-outline"
+          subtitle={`${quantity} ${line.unit}`} onPress={() => router.push({ pathname: '/item/[id]', params: { id: stockRefId(item) } })} />)}
+      </View>)}
+      <Action label={english ? 'Finish and release stock' : 'Terminar y liberar existencias'} primary disabled={busy} onPress={finishCollection} />
+    </View> : null}
     <View style={[styles.columns, width >= 850 && styles.wide]}>
       <View style={[styles.saved, width >= 850 && {width: 245}]}>
         <Text accessibilityRole="header" style={styles.section}>Kits guardados</Text>

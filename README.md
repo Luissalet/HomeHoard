@@ -40,6 +40,8 @@ The HomeHoard server (`python bridge/server.py`, loopback only, `127.0.0.1:5196`
 - Open **Deliveries** from Home or **Receive stock** from an item. Pick a room or container and record the quantities received, including fractions. The receipt opens the location and the stock record for each line. Connected apps can submit the same lines through `receive_delivery_lines` and recover the original receipt with `family_delivery_get`.
 
 **Packing lists and kits**
+
+- A plan sent through `reserve_inventory` opens as a saved packing list with the reserved quantity, shortages and links to the stock items. Finishing the list releases its reservation.
 - Compare requested quantities with recorded stock (`home_check_list`): repeated ids are combined and shortages are shown with full locations. The check reads one snapshot and changes nothing.
 - Saved reusable kits (`home_kits`), searchable by name and notes, which can be combined. Open **Preparar un kit** (`/kits`) in the connected web app to edit them and check stock. Temporary collection checkmarks leave stock unchanged. See [packing lists](docs/PACKING_LISTS.md) and [kit search](docs/kits-search.md).
 
