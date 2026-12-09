@@ -72,3 +72,22 @@ class HouseholdWorkflowsTest(unittest.TestCase):
             detail = tools.details_of(app.ctx, "washer")
             self.assertEqual(detail["kafka_doc_ids"], ["paper-demo"])
             self.assertEqual(detail["warranty_ref"], uri)
+
+    def test_create_and_close_a_linked_return_commitment(self):
+        with tempdir() as tmp:
+            app, *_ = make_app(tmp, mirror=False)
+            app.store.merge(sample_records(), origin="app")
+            lend = {"action": "lend", "loan": "l1", "item": "torch", "borrower": "Demo", "contact": "contact-demo"}
+            tools.call(app.ctx, "home_loans", lend)
+            response = {"ok": True, "result": {"commitment": {"id": "commitment-demo"}}}
+            with patch.object(tools.family, "call", return_value=response) as remote:
+                sent = tools.call(app.ctx, "home_loan_contact", {"action": "publish", "loan": "l1"})
+                called = remote.call_args.args
+                self.assertEqual(called[:2], ("people", "commitment_add"))
+                self.assertEqual(called[2]["person"], "contact-demo")
+                self.assertEqual(called[2]["source_ref"], "hoard://homehoard/loan/l1")
+                tools.call(app.ctx, "home_loans", {"action": "return", "loan": "l1"})
+                tools.call(app.ctx, "home_loan_contact", {"action": "close", "loan": "l1"})
+                self.assertEqual(remote.call_args.args[1], "commitment_done")
+            self.assertEqual(sent["uri"], "hoard://people/commitment/commitment-demo")
+            self.assertTrue(app.store.get("item_loans", "l1")["commitment_closed"])

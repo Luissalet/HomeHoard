@@ -333,14 +333,17 @@ def t_loans(ctx: Ctx, a: dict[str, Any]) -> dict[str, Any]:
         if action == "availability":
             return {"loaned": loaned}
         if action == "list":
+            loan_id = _arg(a, "loan", str, "")
             history = _arg(a, "history", bool, False)
             rows = [
                 loan for loan in ctx.store.alive("item_loans")
-                if (not item or loan.get("item_id") == item["id"]) and (history or loan.get("remaining"))
+                if (not item or loan.get("item_id") == item["id"])
+                and (not loan_id or loan_id == loan["id"])
+                and (history or loan.get("remaining") or loan.get("commitment_id") and not loan.get("commitment_closed"))
             ]
             rows.sort(key=lambda loan: (not bool(loan.get("remaining")), loan.get("due") or "9999", loan["id"]))
             available = _available(item.get("quantity", 1), loaned.get(item["id"], 0)) if item else None
-            return {"loans": rows, "available": available, "loaned": loaned}
+            return {"loans": [{**row, "uri": address("loan", row["id"])} for row in rows], "available": available, "loaned": loaned}
         if action == "lend":
             if not item:
                 raise ToolError("invalid", "Indica el objeto que vas a prestar.")
@@ -357,7 +360,7 @@ def t_loans(ctx: Ctx, a: dict[str, Any]) -> dict[str, Any]:
             saved = ctx.store.put("item_loans", {
                 "id": rid, "item_id": item["id"], "item_name": item["name"],
                 "borrower": _arg(a, "borrower", str, required=True), "quantity": quantity, "remaining": quantity,
-                "due": _day_arg(a, "due"), "return_location": _item_path(_paths(ctx), item), "returns": [],
+                "due": _day_arg(a, "due"), "contact": _arg(a, "contact", str, "") or None, "return_location": _item_path(_paths(ctx), item), "returns": [],
             })
             return {"loan": saved}
         if action == "return":
@@ -457,6 +460,41 @@ def t_memory_documents(ctx: Ctx, a: dict[str, Any]) -> dict[str, Any]:
             save_details(ctx, item["id"], changes)
         return {"ok": True, "item_uri": address("item", item["id"]), "document_uri": uri}
     raise ToolError("invalid", "Acción desconocida para los documentos de la memoria.")
+
+
+def t_loan_contact(ctx: Ctx, a: dict[str, Any]) -> dict[str, Any]:
+    action = _arg(a, "action", str, "search")
+    if action == "search":
+        query = _arg(a, "query", str, required=True)
+        result = family.call("people", "find_people", {"query": query, "limit": 8}, timeout=10)
+        contacts = []
+        for candidate in (result.get("result") or {}).get("candidates", []):
+            rid, name = candidate.get("id"), candidate.get("name") or candidate.get("display_name")
+            if rid and name:
+                contacts.append({"id": rid, "name": name, "uri": f"hoard://people/person/{quote(rid, safe='')}"})
+        return {"ok": bool(result.get("ok")), "contacts": contacts}
+    rid = _arg(a, "loan", str, required=True)
+    loan = ctx.store.get("item_loans", rid)
+    if not loan:
+        raise ToolError("not_found", "No se encuentra el préstamo.")
+    if action == "publish":
+        args = {"person": loan.get("contact") or loan["borrower"], "direction": "owed_to_me",
+                "text": f"Devolver {loan['item_name']}", "source_kind": "manual", "source_ref": address("loan", rid)}
+        if loan.get("due"):
+            args["due"] = loan["due"]
+        result = family.call("people", "commitment_add", args, timeout=15)
+    elif action == "close" and loan.get("commitment_id") and not loan["remaining"]:
+        result = family.call("people", "commitment_done", {"id": loan["commitment_id"]}, timeout=15)
+    else:
+        raise ToolError("invalid", "El préstamo debe estar devuelto y tener un compromiso vinculado.")
+    commitment = (result.get("result") or {}).get("commitment") or {}
+    commitment_id = commitment.get("id")
+    if not result.get("ok") or not commitment_id:
+        return {"ok": False}
+    with ctx.store.lock:
+        current = ctx.store.get("item_loans", rid) or loan
+        ctx.store.put("item_loans", {**current, "commitment_id": commitment_id, "commitment_closed": action == "close"})
+    return {"ok": True, "uri": f"hoard://people/commitment/{quote(commitment_id, safe='')}"}
 
 
 def _kit_requirements(requests: list[Any]) -> dict[str, int]:
@@ -1190,7 +1228,7 @@ def t_item_add_from_purchase(ctx: Ctx, a: dict[str, Any]) -> dict[str, Any]:
     if source_ref:
         found = _purchase_existing(ctx, source_ref, name)
         if found:
-            return {"ok": True, "status": "existing", "item_id": found["id"], "url": ctx.item_url(found["id"]), "item": _item_out(ctx, found)}
+            return {"ok": True, "status": "existing", "item_id": found["id"], "uri": address("item", found["id"]), "url": ctx.item_url(found["id"]), "item": _item_out(ctx, found)}
     place, how, warning = _purchase_place(ctx, _arg(a, "room", str, ""), _arg(a, "place", str, ""))
     item = ctx.store.put("items", {"id": str(uuid.uuid4()), "household_id": _household(ctx), "name": name, "description": None, "quantity": 1, **place,
                                    "photo_uri": None, "favorite": 0, "created_at": ctx.now_ms()})
@@ -1206,7 +1244,7 @@ def t_item_add_from_purchase(ctx: Ctx, a: dict[str, Any]) -> dict[str, Any]:
             ctx.announced(item["id"], source_ref)
         link = ctx.refs or fam_refs.link
         ctx.spawn(lambda: link(f"hoard://homehoard/item/{item['id']}", source_ref, "from_purchase", from_label=name))
-    out = {"ok": True, "status": "created", "item_id": item["id"], "url": ctx.item_url(item["id"]),
+    out = {"ok": True, "status": "created", "item_id": item["id"], "uri": address("item", item["id"]), "url": ctx.item_url(item["id"]),
            "item": _item_out(ctx, ctx.store.get("items", item["id"])), "placed": how}
     if warning:
         out["warning"] = warning
@@ -1536,7 +1574,7 @@ TOOLS: list[Tool] = [
                            "préstamo, devolución, unidades prestadas, borrowed items"),
          _obj({"action": S("Operation", enum=["list", "lend", "return", "availability"]), "item": ITEM,
                "loan": S("Loan ID for a return or optional idempotency ID for a new loan"),
-               "borrower": S("Borrower"), "quantity": I("Units", minimum=1), "due": S("Optional due date, YYYY-MM-DD"),
+               "borrower": S("Borrower"), "contact": S("Optional linked contact ID"), "quantity": I("Units", minimum=1), "due": S("Optional due date, YYYY-MM-DD"),
                "history": B("Include closed loans"), "operation": S("Optional ID for a retried return")}), False, t_loans),
     Tool("home_restock", _d("Find inventory shortages and set minimum available stock.",
                              "Use list for the household shortages, or set a minimum for an item. Zero turns off its reminder.",
@@ -1551,6 +1589,10 @@ TOOLS: list[Tool] = [
                                        "vincular manual, documento, memoria central, warranty paper"),
          _obj({"action": S("Operation", enum=["search", "attach"]), "item": ITEM, "query": S("Search text"),
                "uri": S("Document URI"), "warranty": B("Use as the warranty paper")}, ("item",)), False, t_memory_documents),
+    Tool("home_loan_contact", _d("Find a contact and send a loan return commitment to their record.",
+                                 "Search contacts; publish for a loan ID; close the linked commitment after recording the full return.",
+                                 "contacto de préstamo, compromiso de devolución, loan commitment"),
+         _obj({"action": S("Operation", enum=["search", "publish", "close"]), "query": S("Contact name"), "loan": S("Loan ID")}), False, t_loan_contact),
     Tool("home_update_item", _d("Change an object: name, quantity, note, place, tags, favorite. Editar un objeto del inventario.",
                                 "Only the fields given change; tags replace the object's tags. Returns the new state.",
                                 "cambia el nombre, ahora tengo 3, quita la etiqueta, marca como favorito"),

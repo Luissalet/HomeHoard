@@ -28,6 +28,7 @@ CASES = [
     ("hoard://homehoard/container/red%20box", "/container/red%20box?from=hoard"),
     ("hoard://homehoard/task/check%20filter", "/maintenance?task=check%20filter&from=hoard"),
     ("hoard://homehoard/kit/weekend%20pack", "/kits?kit=weekend%20pack&from=hoard"),
+    ("hoard://homehoard/loan/l1", "/loans?loan=l1&from=hoard"),
 ]
 NOT_LINKED = ["hoard://homehoard/warranty/w1"]
 
