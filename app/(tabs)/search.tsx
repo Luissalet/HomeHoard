@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { FlashList } from '@shopify/flash-list';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { moveSelectedItems } from '../../src/db/bulkMove';
@@ -25,6 +25,7 @@ const searchText = {
     select: 'Mover varios objetos',
     search: 'Nombre, etiqueta o ubicación',
     clear: 'Limpiar búsqueda',
+    clearScope: 'Buscar en toda la casa',
     scan: 'Escanear etiqueta QR',
     favorites: 'Favoritos',
     recent: 'Recientes',
@@ -52,6 +53,7 @@ const searchText = {
     select: 'Move multiple items',
     search: 'Name, tag or location',
     clear: 'Clear search',
+    clearScope: 'Search the whole home',
     scan: 'Scan QR label',
     favorites: 'Favorites',
     recent: 'Recent',
@@ -89,6 +91,7 @@ export default function BuscarScreen() {
   const toast = useToast();
   const language = Intl.DateTimeFormat().resolvedOptions().locale.toLowerCase().startsWith('en') ? 'en' : 'es';
   const text = searchText[language];
+  const { scope, kind } = useLocalSearchParams<{ scope?: ID; kind?: 'room' | 'container' }>();
   const [input, setInput] = useState('');
   const [query, setQuery] = useState('');
   const [selectedTags, setSelectedTags] = useState<ID[]>([]);
@@ -139,7 +142,22 @@ export default function BuscarScreen() {
     return () => clearTimeout(t);
   }, [input]);
 
-  const browsing = !query.trim() && selectedTags.length === 0;
+  useEffect(() => {
+    if (!scope) return;
+    setSelection(new Set());
+    setInput('');
+    setQuery('');
+    setSelectedTags([]);
+    setPendingCount(0);
+  }, [scope, kind]);
+
+  const place = useQuery<{ name: string } | null>({
+    queryKey: ['searchPlace', kind, scope],
+    enabled: Boolean(scope),
+    queryFn: () => kind === 'container' ? data.getContainer(scope!) : data.getRoom(scope!),
+  });
+
+  const browsing = !scope && !query.trim() && selectedTags.length === 0;
 
   const sync = useSyncStatus();
   const stock = useQuery({
@@ -156,8 +174,14 @@ export default function BuscarScreen() {
 
   const tagsQ = useQuery({ queryKey: ['tags'], queryFn: () => data.listTags() });
   const resultsQ = useQuery({
-    queryKey: ['search', query, selectedTags],
-    queryFn: () => data.searchItems(query, selectedTags),
+    queryKey: ['search', query, selectedTags, scope, kind],
+    queryFn: async () => {
+      const results = await data.searchItems(query, selectedTags);
+      if (!scope) return results;
+      if (kind === 'room') return results.filter(item => item.room_id === scope);
+      const contents = new Set((await data.listItemsInContainerDeep(scope)).map(item => item.id));
+      return results.filter(item => contents.has(item.id));
+    },
   });
   const favoritesQ = useQuery({
     queryKey: ['favorites'],
@@ -231,6 +255,18 @@ export default function BuscarScreen() {
             ))}
           </ScrollView>
         ) : null}
+        {scope ? (
+          <View style={styles.selectionBar}>
+            <Text style={styles.count}>{place.data?.name}</Text>
+            <Pressable accessibilityRole="button" disabled={move.isPending} onPress={() => {
+              router.setParams({ scope: '', kind: '' });
+              setSelection(null);
+              setPendingCount(0);
+            }} style={styles.toolbarAction}>
+              <Text style={styles.toolbarLabel}>{text.clearScope}</Text>
+            </Pressable>
+          </View>
+        ) : null}
         {selection ? (
           <View style={styles.selection}>
             <View style={styles.selectionBar}>
@@ -250,7 +286,7 @@ export default function BuscarScreen() {
               <Text accessibilityLiveRegion="polite" style={styles.moveError}>{text.failed(pendingCount)}</Text>
             ) : null}
             {selection.size > 0 && !move.isPending ? (
-              <LocationPicker value={EMPTY_LOCATION} onChange={chooseDestination} />
+              <LocationPicker value={EMPTY_LOCATION} onChange={chooseDestination} language={language} />
             ) : null}
           </View>
         ) : results.length > 0 ? (

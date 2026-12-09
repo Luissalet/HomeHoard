@@ -16,12 +16,17 @@ export interface LocationValue {
 export function LocationPicker({
   value,
   onChange,
-  roomOptionLabel = 'Suelto en la habitación',
+  roomOptionLabel,
+  language = 'es',
 }: {
   value: LocationValue;
   onChange: (v: LocationValue) => void;
   roomOptionLabel?: string;
+  language?: 'en' | 'es';
 }) {
+  const text = language === 'en'
+    ? { choose: 'Choose location', room: 'Choose a room', loose: 'Loose in the room', back: 'Back', close: 'Close', waiting: 'Loading locations…', empty: 'There are no rooms.', retry: 'Retry' }
+    : { choose: 'Elegir ubicación', room: 'Elige habitación', loose: 'Suelto en la habitación', back: 'Atrás', close: 'Cerrar', waiting: 'Cargando ubicaciones…', empty: 'No hay habitaciones.', retry: 'Reintentar' };
   const data = useData();
   const [open, setOpen] = useState(false);
   const [room, setRoom] = useState<RoomChoice | null>(null);
@@ -70,10 +75,10 @@ export function LocationPicker({
 
   return (
     <>
-      <Pressable accessibilityRole="button" accessibilityLabel="Elegir ubicación" style={styles.field} onPress={() => setOpen(true)}>
+      <Pressable accessibilityRole="button" accessibilityLabel={text.choose} style={styles.field} onPress={() => setOpen(true)}>
         <Ionicons name="location-outline" size={18} color={colors.textDim} />
         <Text style={[styles.fieldText, !value.roomId && { color: colors.textDim }]} numberOfLines={1}>
-          {value.roomId ? value.label : 'Elegir ubicación'}
+          {value.roomId ? value.label : text.choose}
         </Text>
         <Ionicons name="chevron-forward" size={16} color={colors.textDim} />
       </Pressable>
@@ -83,19 +88,26 @@ export function LocationPicker({
           <View style={styles.sheet}>
             <View style={styles.head}>
               {room ? (
-                <Pressable onPress={() => setRoom(null)} hitSlop={10}>
+                <Pressable accessibilityRole="button" accessibilityLabel={text.back} onPress={() => setRoom(null)} hitSlop={10}>
                   <Ionicons name="chevron-back" size={22} color={colors.text} />
                 </Pressable>
               ) : (
                 <View style={{ width: 22 }} />
               )}
-              <Text style={styles.headTitle}>{room ? room.room.name : 'Elige habitación'}</Text>
-              <Pressable onPress={() => setOpen(false)} hitSlop={10}>
+              <Text style={styles.headTitle}>{room ? room.room.name : text.room}</Text>
+              <Pressable accessibilityRole="button" accessibilityLabel={text.close} onPress={() => setOpen(false)} hitSlop={10}>
                 <Ionicons name="close" size={22} color={colors.text} />
               </Pressable>
             </View>
 
             <ScrollView contentContainerStyle={{ padding: space(4), gap: space(2) }}>
+              {(room ? contsQ : roomsQ).isLoading ? <Text style={styles.optText}>{text.waiting}</Text> : null}
+              {(room ? contsQ : roomsQ).isError ? (
+                <Pressable accessibilityRole="button" style={styles.opt} onPress={() => { void (room ? contsQ : roomsQ).refetch(); }}>
+                  <Text style={styles.optText}>{text.retry}</Text>
+                </Pressable>
+              ) : null}
+              {!room && roomsQ.isSuccess && !roomsQ.data.length ? <Text style={styles.optText}>{text.empty}</Text> : null}
               {!room ? (
                 (roomsQ.data ?? []).map((rc) => (
                   <Pressable key={rc.room.id} style={styles.opt} onPress={() => setRoom(rc)}>
@@ -108,7 +120,7 @@ export function LocationPicker({
                 <>
                   <Pressable style={[styles.opt, styles.optLoose]} onPress={() => choose(room, null)}>
                     <Ionicons name="location-outline" size={20} color={colors.accent} />
-                    <Text style={styles.optText}>{roomOptionLabel}</Text>
+                    <Text style={styles.optText}>{roomOptionLabel ?? text.loose}</Text>
                   </Pressable>
                   {(contsQ.data ?? []).map(({ container, depth }) => (
                     <Pressable
