@@ -23,6 +23,7 @@ from . import homeassistant as HA
 from . import tools as T
 from . import agenda as AG
 from . import house3d as H3
+from . import family_related as FR
 from .hoard_link import family, fam_refs
 from .hoard_link.atomic import write_text_atomic
 from .hoard_link.guard import _dock_origins, _url_origin
@@ -402,6 +403,8 @@ def make_handler(app: App) -> type[BaseHTTPRequestHandler]:
                     self._json(200, app.health())
                 elif path == copilotmod.CLIENT_PATH and app.copilot is not None:
                     self._send(200, copilotmod.client_js(), "application/javascript; charset=utf-8", {"Cache-Control": "no-cache"})
+                elif path in FR.GET_PATHS:   # related across the family, family links: asked with the object's name only
+                    self._send(*FR.handle_get(app, path, url.query))
                 elif path == "/api/home":
                     self._json(200, app.store.client_state())
                 elif path == "/api/home/version":
@@ -480,6 +483,8 @@ def make_handler(app: App) -> type[BaseHTTPRequestHandler]:
                     if not isinstance(body, dict) or not isinstance(body.get("id"), str):
                         raise T.ToolError("invalid", "Se espera {id, patch}.")
                     self._json(200, {"ok": True, "state": app.store.patch_item(body["id"], body.get("patch"))})
+                elif path == FR.OPEN_PATH:
+                    self._json(*FR.handle_post(path, self._body(FR.MAX_OPEN_BODY)))
                 elif path == "/api/import":
                     self._json(200, inventory.save(self._body()))
                 elif path == "/api/agent/call":

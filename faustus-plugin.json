@@ -89,6 +89,11 @@
       "port_env": "HOMEHOARD_PORT"
     },
     "agenda": true,
+    "open": [
+      {"uri": "hoard://homehoard/item/{id}", "path": "/item/{id}"},
+      {"uri": "hoard://homehoard/room/{id}", "path": "/room/{id}"},
+      {"uri": "hoard://homehoard/container/{id}", "path": "/container/{id}"}
+    ],
     "copilot": {
       "provider": "faustus",
       "contract": "1.0",

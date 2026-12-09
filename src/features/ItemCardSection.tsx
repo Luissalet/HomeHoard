@@ -11,6 +11,7 @@ import { Button, Input } from '../ui/components';
 import { Badge, Field, TextField } from '../ui/form';
 import { useToast } from '../ui/ToastProvider';
 import { formatDay, readDay, relativeDue, todayIso } from './dates';
+import { FamilyRef } from './FamilyRelated';
 import { daysBetween } from './maintenanceCore';
 
 type Draft = Record<'brand' | 'model' | 'serial' | 'purchase_date' | 'store' | 'price' | 'warranty_until' | 'manual_url' | 'notes', string>;
@@ -67,7 +68,7 @@ export function ItemCardSection({ itemId }: { itemId: ID }) {
   }
 
   const filled = details && (details.brand || details.model || details.serial || details.purchase_date || details.store || details.price != null
-    || details.warranty_until || details.manual_url || details.notes || details.consumables.length);
+    || details.warranty_until || details.manual_url || details.notes || details.consumables.length || details.source_ref || details.warranty_ref);
   const warranty = warrantyLine(details?.warranty_until);
 
   return (
@@ -158,6 +159,8 @@ function ReadOnly({ details }: { details: ItemDetails }) {
         </View>
       ) : null}
       {details.notes ? <View style={styles.kv}><Text style={styles.k}>Notas</Text><Text style={styles.v}>{details.notes}</Text></View> : null}
+      {details.source_ref ? <View style={styles.kv}><Text style={styles.k}>Procede de</Text><FamilyRef value={details.source_ref} style={styles.v} /></View> : null}
+      {details.warranty_ref ? <View style={styles.kv}><Text style={styles.k}>Papel de la garantía</Text><FamilyRef value={details.warranty_ref} style={styles.v} /></View> : null}
     </View>
   );
 }

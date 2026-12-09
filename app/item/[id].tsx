@@ -5,6 +5,7 @@ import React from 'react';
 import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useData } from '../../src/db/provider';
 import { useSyncStatus } from '../../src/db/useSync';
+import { FamilyRelated } from '../../src/features/FamilyRelated';
 import { ItemCardSection } from '../../src/features/ItemCardSection';
 import { ItemForm, type ItemFormValues } from '../../src/features/ItemForm';
 import { MaintenanceBlock } from '../../src/features/MaintenanceBlock';
@@ -136,6 +137,7 @@ export default function ItemScreen() {
         <ItemCardSection itemId={id} />
         <PapersSection itemId={id} itemName={item.name} />
         <MaintenanceBlock target={{ kind: 'item', id, name: item.name }} />
+        <FamilyRelated key={id} itemId={id} />
       </View>
 
       {Platform.OS === 'web' && sync.mode === 'online' ? (
