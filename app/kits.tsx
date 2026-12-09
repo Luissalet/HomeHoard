@@ -68,6 +68,7 @@ export default function KitsScreen() {
   const itemById = useMemo(() => new Map(items.map(item => [item.id, item])), [items]);
   const matches = useMemo(() => rankSearch(items, search).filter(item => !requests.some(row => row.item_id === item.id)), [items, search, requests]);
   const gathered = check?.items.reduce((sum, item) => sum + (collected[item.item_id] ?? 0), 0) || 0;
+  const collectable = check?.items.reduce((sum, row) => sum + Math.max(collected[row.item_id] ?? 0, row.to_pack ?? 0), 0) ?? 0;
   const clearCheck = () => {setCheck(null); setCollected({}); setStockChanged(false); setCollectionName(null);};
 
   async function run(work: () => Promise<void>) {
@@ -259,7 +260,7 @@ export default function KitsScreen() {
       {stockChanged ? <Text style={styles.help}>{english ? 'Stock changed since this list was saved.' : 'Las existencias han cambiado desde que guardaste la lista.'}</Text> : null}
       {!check.kits ? <Action label={english ? 'Save packing progress' : 'Guardar recogida'} onPress={saveCollection} disabled={busy} /> : null}
       {collectionName !== null && saved.data?.progress && !check.kits ? <Action label={english ? 'Finish saved packing list' : 'Terminar recogida guardada'} onPress={finishCollection} disabled={busy} /> : null}
-      <Text accessibilityLiveRegion="polite" style={styles.progress}>{check.totals_complete ? `${gathered} de ${check.to_pack_total} unidades recogidas` : `${gathered} unidades verificadas recogidas; el total sigue incompleto`}</Text>
+      <Text accessibilityLiveRegion="polite" style={styles.progress}>{check.totals_complete ? `${gathered} de ${collectable} unidades recogidas` : `${gathered} unidades verificadas recogidas; el total sigue incompleto`}</Text>
       {check.items.map(item => <View key={item.item_id} style={styles.packingRow}>
         <Pressable testID={`collected-${item.item_id}`} accessibilityRole="checkbox" accessibilityLabel={`Recoger ${item.to_pack || 0} de ${item.name || item.item_id}`}
           aria-checked={!!collected[item.item_id]} disabled={!item.to_pack && !collected[item.item_id]}
