@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { packingProgress } from '../../src/features/packingKits';
 import { useData } from '../../src/db/provider';
 import { hasExampleItems, onlyExampleItems } from '../../src/db/demo';
 import { seedInitialHome } from '../../src/db/seed';
@@ -20,6 +21,7 @@ export default function InicioScreen() {
   const qc = useQueryClient();
   const { width } = useWindowDimensions();
   const sync = useSyncStatus();
+  const savedCollection = useQuery({ queryKey: ['packingProgress'], enabled: sync.mode === 'online', queryFn: () => packingProgress() });
   const where = sync.base === null ? 'En este dispositivo' : sync.mode === 'online' ? 'Sincronizado con el ordenador' : sync.mode === 'demo' ? 'Casa de ejemplo: solo en este navegador' : sync.mode === 'connecting' ? 'Conectando con el ordenador…' : 'Sin conexión con el ordenador';
   const [confirmDemoReset, setConfirmDemoReset] = useState(false);
   const homesQ = useQuery({ queryKey: ['homes'], queryFn: () => data.listHomes() });
@@ -90,6 +92,13 @@ export default function InicioScreen() {
               {rooms.length ? <View style={styles.rooms}>{rooms.slice(0, 8).map(({ room, label }) => <Pressable key={room.id} accessibilityRole="button" style={styles.roomRow} onPress={() => router.push(`/room/${room.id}`)}><View style={styles.roomIcon}><Ionicons name="grid-outline" size={20} color={colors.accent} /></View><View style={{ flex: 1 }}><Text style={styles.roomName}>{room.name}</Text>{label !== room.name ? <Text style={styles.roomLocation}>{label}</Text> : null}</View><Ionicons name="chevron-forward" size={17} color={colors.textDim} /></Pressable>)}</View> : <Text style={styles.hint}>Aún no hay habitaciones. Añade una desde el plano.</Text>}
               <Pressable accessibilityRole="button" style={styles.addAction} onPress={() => router.push('/add')}><Ionicons name="add-circle" size={23} color={colors.accent} /><Text style={styles.addText}>Guardar un objeto</Text><Ionicons name="arrow-forward" size={17} color={colors.accent} /></Pressable>
               <Pressable accessibilityRole="button" style={styles.addAction} onPress={() => router.push('/kits')}><Ionicons name="bag-handle-outline" size={23} color={colors.accent} /><Text style={styles.addText}>Preparar un kit</Text><Ionicons name="arrow-forward" size={17} color={colors.accent} /></Pressable>
+              {savedCollection.data?.progress ? (
+                <Pressable accessibilityRole="button" style={styles.addAction} onPress={() => router.push({ pathname: '/kits', params: { resume: '1' } })}>
+                  <Ionicons name="checkbox-outline" size={23} color={colors.accent} />
+                  <Text style={styles.addText}>{Intl.DateTimeFormat().resolvedOptions().locale.startsWith('en') ? 'Resume saved packing list' : 'Reanudar recogida guardada'}</Text>
+                  <Ionicons name="arrow-forward" size={17} color={colors.textDim} />
+                </Pressable>
+              ) : null}
               <Pressable accessibilityRole="button" style={styles.addAction} onPress={() => router.push('/loans')}><Ionicons name="swap-horizontal-outline" size={23} color={colors.accent} /><Text style={styles.addText}>{Intl.DateTimeFormat().resolvedOptions().locale.startsWith('en') ? 'Loans' : 'Préstamos'}</Text><Ionicons name="arrow-forward" size={17} color={colors.textDim} /></Pressable>
               <Pressable accessibilityRole="button" style={styles.addAction} onPress={() => router.push('/restock')}><Ionicons name="basket-outline" size={23} color={colors.accent} /><Text style={styles.addText}>{Intl.DateTimeFormat().resolvedOptions().locale.startsWith('en') ? 'Restock' : 'Reposición'}</Text><Ionicons name="arrow-forward" size={17} color={colors.textDim} /></Pressable>
               <Pressable accessibilityRole="button" style={styles.addAction} onPress={() => router.push('/warranties')}><Ionicons name="calendar-outline" size={23} color={colors.accent} /><Text style={styles.addText}>Consultar garantías</Text><Ionicons name="arrow-forward" size={17} color={colors.accent} /></Pressable>

@@ -35,7 +35,7 @@ export default function KitsScreen() {
   const connected = sync.mode === 'online';
   const english = Intl.DateTimeFormat().resolvedOptions().locale.startsWith('en');
   const saved = useQuery({ queryKey: ['packingProgress'], enabled: connected, queryFn: () => packingProgress() });
-  const { kit: addressId, from } = useLocalSearchParams<{ kit?: string; from?: string }>();
+  const { kit: addressId, from, resume: resumeParam } = useLocalSearchParams<{ kit?: string; from?: string; resume?: string }>();
   const addressedKit = useQuery({ queryKey: ['packingKitAddress', addressId], enabled: connected && !!addressId,
     queryFn: () => getKit(addressId!) });
   const appliedAddress = useRef<string | null>(null);
@@ -51,6 +51,7 @@ export default function KitsScreen() {
   const [check, setCheck] = useState<PackingCheck | null>(null);
   const [collected, setCollected] = useState<Record<string, number>>({});
   const [stockChanged, setStockChanged] = useState(false);
+  const [collectionName, setCollectionName] = useState<string | null>(null);
   const [busy, setBusy] = useState(false), [error, setError] = useState(''), [confirmDelete, setConfirmDelete] = useState(false);
   const scroll = useRef<ScrollView>(null);
   const [checkTop, setCheckTop] = useState(0);
@@ -67,7 +68,7 @@ export default function KitsScreen() {
   const itemById = useMemo(() => new Map(items.map(item => [item.id, item])), [items]);
   const matches = useMemo(() => rankSearch(items, search).filter(item => !requests.some(row => row.item_id === item.id)), [items, search, requests]);
   const gathered = check?.items.reduce((sum, item) => sum + (collected[item.item_id] ?? 0), 0) || 0;
-  const clearCheck = () => {setCheck(null); setCollected({}); setStockChanged(false);};
+  const clearCheck = () => {setCheck(null); setCollected({}); setStockChanged(false); setCollectionName(null);};
 
   async function run(work: () => Promise<void>) {
     if (busy) return;
@@ -120,7 +121,7 @@ export default function KitsScreen() {
       await saved.refetch();
       return;
     }
-    setName(progress.name);
+    setCollectionName(progress.name);
     setCheck(current);
     setCollected(progress.collected);
     setStockChanged(current.items.some(row => row.available !== progress.availability[row.item_id]));
@@ -128,11 +129,19 @@ export default function KitsScreen() {
   const saveCollection = () => run(async () => {
     if (!check) return;
     await packingProgress({
-      action: 'save', name, collected, requests: check.items.map(row => ({ item_id: row.item_id, quantity: row.requested })),
+      action: 'save', name: collectionName ?? name, collected, requests: check.items.map(row => ({ item_id: row.item_id, quantity: row.requested })),
     });
     await saved.refetch();
+    setCollectionName(collectionName ?? name);
     toast(english ? 'Packing progress saved' : 'Recogida guardada');
   });
+  const requestedResume = useRef(false);
+  useEffect(() => {
+    if (connected && resumeParam === '1' && !requestedResume.current) {
+      requestedResume.current = true;
+      void resume();
+    }
+  }, [connected, resumeParam]);
   const finishCollection = () => run(async () => {
     await packingProgress({ action: 'clear' });
     await saved.refetch();
@@ -241,6 +250,7 @@ export default function KitsScreen() {
     ) : null}
     {check && <View style={styles.check} onLayout={event => setCheckTop(event.nativeEvent.layout.y)}>
       <Text accessibilityRole="header" style={styles.section}>Lista de recogida</Text>
+      {collectionName ? <Text style={styles.itemName}>{collectionName}</Text> : null}
       {check.kits && <Text style={styles.help}>Conjunto de {check.kits.length} {check.kits.length === 1 ? 'kit' : 'kits'}: {check.kits.map(kit => kit.name).join(' · ')}</Text>}
       <Text style={[styles.verdict, {color: check.ready ? colors.good : colors.warn}]}>
         {!check.totals_complete ? 'El inventario no permite confirmar todas las cantidades.' : check.ready ? `Hay existencias suficientes para ${check.kits ? 'la selección' : 'el kit'}.` : `Falta${check.missing_total === 1 ? '' : 'n'} ${check.missing_total} unidad${check.missing_total === 1 ? '' : 'es'} para completar ${check.kits ? 'la selección' : 'el kit'}.`}
@@ -248,7 +258,7 @@ export default function KitsScreen() {
       <Text style={styles.help}>Comprobación del inventario · versión {check.inventory_version}. Las marcas de recogida no cambian el inventario.</Text>
       {stockChanged ? <Text style={styles.help}>{english ? 'Stock changed since this list was saved.' : 'Las existencias han cambiado desde que guardaste la lista.'}</Text> : null}
       {!check.kits ? <Action label={english ? 'Save packing progress' : 'Guardar recogida'} onPress={saveCollection} disabled={busy} /> : null}
-      {saved.data?.progress && !check.kits ? <Action label={english ? 'Finish saved packing list' : 'Terminar recogida guardada'} onPress={finishCollection} disabled={busy} /> : null}
+      {collectionName !== null && saved.data?.progress && !check.kits ? <Action label={english ? 'Finish saved packing list' : 'Terminar recogida guardada'} onPress={finishCollection} disabled={busy} /> : null}
       <Text accessibilityLiveRegion="polite" style={styles.progress}>{check.totals_complete ? `${gathered} de ${check.to_pack_total} unidades recogidas` : `${gathered} unidades verificadas recogidas; el total sigue incompleto`}</Text>
       {check.items.map(item => <View key={item.item_id} style={styles.packingRow}>
         <Pressable testID={`collected-${item.item_id}`} accessibilityRole="checkbox" accessibilityLabel={`Recoger ${item.to_pack || 0} de ${item.name || item.item_id}`}
