@@ -756,12 +756,26 @@ def t_deliveries(ctx: Ctx, args: dict) -> dict:
     receipt = _arg(args, "receipt", str, "")
     item = _arg(args, "item", str, "")
     location = _arg(args, "location", str, "")
-    rows = (row for row in ctx.store.alive("family_deliveries") if row["operation"] == "receive_delivery_lines"
-            and (not receipt or row["id"] == receipt) and (not item or item in row["item_names"])
-            and (not location or location in (_home_ref_id(row["place"], "room"), _home_ref_id(row["place"], "container"))))
+    words = MT.fold(_arg(args, "q", str, "")).split()
+    offset = max(0, _arg(args, "offset", int, 0))
+    limit = _arg(args, "limit", int)
+    rows = []
+    for row in ctx.store.alive("family_deliveries"):
+        if row["operation"] != "receive_delivery_lines" or (receipt and row["id"] != receipt):
+            continue
+        if (item and item not in row["item_names"]) or (location and location not in (
+                _home_ref_id(row["place"], "room"), _home_ref_id(row["place"], "container"))):
+            continue
+        if words:
+            index = MT.fold(" ".join([row["label"], row["place_name"], *row["item_names"].values()]))
+            if not all(word in index for word in words):
+                continue
+        rows.append(row)
+    rows.sort(key=lambda row: (row["received_at"], row["id"]), reverse=True)
+    page = rows[offset:offset + max(1, limit)] if limit is not None else rows[offset:]
     fields = ("id", "shipment", "place", "place_name", "received_at", "item_names", "label", "response")
-    return {"deliveries": [{**{field: row[field] for field in fields}, "adjustments": row.get("adjustments", {})}
-                           for row in sorted(rows, key=lambda row: (row["received_at"], row["id"]), reverse=True)]}
+    return {"deliveries": [{**{field: row[field] for field in fields}, "adjustments": row.get("adjustments", {})} for row in page],
+            "total": len(rows), "has_more": offset + len(page) < len(rows)}
 
 
 # ====================================================================== inventory
@@ -2268,7 +2282,8 @@ TOOLS: list[Tool] = [
              ("receipt", "line_index", "quantity", "request_id")), False, t_correct_delivery_quantity),
     Tool("home_deliveries", _d("List received packages and the stock items created or updated by each line.",
          synonyms="bultos recibidos, recepciones"), _obj({"receipt": S("Receipt ID"), "item": S("Home item ID"),
-             "location": S("Original destination room or container ID")}),
+             "location": S("Original destination room or container ID"), "q": S("Words in the package, destination or item names"),
+             "offset": I("Matching rows to skip"), "limit": I("Maximum matching rows to return")}),
          True, t_deliveries),
     Tool("home_find_item", _d("Find household objects by name, tag or location and give the full path. ¿Dónde está…? Buscar objeto.",
                               "Accepts Spanish questions and small spelling errors. If there is no match, say so; never invent a location. "

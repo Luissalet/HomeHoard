@@ -23,4 +23,5 @@ export type PurchaseResult = { matched_minor: number; remaining_minor: number };
 export type PurchaseReceipt = { currency: string; response: HandoffDone<PurchaseResult> };
 export const purchaseReceipts = (item: string) => uiCall<{ reconciliations: PurchaseReceipt[] }>('home_purchase_reconciliations', { item });
 
-export const stockDeliveries = (args: { receipt?: string; item?: string; location?: string }) => uiCall<{ deliveries: Delivery[] }>('home_deliveries', args);
+export const stockDeliveries = (args: { receipt?: string; item?: string; location?: string; q?: string; offset?: number; limit?: number }) =>
+  uiCall<{ deliveries: Delivery[]; total: number; has_more: boolean }>('home_deliveries', args);

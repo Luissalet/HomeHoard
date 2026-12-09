@@ -18,7 +18,7 @@ Para localizar un objeto, usa `home_find_item` con su nombre o una descripción 
 - `home_restock` guarda un mínimo por objeto y lista lo que falta según las unidades disponibles. La pantalla Reposición lleva a las fichas afectadas.
 - `home_packing_progress` guarda y lista recogidas separadas por identificador, incluidas las combinaciones de kits. Cada una tiene una dirección de la familia y vuelve a comprobar las existencias al reanudarla desde Inicio. Conserva las marcas al margen de la definición reutilizable del kit y del inventario.
 
-- `receive_delivery_lines` suma las cantidades efectivas de un bulto en su habitación o mueble, conservando las unidades de origen. Devuelve cada ficha resultante con su revisión y el localizador del justificante. `home_deliveries` muestra recepciones por destino original, ficha o justificante y `family_delivery_get` recupera la respuesta original por `request_id`. Repetir el envío con los mismos datos devuelve ese justificante.
+- `receive_delivery_lines` suma las cantidades efectivas de un bulto en su habitación o mueble, conservando las unidades de origen. Devuelve cada ficha resultante con su revisión y el localizador del justificante. `home_deliveries` muestra recepciones por destino original, ficha o justificante. Admite búsqueda por palabras y paginación con `q`, `offset` y `limit`. `family_delivery_get` recupera la respuesta original por `request_id`. Repetir el envío con los mismos datos devuelve ese justificante.
 
 - `reserve_inventory` reserva existencias de una habitación o mueble para un plan y devuelve lo reservado y lo que falta por línea en sus unidades originales. La referencia de recogida abre Kits con el plan, la ubicación y las fichas de inventario. Terminar la recogida libera su reserva.
 

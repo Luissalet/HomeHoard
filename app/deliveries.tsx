@@ -20,14 +20,16 @@ const text = {
     empty: 'Aún no hay recepciones.', missing: 'No se encuentra el justificante.', loading: 'Cargando recepciones…',
     error: 'No se ha podido cargar la recepción.', failed: 'No se ha podido registrar la recepción.', retry: 'Reintentar',
     offline: 'Abre HomeHoard en el ordenador para ver y registrar recepciones.', noMatches: 'No hay objetos con ese nombre.',
-    received: 'Recibido', history: 'Recepciones recientes', emptyHere: 'Aún no hay recepciones en esta ubicación.',
+    received: 'Recibido', history: 'Recepciones recientes', find: 'Buscar bultos por nombre, objeto o destino',
+    clear: 'Limpiar búsqueda', noResults: 'No hay recepciones que coincidan.', next: 'Siguientes', previous: 'Anteriores', emptyHere: 'Aún no hay recepciones en esta ubicación.',
     emptyItem: 'Aún no hay recepciones para este objeto.', addNew: 'Añadir un objeto nuevo', newName: 'Nombre del objeto', unitDefault: 'ud' },
   en: { title: 'Deliveries', receive: 'Receive package', back: 'Back', search: 'Search inventory', package: 'Package name',
     quantity: 'Quantity received', unit: 'Unit', remove: 'Remove line', save: 'Record delivery', progress: 'Recording…',
     empty: 'There are no deliveries yet.', missing: 'The receipt could not be found.', loading: 'Loading deliveries…',
     error: 'Could not load the delivery.', failed: 'Could not record the delivery.', retry: 'Retry',
     offline: 'Open HomeHoard on the computer to see and record deliveries.', noMatches: 'There are no items with that name.',
-    received: 'Received', history: 'Recent deliveries', emptyHere: 'No deliveries have been received here yet.',
+    received: 'Received', history: 'Recent deliveries', find: 'Search packages by name, item or location',
+    clear: 'Clear search', noResults: 'No matching deliveries.', next: 'Next', previous: 'Previous', emptyHere: 'No deliveries have been received here yet.',
     emptyItem: 'This item has no deliveries yet.', addNew: 'Add a new item', newName: 'Item name', unitDefault: 'unit' },
 };
 
@@ -50,10 +52,20 @@ export default function DeliveriesScreen() {
   const [search, setSearch] = useState('');
   const [newName, setNewName] = useState<string | null>(null);
   const [lines, setLines] = useState<Line[]>([]);
+  const [historyText, setHistoryText] = useState('');
+  const [historyQuery, setHistoryQuery] = useState('');
+  const [offset, setOffset] = useState(0);
+  const pageSize = 20;
+  useEffect(() => {
+    const query = historyText.trim();
+    if (query === historyQuery) return;
+    const timer = setTimeout(() => { setHistoryQuery(query); setOffset(0); }, 200);
+    return () => clearTimeout(timer);
+  }, [historyText, historyQuery]);
   const attempt = useRef<{ key: string; id: string; time: string } | null>(null);
 
-  const query = useQuery({ queryKey: ['deliveries', receipt, item, location, sync.version], enabled: online,
-    queryFn: () => stockDeliveries({ receipt, item, location }) });
+  const query = useQuery({ queryKey: ['deliveries', receipt, item, location, historyQuery, offset, sync.version], enabled: online,
+    queryFn: () => stockDeliveries(receipt ? { receipt, item, location } : { item, location, q: historyQuery, offset, limit: pageSize }) });
   const locationQuery = useQuery({ queryKey: ['delivery-location', location], enabled: online && !!location,
     queryFn: () => uiCall<{ location?: { id: string; kind: string; room_id: string; path: string; name: string } }>('home_list_location', { location, limit: 1 }) });
   const itemQuery = useQuery({ queryKey: ['delivery-source', item], enabled: !!item, queryFn: async () => item ? data.getItem(item) : undefined });
@@ -120,7 +132,13 @@ export default function DeliveriesScreen() {
       <Text accessibilityRole="header" style={styles.heading}>{selected?.label || t.title}</Text>
       {!receipt && (preset || itemQuery.data) ? <Text style={styles.name}>{preset?.name || itemQuery.data?.name}</Text> : null}
       {!online ? <Text style={styles.detail}>{t.offline}</Text> : <>
-        {!receipt && !form ? <Button label={t.receive} onPress={() => setForm(true)} /> : null}
+        {!receipt && !form ? <>
+          <Button label={t.receive} onPress={() => setForm(true)} />
+          <Input accessibilityLabel={t.find} placeholder={t.find} value={historyText} onChangeText={setHistoryText} />
+          {historyText ? <Button label={t.clear} variant="ghost" onPress={() => {
+            setHistoryText(''); setHistoryQuery(''); setOffset(0);
+          }} /> : null}
+        </> : null}
         {!receipt && form ? <View style={styles.panel}>
           <Text style={styles.name}>{t.receive}</Text>
           <Input accessibilityLabel={t.package} placeholder={t.package} value={label} onChangeText={setLabel} />
@@ -175,7 +193,11 @@ export default function DeliveriesScreen() {
           <Text style={styles.name}>{t.history}</Text>
           {visible.map(entry => <NavRow key={entry.id} title={entry.label || t.received} subtitle={entry.place_name} icon="cube-outline"
             onPress={() => router.push({ pathname: '/deliveries', params: { receipt: entry.id } })} />)}
-        </> : <Text style={styles.detail}>{receipt ? t.missing : location ? t.emptyHere : item ? t.emptyItem : t.empty}</Text>}
+          {offset || query.data?.has_more ? <View style={styles.fields}>
+            <View style={styles.field}><Button label={t.previous} variant="ghost" disabled={!offset} onPress={() => setOffset(value => value - pageSize)} /></View>
+            <View style={styles.field}><Button label={t.next} variant="ghost" disabled={!query.data?.has_more || historyText.trim() !== historyQuery} onPress={() => setOffset(value => value + pageSize)} /></View>
+          </View> : null}
+        </> : <Text style={styles.detail}>{receipt ? t.missing : historyQuery ? t.noResults : location ? t.emptyHere : item ? t.emptyItem : t.empty}</Text>}
       </>}
     </ScrollView>
   );

@@ -37,6 +37,8 @@ El servidor de HomeHoard (`python bridge/server.py`, solo en loopback, `127.0.0.
 
 **Recepciones**
 
+- El historial busca bultos por nombre, artículo o destino. La búsqueda conserva el filtro de la habitación, mueble o ficha desde el que se abrió.
+
 - Inicio muestra el último justificante con acceso directo, el número de artículos por reponer y los envíos de compra pendientes.
 
 - Cada línea de un pedido de reposición muestra cuánto se ha recibido en el inventario, qué queda pendiente y qué justificantes aportaron las cantidades. Los ajustes del justificante actualizan el total.

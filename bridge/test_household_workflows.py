@@ -16,6 +16,25 @@ def handoff(request_id, origin, payload):
 
 
 class HouseholdWorkflowsTest(unittest.TestCase):
+    def test_delivery_history_search_preserves_scope_and_pages_matches(self):
+        with tempdir() as tmp:
+            app, *_ = make_app(tmp, mirror=False)
+            app.store.merge(sample_records())
+            for i, (label, kind, place) in enumerate((("Repuestos aislados", "container", "redbox"),
+                ("Repuestos de prueba", "container", "redbox"), ("Repuestos del baño", "room", "bath"))):
+                shipment = stock_ref("shipment", str(i), app="hermes")
+                args = handoff(f"search-{i}", shipment, {"shipment": shipment, "label": label,
+                    "place": stock_ref(kind, place), "received_at": f"2026-01-0{i+1}T03:04:05Z",
+                    "lines": [{"line_id": "torch", "item": stock_ref("item", "torch"), "quantity": 1, "unit": "ud"}]})
+                tools.call(app.ctx, "receive_delivery_lines", args)
+            search = {"location": "redbox", "q": "repuestos linterna", "limit": 1}
+            first = tools.call(app.ctx, "home_deliveries", search)
+            self.assertEqual((first["total"], first["has_more"], first["deliveries"][0]["label"]), (2, True, "Repuestos de prueba"))
+            second = tools.call(app.ctx, "home_deliveries", {**search, "offset": 1})
+            self.assertEqual((second["has_more"], second["deliveries"][0]["label"]), (False, "Repuestos aislados"))
+            bath = tools.call(app.ctx, "home_deliveries", {"q": "bano linterna"})
+            self.assertEqual([row["label"] for row in bath["deliveries"]], ["Repuestos del baño"])
+
     def test_restock_line_progress_counts_only_matching_receipts_and_corrections(self):
         with tempdir() as tmp:
             app, *_ = make_app(tmp, mirror=False)
