@@ -41,7 +41,7 @@ El servidor de HomeHoard (`python bridge/server.py`, solo en loopback, `127.0.0.
 
 - **Existencias por ubicación** en la ficha muestra dónde está guardado el mismo material y cuánto se puede trasladar. Puedes mover una parte y abrir la ficha de destino. Las cantidades prestadas o reservadas se quedan asignadas a su ficha de origen.
 
-- Abre **Recepciones** desde Inicio o **Recibir existencias** desde una ficha. Elige la habitación o el mueble y registra las cantidades que han llegado, incluidas las fracciones. El justificante abre la ubicación y la ficha exacta de cada línea. Las aplicaciones de la familia pueden enviar esas líneas con `receive_delivery_lines` y recuperar el justificante con `family_delivery_get`.
+- Abre **Recepciones** desde Inicio o **Recibir existencias** desde una ficha. **Recepciones aquí** filtra el historial por el destino original y lo preselecciona al registrar un bulto. **Recepciones del objeto** muestra los bultos que alimentaron esa ficha. Elige la habitación o el mueble y registra las cantidades que han llegado, incluidas las fracciones. El justificante abre la ubicación y la ficha exacta de cada línea. Las aplicaciones de la familia pueden enviar esas líneas con `receive_delivery_lines` y recuperar el justificante con `family_delivery_get`.
 
 **Conciliación de compras**
 

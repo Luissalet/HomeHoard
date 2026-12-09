@@ -16,6 +16,25 @@ def handoff(request_id, origin, payload):
 
 
 class HouseholdWorkflowsTest(unittest.TestCase):
+    def test_list_receipts_by_the_original_destination_and_stock_item(self):
+        with tempdir() as tmp:
+            app, *_ = make_app(tmp, mirror=False)
+            app.store.merge(sample_records())
+            target_ids = []
+            for kind, location, label in (("container", "redbox", "First"), ("room", "bath", "Second")):
+                shipment = stock_ref("shipment", label, app="hermes")
+                request = handoff(label, shipment, {"shipment": shipment, "received_at": "2026-01-02T03:04:05Z",
+                    "place": stock_ref(kind, location), "lines": [{"line_id": "torch", "item": stock_ref("item", "torch"),
+                                                                  "quantity": 1, "unit": "ud"}]})
+                result = tools.call(app.ctx, "receive_delivery_lines", request)
+                target_ids.append(result["result"]["uri"].rsplit("/", 1)[-1])
+            tools.call(app.ctx, "home_move_item", {"item": target_ids[0], "location": "kitchen"})
+            for args in ({"location": "redbox"}, {"item": target_ids[0]}):
+                receipts = tools.call(app.ctx, "home_deliveries", args)["deliveries"]
+                self.assertEqual([row["label"] for row in receipts], ["First"])
+                self.assertEqual(receipts[0]["place"]["uri"], "hoard://homehoard/container/redbox")
+            self.assertEqual(tools.call(app.ctx, "home_deliveries", {"location": "kitchen"})["deliveries"], [])
+
     def test_publish_location_reference_and_receive_a_package_with_it(self):
         with tempdir() as tmp:
             app, *_ = make_app(tmp, mirror=False)

@@ -682,12 +682,13 @@ def t_family_delivery_get(ctx: Ctx, args: dict) -> dict:
 def t_deliveries(ctx: Ctx, args: dict) -> dict:
     receipt = _arg(args, "receipt", str, "")
     item = _arg(args, "item", str, "")
-    rows = sorted(ctx.store.alive("family_deliveries"), key=lambda row: (row["received_at"], row["id"])
-                  if row["operation"] == "receive_delivery_lines" else ("", row["id"]), reverse=True)
+    location = _arg(args, "location", str, "")
+    rows = (row for row in ctx.store.alive("family_deliveries") if row["operation"] == "receive_delivery_lines"
+            and (not receipt or row["id"] == receipt) and (not item or item in row["item_names"])
+            and (not location or location in (_home_ref_id(row["place"], "room"), _home_ref_id(row["place"], "container"))))
     fields = ("id", "shipment", "place", "place_name", "received_at", "item_names", "label", "response")
-    return {"deliveries": [{field: row[field] for field in fields} for row in rows
-                           if row["operation"] == "receive_delivery_lines" and (not receipt or row["id"] == receipt)
-                           and (not item or item in row["item_names"])]}
+    return {"deliveries": [{field: row[field] for field in fields}
+                           for row in sorted(rows, key=lambda row: (row["received_at"], row["id"]), reverse=True)]}
 
 
 # ====================================================================== inventory
@@ -2071,7 +2072,8 @@ TOOLS: list[Tool] = [
              "scope": _obj({"sphere": S("Sphere"), "project": S("Project ID"), "world": S("World ID")}, ("sphere",))}, ("location",)),
          False, t_publish_delivery_location),
     Tool("home_deliveries", _d("List received packages and the stock items created or updated by each line.",
-         synonyms="bultos recibidos, recepciones"), _obj({"receipt": S("Receipt ID"), "item": S("Home item ID")}),
+         synonyms="bultos recibidos, recepciones"), _obj({"receipt": S("Receipt ID"), "item": S("Home item ID"),
+             "location": S("Original destination room or container ID")}),
          True, t_deliveries),
     Tool("home_find_item", _d("Find household objects by name, tag or location and give the full path. ¿Dónde está…? Buscar objeto.",
                               "Accepts Spanish questions and small spelling errors. If there is no match, say so; never invent a location. "

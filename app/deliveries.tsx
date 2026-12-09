@@ -19,13 +19,15 @@ const text = {
     empty: 'Aún no hay recepciones.', missing: 'No se encuentra el justificante.', loading: 'Cargando recepciones…',
     error: 'No se ha podido cargar la recepción.', failed: 'No se ha podido registrar la recepción.', retry: 'Reintentar',
     offline: 'Abre HomeHoard en el ordenador para ver y registrar recepciones.', noMatches: 'No hay objetos con ese nombre.',
-    received: 'Recibido', history: 'Recepciones recientes', addNew: 'Añadir un objeto nuevo', newName: 'Nombre del objeto', unitDefault: 'ud' },
+    received: 'Recibido', history: 'Recepciones recientes', emptyHere: 'Aún no hay recepciones en esta ubicación.',
+    emptyItem: 'Aún no hay recepciones para este objeto.', addNew: 'Añadir un objeto nuevo', newName: 'Nombre del objeto', unitDefault: 'ud' },
   en: { title: 'Deliveries', receive: 'Receive package', back: 'Back', search: 'Search inventory', package: 'Package name',
     quantity: 'Quantity received', unit: 'Unit', remove: 'Remove line', save: 'Record delivery', progress: 'Recording…',
     empty: 'There are no deliveries yet.', missing: 'The receipt could not be found.', loading: 'Loading deliveries…',
     error: 'Could not load the delivery.', failed: 'Could not record the delivery.', retry: 'Retry',
     offline: 'Open HomeHoard on the computer to see and record deliveries.', noMatches: 'There are no items with that name.',
-    received: 'Received', history: 'Recent deliveries', addNew: 'Add a new item', newName: 'Item name', unitDefault: 'unit' },
+    received: 'Received', history: 'Recent deliveries', emptyHere: 'No deliveries have been received here yet.',
+    emptyItem: 'This item has no deliveries yet.', addNew: 'Add a new item', newName: 'Item name', unitDefault: 'unit' },
 };
 
 type Line = Omit<QuantityLine, 'quantity'> & { quantity: string; label: string };
@@ -33,13 +35,14 @@ type ItemChoice = { id: string; name: string; updated_at: number; location?: str
 const toAmount = (value: string) => Number(value.replace(',', '.'));
 
 export default function DeliveriesScreen() {
-  const { item, receipt, receive } = useLocalSearchParams<{ item?: string; receipt?: string; receive?: string }>();
+  const { item, receipt, receive, location } = useLocalSearchParams<{ item?: string; receipt?: string; receive?: string; location?: string }>();
   const language = Intl.DateTimeFormat().resolvedOptions().locale.startsWith('en') ? 'en' : 'es';
   const t = text[language];
   const router = useRouter();
   const data = useData();
   const client = useQueryClient();
-  const online = useSyncStatus().mode === 'online';
+  const sync = useSyncStatus();
+  const online = sync.mode === 'online';
   const [form, setForm] = useState(receive === '1');
   const [place, setPlace] = useState<LocationValue>({ roomId: null, containerId: null, label: '' });
   const [label, setLabel] = useState('');
@@ -48,22 +51,32 @@ export default function DeliveriesScreen() {
   const [lines, setLines] = useState<Line[]>([]);
   const attempt = useRef<{ key: string; id: string; time: string } | null>(null);
 
-  const query = useQuery({ queryKey: ['deliveries', receipt, item], enabled: online, queryFn: () => stockDeliveries({ receipt, item }) });
+  const query = useQuery({ queryKey: ['deliveries', receipt, item, location, sync.version], enabled: online,
+    queryFn: () => stockDeliveries({ receipt, item, location }) });
+  const locationQuery = useQuery({ queryKey: ['delivery-location', location], enabled: online && !!location,
+    queryFn: () => uiCall<{ location?: { id: string; kind: string; room_id: string; path: string; name: string } }>('home_list_location', { location, limit: 1 }) });
   const itemQuery = useQuery({ queryKey: ['delivery-source', item], enabled: !!item, queryFn: async () => item ? data.getItem(item) : undefined });
   const matches = useQuery({ queryKey: ['delivery-inventory', search], enabled: online && form && search.trim().length > 1,
     queryFn: () => uiCall<{ matches: ItemChoice[] }>('home_find_item', { query: search.trim(), limit: 6 }) });
 
+  const seededItem = useRef<string | null>(null);
   useEffect(() => {
     const source = itemQuery.data;
-    if (!source || receive !== '1') return;
-    setForm(true);
-    setLines([{ line_id: newId(), item: { uri: itemUri(source.id), revision: String(source.updated_at) }, label: source.name,
-      quantity: '1', unit: source.stock_unit || t.unitDefault }]);
-    void data.getItemPath(source.id).then(path => {
+    if (!source || !form || seededItem.current === source.id) return;
+    seededItem.current = source.id;
+    setLines(current => current.length ? current : [{ line_id: newId(), item: { uri: itemUri(source.id), revision: String(source.updated_at) },
+      label: source.name, quantity: '1', unit: source.stock_unit || t.unitDefault }]);
+    if (!location) void data.getItemPath(source.id).then(path => {
       setPlace(current => current.roomId ? current : { roomId: source.room_id, containerId: source.container_id,
         label: path.filter(row => row.kind === 'room' || row.kind === 'container').map(row => row.name).join(' › ') });
-    });
-  }, [itemQuery.data, receive, t.unitDefault, data]);
+    }).catch(() => undefined);
+  }, [itemQuery.data, form, location, t.unitDefault, data]);
+  const preset = locationQuery.data?.location;
+  useEffect(() => {
+    if (!preset) return;
+    setPlace(current => current.roomId ? current : { roomId: preset.room_id,
+      containerId: preset.kind === 'container' ? preset.id : null, label: preset.path });
+  }, [preset]);
 
   const save = useMutation({
     mutationFn: async () => {
@@ -104,6 +117,7 @@ export default function DeliveriesScreen() {
     <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
       <Button label={t.back} variant="ghost" onPress={() => router.canGoBack() ? router.back() : router.replace('/')} />
       <Text accessibilityRole="header" style={styles.heading}>{selected?.label || t.title}</Text>
+      {!receipt && (preset || itemQuery.data) ? <Text style={styles.name}>{preset?.name || itemQuery.data?.name}</Text> : null}
       {!online ? <Text style={styles.detail}>{t.offline}</Text> : <>
         {!receipt && !form ? <Button label={t.receive} onPress={() => setForm(true)} /> : null}
         {!receipt && form ? <View style={styles.panel}>
@@ -160,7 +174,7 @@ export default function DeliveriesScreen() {
           <Text style={styles.name}>{t.history}</Text>
           {visible.map(entry => <NavRow key={entry.id} title={entry.label || t.received} subtitle={entry.place_name} icon="cube-outline"
             onPress={() => router.push({ pathname: '/deliveries', params: { receipt: entry.id } })} />)}
-        </> : <Text style={styles.detail}>{receipt ? t.missing : t.empty}</Text>}
+        </> : <Text style={styles.detail}>{receipt ? t.missing : location ? t.emptyHere : item ? t.emptyItem : t.empty}</Text>}
       </>}
     </ScrollView>
   );

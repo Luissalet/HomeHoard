@@ -167,6 +167,8 @@ export default function ContainerScreen() {
 
         <View style={{ height: space(2) }} />
         <SectionTitle>Objetos</SectionTitle>
+        <Button label={Intl.DateTimeFormat().resolvedOptions().locale.startsWith('en') ? 'Deliveries here' : 'Recepciones aquí'}
+          variant="ghost" onPress={() => router.push({ pathname: '/deliveries', params: { location: id } })} />
         <PublishDeliveryLocation key={id} location={id} />
         <Button
           label={Intl.DateTimeFormat().resolvedOptions().locale.startsWith('en') ? 'Count stock' : 'Recontar existencias'}

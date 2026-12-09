@@ -41,7 +41,7 @@ The HomeHoard server (`python bridge/server.py`, loopback only, `127.0.0.1:5196`
 
 - **Stock by location** shows the places where the same material is stored and how much can be moved. Transfer a quantity and open the destination item. Loaned and reserved stock stays assigned to the source record.
 
-- Open **Deliveries** from Home or **Receive stock** from an item. Pick a room or container and record the quantities received, including fractions. The receipt opens the location and the stock record for each line. Connected apps can submit the same lines through `receive_delivery_lines` and recover the original receipt with `family_delivery_get`.
+- Open **Deliveries** from Home or **Receive stock** from an item. **Deliveries here** filters the history by its original destination and selects that destination when recording a package. **Item deliveries** shows the packages linked to an item. Pick a room or container and record the quantities received, including fractions. The receipt opens the location and the stock record for each line. Connected apps can submit the same lines through `receive_delivery_lines` and recover the original receipt with `family_delivery_get`.
 
 **Purchase reconciliation**
 

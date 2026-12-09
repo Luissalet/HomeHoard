@@ -151,6 +151,8 @@ export default function ItemScreen() {
       />
 
       <View style={{ marginTop: space(6), gap: space(4) }}>
+        <Button label={english ? 'Item deliveries' : 'Recepciones del objeto'} variant="ghost"
+          onPress={() => router.push({ pathname: '/deliveries', params: { item: id } })} />
         <Button label={english ? 'Receive stock' : 'Recibir existencias'} variant="ghost"
           onPress={() => router.push({ pathname: '/deliveries', params: { item: id, receive: '1' } })} />
         <Button label={reconciliations.data?.reconciliations.length
