@@ -1,6 +1,7 @@
 // Llamadas de la web al servidor de HomeHoard (el ordenador): herramientas, Kafka y ajustes.
 // Solo funcionan cuando la web está conectada con el ordenador; si no, lanzan un error que se puede mostrar.
 import { getServerSync } from '../db/serverSync';
+import { FAMILY_OPEN_PATH } from './familyUri';
 
 export const OFFLINE_MESSAGE = 'Disponible con HomeHoard abierto en el ordenador.';
 
@@ -55,6 +56,7 @@ export const uiCall = <T = Record<string, unknown>>(tool: string, args: Record<s
 
 export interface KafkaDoc {
   id: string;
+  uri?: string | null;
   title: string | null;
   kind: string | null;
   kind_label?: string | null;
@@ -75,11 +77,16 @@ export interface Papers {
 
 export interface ManualHit {
   doc_id: string;
+  uri?: string | null;
+  locator?: string | null;
   title: string;
   page: number;
   snippet: string;
   cite: string;
 }
+
+export const openFamilyPaper = (uri: string, locator?: string | null) =>
+  request<{ ok: boolean; opened: boolean; exact?: boolean }>(FAMILY_OPEN_PATH, { uri, locator, start: true });
 
 export const itemPapers = (itemId: string) => uiCall<Papers>('home_item_papers', { item: itemId });
 export const manualSearch = (itemId: string, query: string) =>

@@ -134,3 +134,14 @@ class HouseholdWorkflowsTest(unittest.TestCase):
             self.assertEqual((result["items"][0]["quantity"], result["items"][0]["available"]), (4, 3))
             self.assertEqual(app.store.get("items", "torch")["container_id"], "redbox")
             self.assertEqual(app.store.get("items", "washer")["quantity"], 1)
+
+    def test_papers_and_manual_hits_share_the_family_document_address(self):
+        with tempdir() as tmp:
+            app, *_ = make_app(tmp, mirror=False)
+            app.store.merge(sample_records(), origin="app")
+            tools.save_details(app.ctx, "washer", {"kafka_doc_ids": ["d_manual"]})
+            papers = tools.call(app.ctx, "home_item_papers", {"item": "washer"})
+            hits = tools.call(app.ctx, "home_manual_search", {"item": "washer", "query": "E21"})
+            self.assertEqual(papers["documents"][0]["uri"], "hoard://kafka/document/d_manual")
+            self.assertEqual((hits["results"][0]["uri"], hits["results"][0]["locator"]),
+                             (papers["documents"][0]["uri"], "page:2"))

@@ -17,7 +17,7 @@ import { formatDay } from './dates';
 import { MemoryPapers } from './MemoryPapers';
 import { warrantyLine } from './ItemCardSection';
 import {
-  flushLocal, itemPapers, kafkaDocUrl, kafkaSearch, kafkaUpload, manualSearch, OFFLINE_MESSAGE, pickFileBase64, refreshFromServer,
+  flushLocal, itemPapers, kafkaDocUrl, kafkaSearch, kafkaUpload, manualSearch, OFFLINE_MESSAGE, openFamilyPaper, pickFileBase64, refreshFromServer,
   type KafkaDoc, type ManualHit,
 } from './serverApi';
 
@@ -27,6 +27,34 @@ const UPLOAD_KINDS = [
   { key: 'warranty', label: 'Garantía' },
   { key: 'manual', label: 'Manual' },
 ] as const;
+
+function PaperLink({ docId, uri, locator, page, label, cite }: {
+  docId: string; uri?: string | null; locator?: string | null; page?: number; label: string; cite?: boolean;
+}) {
+  const [opening, setOpening] = useState(false);
+  const toast = useToast();
+  const english = Intl.DateTimeFormat().resolvedOptions().locale.startsWith('en');
+  async function open() {
+    setOpening(true);
+    try {
+      const result = uri ? await openFamilyPaper(uri, locator).catch(() => null) : null;
+      if (result?.opened) {
+        if (result.exact === false) toast(english ? 'Opened on the application home page.' : 'Se ha abierto la portada de la aplicación.');
+      } else {
+        await Linking.openURL(kafkaDocUrl(docId, page));
+      }
+    } catch {
+      toast(english ? 'The document could not be opened.' : 'No se ha podido abrir el documento.');
+    } finally {
+      setOpening(false);
+    }
+  }
+  return (
+    <Pressable accessibilityRole="link" accessibilityState={{ busy: opening }} disabled={opening} onPress={() => void open()}>
+      <Text style={cite ? styles.cite : styles.docTitle}>{label}</Text>
+    </Pressable>
+  );
+}
 
 function Snippet({ text }: { text: string }) {
   const parts = text.split('**');
@@ -120,7 +148,7 @@ export function PapersSection({ itemId, itemName }: { itemId: ID; itemName: stri
           {docs.map((d) => (
             <View key={d.id} style={styles.doc}>
               <View style={{ flex: 1 }}>
-                <Pressable onPress={() => { void Linking.openURL(kafkaDocUrl(d.id)); }}><Text style={styles.docTitle}>{d.title ?? d.id}</Text></Pressable>
+                <PaperLink docId={d.id} uri={d.uri} label={d.title ?? d.id} />
                 <Text style={styles.dim}>{[d.kind_label ?? d.kind, d.issuer, d.issue_date ? formatDay(d.issue_date) : null].filter(Boolean).join(' · ')}</Text>
               </View>
               <Pressable accessibilityLabel={`Desvincular ${d.title ?? d.id}`} hitSlop={8} onPress={() => setLinks(linked.filter((x) => x !== d.id))}>
@@ -163,7 +191,8 @@ export function PapersSection({ itemId, itemName }: { itemId: ID; itemName: stri
             <View key={`${h.doc_id}-${h.page}-${i}`} style={styles.doc}>
               <View style={{ flex: 1, gap: 2 }}>
                 <Snippet text={h.snippet} />
-                <Pressable onPress={() => { void Linking.openURL(kafkaDocUrl(h.doc_id, h.page)); }}><Text style={styles.cite}>{h.title} · p. {h.page} {h.cite}</Text></Pressable>
+                <PaperLink docId={h.doc_id} uri={h.uri} locator={h.locator} page={h.page} cite
+                  label={[h.title, 'p. ' + h.page, h.cite].join(' · ')} />
               </View>
             </View>
           ))}

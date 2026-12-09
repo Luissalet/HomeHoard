@@ -13,7 +13,7 @@ Para localizar un objeto, usa `home_find_item` con su nombre o una descripción 
 ## Aplicaciones de la familia
 
 - `home_publish_appliance` publica el aparato en la memoria central por su dirección estable. Envía el nombre y la marca y el modelo registrados, y enlaza las referencias a documentos que ya figuran en la ficha.
-- `home_memory_documents` consulta documentos de la memoria central y los vincula por su dirección al inventario. La búsqueda y el alta del documento de garantía también están en Papeles.
+- `home_memory_documents` consulta documentos de la memoria central y los vincula por su dirección al inventario. La búsqueda y el alta del documento de garantía también están en Papeles. `home_item_papers` devuelve la dirección de cada documento, y `home_manual_search` devuelve además el localizador de la página de la cita.
 - `home_loan_contact` busca contactos y crea un compromiso de devolución desde el préstamo. Al devolver todas las unidades se puede cerrar el compromiso vinculado. La ficha permite abrirlo en Contactos.
 - `item_add_from_purchase` archiva una compra procedente de otra aplicación y devuelve la dirección de la ficha. `home_purchase_inbox` muestra los objetos que esperan ubicación. El acceso **Por colocar** de Inicio abre esa selección para mover uno o varios directamente. Las direcciones de objetos, ubicaciones, tareas, kits y préstamos abren el elemento correspondiente.
 

@@ -450,6 +450,10 @@ def t_restock(ctx: Ctx, a: dict[str, Any]) -> dict[str, Any]:
         return {"items": rows}
 
 
+def _paper_uri(doc_id: str) -> str:
+    return f"hoard://kafka/document/{quote(doc_id, safe='')}"
+
+
 def t_publish_appliance(ctx: Ctx, a: dict[str, Any]) -> dict[str, Any]:
     item = _resolve_item(ctx, _arg(a, "item", str, required=True))
     card = details_of(ctx, item["id"])
@@ -459,7 +463,7 @@ def t_publish_appliance(ctx: Ctx, a: dict[str, Any]) -> dict[str, Any]:
                                   "meta": metadata, "by_app": "homehoard", "scope": {"sphere": "personal"}})
     if not published.get("ok"):
         return {"ok": False, "reason": published.get("kind"), "uri": uri}
-    targets = {f"hoard://kafka/document/{quote(doc, safe='')}" for doc in card["kafka_doc_ids"]}
+    targets = {_paper_uri(doc) for doc in card["kafka_doc_ids"]}
     if card.get("warranty_ref"):
         targets.add(card["warranty_ref"])
     failed = []
@@ -938,8 +942,8 @@ def papers_of(ctx: Ctx, item: dict[str, Any]) -> dict[str, Any]:
         r = ctx.kafka.call("docs_list", {"doc_ids": ids, "limit": 100})
         if r["ok"]:
             docs = r["result"].get("documents") or []
-            out["documents"] = [{k: d.get(k) for k in ("id", "title", "kind", "kind_label", "issuer", "issue_date", "item", "state", "next_deadline")}
-                                for d in docs]
+            out["documents"] = [{**{k: d.get(k) for k in ("id", "title", "kind", "kind_label", "issuer", "issue_date", "item", "state", "next_deadline")},
+                                 "uri": _paper_uri(d["id"]) if d.get("id") else None} for d in docs]
             out["missing"] = r["result"].get("missing") or []
         else:
             out["kafka"] = {"ok": False, "reason": r["reason"], "message": r["message"]}
@@ -987,7 +991,11 @@ def t_manual_search(ctx: Ctx, a: dict[str, Any]) -> dict[str, Any]:
     r = ctx.kafka.call("doc_search", {"query": query[:200], "doc_ids": scope, "limit": _arg(a, "limit", int, 8)})
     if not r["ok"]:
         return {"status": "kafka_unavailable", "reason": r["reason"], "message": r["message"], "results": []}
-    results = r["result"].get("results") or []
+    results = []
+    for hit in r["result"].get("results") or []:
+        page = str(hit.get("page") or "")
+        locator = f"page:{page}" if page.isdigit() and int(page) > 0 else None
+        results.append({**hit, "uri": _paper_uri(hit["doc_id"]) if hit.get("doc_id") else None, "locator": locator})
     return {"status": "found" if results else "not_found", "item": _item_out(ctx, item), "searched": "manuals" if manuals else "all_papers",
             "documents": len(scope), "results": results,
             "message": None if results else "Los papeles vinculados no mencionan eso." if manuals else
