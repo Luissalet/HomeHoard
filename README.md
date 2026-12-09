@@ -176,3 +176,7 @@ python -m unittest discover -s bridge -p 'test_*.py'   # server
 Limits: the phone stays local-only and moves data with JSON; papers, manuals and Kafka reminders need the computer, the hub and Kafka's Hoard; changes made to a mirrored deadline inside Kafka stay in Kafka; on an exact `updated_at` tie between two devices with different content each side keeps its own (tombstones excepted).
 
 License: AGPL-3.0-or-later.
+
+## Central memory
+
+The manifest's `x-knowledge` block declares central-memory writes (`appliance`) and events available for indexing (`homehoard.item.created`, `homehoard.maintenance.done`).

@@ -176,3 +176,7 @@ python -m unittest discover -s bridge -p 'test_*.py'   # servidor
 Límites: el móvil sigue siendo solo local y pasa los datos con JSON; los papeles, manuales y avisos de Kafka necesitan el ordenador, el hub y Kafka's Hoard; los cambios hechos en Kafka sobre un plazo reflejado se quedan en Kafka; ante un empate exacto de `updated_at` entre dos dispositivos con contenido distinto, cada lado conserva el suyo (salvo las marcas de borrado).
 
 Licencia: AGPL-3.0-or-later.
+
+## Memoria central
+
+El bloque `x-knowledge` del manifiesto declara los tipos de escritura en la memoria central (`appliance`) y los eventos que se pueden indexar (`homehoard.item.created`, `homehoard.maintenance.done`).
