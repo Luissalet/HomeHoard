@@ -11,6 +11,7 @@ import { Button, Input } from '../ui/components';
 import { Badge, Field, TextField } from '../ui/form';
 import { useToast } from '../ui/ToastProvider';
 import { formatDay, readDay, relativeDue, todayIso } from './dates';
+import { isWebManual } from './familyUri';
 import { FamilyRef } from './FamilyRelated';
 import { daysBetween } from './maintenanceCore';
 
@@ -145,7 +146,12 @@ function ReadOnly({ details }: { details: ItemDetails }) {
       ))}
       {details.manual_url ? (
         <View style={styles.kv}><Text style={styles.k}>Manual</Text>
-          <Pressable onPress={() => { void Linking.openURL(details.manual_url!); }}><Text style={styles.link} numberOfLines={1}>{details.manual_url}</Text></Pressable></View>
+            {isWebManual(details.manual_url)
+            ? <Pressable accessibilityRole="link" style={{ flex: 1 }} onPress={() => { void Linking.openURL(details.manual_url!); }}>
+              <Text style={styles.link} numberOfLines={1}>{details.manual_url}</Text>
+            </Pressable>
+            : <FamilyRef value={details.manual_url} style={styles.v} />}
+        </View>
       ) : null}
       {details.consumables.length ? (
         <View style={styles.kv}><Text style={styles.k}>Recambios</Text>
@@ -158,7 +164,7 @@ function ReadOnly({ details }: { details: ItemDetails }) {
           </View>
         </View>
       ) : null}
-      {details.notes ? <View style={styles.kv}><Text style={styles.k}>Notas</Text><Text style={styles.v}>{details.notes}</Text></View> : null}
+      {details.notes ? <View style={styles.kv}><Text style={styles.k}>Notas</Text><FamilyRef value={details.notes} style={styles.v} /></View> : null}
       {details.source_ref ? <View style={styles.kv}><Text style={styles.k}>Procede de</Text><FamilyRef value={details.source_ref} style={styles.v} /></View> : null}
       {details.warranty_ref ? <View style={styles.kv}><Text style={styles.k}>Papel de la garantía</Text><FamilyRef value={details.warranty_ref} style={styles.v} /></View> : null}
     </View>

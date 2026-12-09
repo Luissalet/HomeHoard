@@ -1,8 +1,12 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { FamilyArrival } from '../src/features/FamilyArrival';
+import { FamilyDetailState } from '../src/features/FamilyDetailState';
+import { ServerError } from '../src/features/serverApi';
+import type { PackingKit } from '../src/db/types';
 import { useData } from '../src/db/provider';
 import { normalizeText, rankSearch } from '../src/db/searchUtil';
 import { useSyncStatus } from '../src/db/useSync';
@@ -29,6 +33,10 @@ export default function KitsScreen() {
   const data = useData(), router = useRouter(), qc = useQueryClient(), toast = useToast();
   const sync = useSyncStatus(), {width} = useWindowDimensions();
   const connected = sync.mode === 'online';
+  const { kit: addressId, from } = useLocalSearchParams<{ kit?: string; from?: string }>();
+  const addressedKit = useQuery({ queryKey: ['packingKitAddress', addressId], enabled: connected && !!addressId,
+    queryFn: () => getKit(addressId!) });
+  const appliedAddress = useRef<string | null>(null);
   const [kitQuery, setKitQuery] = useState(''), [kitOffset, setKitOffset] = useState(0);
   const pageSize = 10;
   const kits = useQuery({queryKey: ['packingKits', sync.version, kitQuery, kitOffset], enabled: connected,
@@ -65,17 +73,32 @@ export default function KitsScreen() {
     catch (e) { setError(e instanceof Error ? e.message : 'No se pudo completar la operación.'); }
     finally { setBusy(false); }
   }
+  function clearAddress() {
+    if (addressId) router.setParams({ kit: '', from: '' });
+  }
   function startNew() {
+    clearAddress();
     setCombining(false);
     setSelectedKits([]);
     setKitId(null); setName(''); setNotes(''); setRequests([]); setSearch(''); setError(''); setConfirmDelete(false); clearCheck();
     scroll.current?.scrollTo({y: 0, animated: false});
   }
-  const load = (id: string) => run(async () => {
-    const result = await getKit(id);
-    setKitId(result.kit.id); setName(result.kit.name); setNotes(result.kit.notes || '');
-    setRequests(result.kit.requests.map(row => ({item_id: row.item_id, quantity: String(row.quantity)})));
+  function applyKit(kit: PackingKit) {
+    setKitId(kit.id); setName(kit.name); setNotes(kit.notes || '');
+    setRequests(kit.requests.map(row => ({item_id: row.item_id, quantity: String(row.quantity)})));
     setSearch(''); setConfirmDelete(false); clearCheck();
+  }
+  useEffect(() => {
+    if (addressedKit.data && appliedAddress.current !== addressId) {
+      appliedAddress.current = addressId ?? null;
+      setCombining(false);
+      applyKit(addressedKit.data.kit);
+    } else if (!addressId) appliedAddress.current = null;
+  }, [addressId, addressedKit.data]);
+  const load = (id: string) => run(async () => {
+    const { kit } = await getKit(id);
+    clearAddress();
+    applyKit(kit);
   });
   function updateRequests(rows: RequestRow[]) {setRequests(rows); clearCheck();}
   const requestValues = () => requests.map(row => ({item_id: row.item_id, quantity: Number(row.quantity)}));
@@ -97,7 +120,11 @@ export default function KitsScreen() {
   const remove = () => run(async () => {
     await deleteKit(kitId!); startNew(); await qc.invalidateQueries({queryKey: ['packingKits']}); toast('Kit borrado');
   });
-  const editable = connected && !busy;
+  const editable = connected && !busy && (!addressId || kitId === addressId);
+  if (addressId && addressedKit.isError && kitId !== addressId) {
+    const missing = addressedKit.error instanceof ServerError && addressedKit.error.code === 'not_found';
+    return <FamilyDetailState back={clearAddress} retry={missing ? undefined : () => { void addressedKit.refetch(); }} />;
+  }
 
   return <ScrollView ref={scroll} style={styles.screen} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
     <View style={styles.heading}>
@@ -107,7 +134,7 @@ export default function KitsScreen() {
     </View>
     {!connected && <Text style={styles.notice}>Los kits se guardan en el ordenador. Abre HomeHoard conectado para crear listas y comprobar sus existencias. Tu inventario local sigue disponible.</Text>}
     {error && !combining ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
-    {busy && <View style={styles.busy}><ActivityIndicator color={colors.accent}/><Text style={styles.help}>Procesando la lista…</Text></View>}
+    {(busy || addressedKit.isLoading) && <View style={styles.busy}><ActivityIndicator color={colors.accent}/><Text style={styles.help}>Procesando la lista…</Text></View>}
     <View style={[styles.columns, width >= 850 && styles.wide]}>
       <View style={[styles.saved, width >= 850 && {width: 245}]}>
         <Text accessibilityRole="header" style={styles.section}>Kits guardados</Text>
@@ -145,7 +172,10 @@ export default function KitsScreen() {
         {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
         <Text style={styles.help}>Se usan las versiones guardadas de los kits. Tu borrador del editor se conserva al volver. Esta consulta no reserva ni descuenta objetos.</Text>
       </View> : <View style={styles.editor} testID={`packing-kit-${kitId || 'new'}`}>
-        <Text accessibilityRole="header" style={styles.section}>{kitId ? 'Editar kit' : 'Preparar un kit'}</Text>
+        <FamilyArrival active={from === 'hoard' && !!addressId && addressId === kitId} title={addressedKit.data?.kit.name ?? ''}>
+          <Text accessibilityRole="header" style={styles.section}>{kitId ? 'Editar kit' : 'Preparar un kit'}</Text>
+          {addressId === kitId && addressedKit.data ? <Text style={styles.itemName}>{addressedKit.data.kit.name}</Text> : null}
+        </FamilyArrival>
         <Field label="Nombre del kit"><Input accessibilityLabel="Nombre del kit" value={name} onChangeText={setName} editable={editable} maxLength={160} placeholder="Por ejemplo: equipo de fin de semana"/></Field>
         <Field label="Notas"><Input accessibilityLabel="Notas del kit" value={notes} onChangeText={setNotes} editable={editable} multiline placeholder="Recordatorios para preparar este equipo" style={{minHeight: 65}}/></Field>
         <View style={styles.sectionHeading}><Text accessibilityRole="header" style={styles.section}>Objetos y cantidades</Text><Text style={styles.help}>{requests.length} {requests.length === 1 ? 'tipo' : 'tipos'} de objeto</Text></View>

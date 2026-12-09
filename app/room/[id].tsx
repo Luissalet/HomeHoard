@@ -7,14 +7,16 @@ import { useData } from '../../src/db/provider';
 import { ContainerSheet, RoomSheet } from '../../src/features/CreateSheets';
 import { MaintenanceBlock } from '../../src/features/MaintenanceBlock';
 import { useItemActions } from '../../src/features/ItemActionsSheet';
+import { FamilyArrival } from '../../src/features/FamilyArrival';
+import { FamilyDetailState } from '../../src/features/FamilyDetailState';
 import { colors, space } from '../../src/theme';
-import { Button, EmptyState, NavRow, SectionTitle } from '../../src/ui/components';
+import { Button, NavRow, SectionTitle } from '../../src/ui/components';
 import { ItemRow } from '../../src/ui/ItemRow';
 import { containerLineIcon, containerKindLabel, roomKindLabel } from '../../src/ui/kinds';
 import { useToast } from '../../src/ui/ToastProvider';
 
 export default function RoomScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, from } = useLocalSearchParams<{ id: string; from?: string }>();
   const data = useData();
   const router = useRouter();
   const toast = useToast();
@@ -79,12 +81,9 @@ export default function RoomScreen() {
   }
 
   const room = q.data?.room;
-  if (!room) {
-    return (
-      <View style={styles.center}>
-        <EmptyState icon="alert-circle-outline" title="Habitación no encontrada" />
-      </View>
-    );
+  if (q.isError || !room) {
+    return <FamilyDetailState back={() => router.replace('/(tabs)')}
+      missingLabel={from === 'hoard' ? undefined : 'Habitación no encontrada'} retry={q.isError ? () => { void q.refetch(); } : undefined} />;
   }
 
   const containers = q.data!.containers;
@@ -106,9 +105,11 @@ export default function RoomScreen() {
         }}
       />
       <ScrollView contentContainerStyle={styles.content}>
-        <Text style={styles.meta}>
-          {roomKindLabel(room.kind)} · {total === 1 ? '1 objeto' : `${total} objetos`} en total
-        </Text>
+        <FamilyArrival active={from === 'hoard'} title={room.name}>
+          <Text style={styles.meta}>
+            {roomKindLabel(room.kind)} · {total === 1 ? '1 objeto' : `${total} objetos`} en total
+          </Text>
+        </FamilyArrival>
 
         <View style={styles.actions}>
           <View style={{ flex: 1 }}>

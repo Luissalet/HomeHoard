@@ -19,9 +19,10 @@ be opened, but they are never asked about."""
 from __future__ import annotations
 
 import json
+from ipaddress import ip_address
 import re
 from typing import Any, Callable, Optional
-from urllib.parse import parse_qs, quote, unquote
+from urllib.parse import parse_qs, quote, unquote, urlsplit
 
 from .hoard_link import fam_open, fam_related
 from .hoard_link.related_element import RELATED_JS
@@ -30,6 +31,7 @@ from .hoard_link.uri_links_element import URI_LINKS_JS
 APP = "homehoard"
 SCOPE = {"sphere": "personal"}
 ITEM_PREFIX = "hoard://homehoard/item/"
+RELATED_TIMEOUT_S = 4.0
 TITLE_CHARS = 120
 MAX_OPEN_BODY = 8192
 
@@ -42,11 +44,17 @@ GET_PATHS = (RELATED_PATH, RELATED_OPEN_PATH, fam_related.SCRIPT_PATH, OPEN_PATH
 _EMAIL = re.compile(r"\S*@\S*")
 _URL = re.compile(r"(?:https?://|www\.)\S+", re.IGNORECASE)
 _LONG_NUMBER = re.compile(r"(?<![\w])\d(?:[ .\-/]?\d){5,}(?![\w])")
+_SERIAL = re.compile(r"\b(?:s/?n|serial)\s*[-:#]\s*[\w-]*\d[\w-]*", re.IGNORECASE)
+_LABEL_WORD = re.compile(r"[^\W\d_]{2,}", re.UNICODE)
 _EDGES = " ·|,;:#/-–—.()[]"
 
 
 def item_uri(item_id: Any) -> str:
-    return ITEM_PREFIX + quote(str(item_id), safe="")
+    return address("item", item_id)
+
+
+def address(kind: str, record_id: Any) -> str:
+    return f"hoard://{APP}/{kind}/{quote(str(record_id), safe='')}"
 
 
 def item_id_of(uri: Any) -> Optional[str]:
@@ -56,7 +64,10 @@ def item_id_of(uri: Any) -> Optional[str]:
     rest = text[len(ITEM_PREFIX):].split("#", 1)[0]
     if not rest or "/" in rest or any(c.isspace() for c in rest):
         return None
-    return unquote(rest).strip() or None
+    decoded = unquote(rest)
+    if decoded in (".", "..") or any(c in decoded for c in "/\\\x00\r\n"):
+        return None
+    return decoded or None
 
 
 def scrub(value: Any) -> str:
@@ -64,7 +75,7 @@ def scrub(value: Any) -> str:
     text = " ".join(str(value or "").split())
     text = _URL.sub(" ", text)
     text = _EMAIL.sub(" ", text)
-    text = _LONG_NUMBER.sub(" ", text)
+    text = _LONG_NUMBER.sub(" ", _SERIAL.sub(" ", text))
     return " ".join(text.split()).strip(_EDGES)[:TITLE_CHARS].rstrip()
 
 
@@ -72,10 +83,10 @@ def question_for(store: Any, uri: Any) -> Optional[dict[str, Any]]:
     """``{"uri", "title", "text": None}`` for a live object of this home; None for anything else."""
     item_id = item_id_of(uri)
     item = store.get("items", item_id) if item_id else None
-    if not item or item.get("deleted_at"):
+    if not item or item.get("deleted_at") is not None or item.get("private") or item.get("archived"):
         return None
     title = scrub(item.get("name"))
-    if not title:
+    if len({word.casefold() for word in _LABEL_WORD.findall(title)}) < 2:
         return None
     return {"uri": item_uri(item["id"]), "title": title, "text": None}
 
@@ -90,7 +101,25 @@ def related_answer(store: Any, query: dict[str, list[str]], *, ask: Optional[Cal
         limit = int(one("limit") or fam_related.DEFAULT_LIMIT)
     except ValueError:
         limit = fam_related.DEFAULT_LIMIT
-    return (ask or fam_related.related)(uri=asked["uri"], title=asked["title"], text=None, scope=dict(SCOPE), exclude_app=APP, limit=limit)
+    answer = (ask or fam_related.related)(uri=asked["uri"], title=asked["title"], text=None, scope=dict(SCOPE),
+                                          exclude_app=APP, limit=limit, timeout_s=RELATED_TIMEOUT_S)
+    return {**answer, "apps": [{**app, "url": local_link(app.get("url"))} for app in answer.get("apps", [])]}
+
+
+def local_link(url: Any) -> str:
+    """A browser fallback may only open an HTTP(S) address on the same computer."""
+    if not isinstance(url, str) or not url or "\\" in url or any(c.isspace() or ord(c) < 32 for c in url):
+        return ""
+    try:
+        parts = urlsplit(url)
+        if parts.scheme not in ("http", "https") or not parts.hostname or parts.username is not None or parts.password is not None:
+            return ""
+        host = parts.hostname.lower()
+        if host == "localhost" or ip_address(host).is_loopback:
+            return url
+    except ValueError:
+        pass
+    return ""
 
 
 def handle_get(app: Any, path: str, raw_query: str) -> Optional[tuple[int, bytes, str, dict[str, str]]]:
@@ -108,6 +137,8 @@ def handle_get(app: Any, path: str, raw_query: str) -> Optional[tuple[int, bytes
         body = related_answer(app.store, query, ask=getattr(app, "related_ask", None))
     elif path == RELATED_OPEN_PATH:
         body = fam_related.open_target(one("uri"), one("locator") or None)
+        if body.get("ok") and not local_link(body.get("url")):
+            body = {"ok": False, "reason": "no_target"}
     elif fam_open.parse(one("uri")) is None:
         status, body = 400, {"ok": False, "reason": "bad_uri"}
     elif path == OPEN_PATH:

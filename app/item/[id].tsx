@@ -5,23 +5,27 @@ import React from 'react';
 import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useData } from '../../src/db/provider';
 import { useSyncStatus } from '../../src/db/useSync';
-import { FamilyRelated } from '../../src/features/FamilyRelated';
+import { FamilyRelated, FamilyRelatedJump } from '../../src/features/FamilyRelated';
 import { ItemCardSection } from '../../src/features/ItemCardSection';
 import { ItemForm, type ItemFormValues } from '../../src/features/ItemForm';
 import { MaintenanceBlock } from '../../src/features/MaintenanceBlock';
 import { PapersSection } from '../../src/features/PapersSection';
 import { printLabel } from '../../src/features/qrLabels';
+import { FamilyArrival } from '../../src/features/FamilyArrival';
+import { FamilyDetailState } from '../../src/features/FamilyDetailState';
 import { colors, space } from '../../src/theme';
-import { Button, EmptyState } from '../../src/ui/components';
+import { Button } from '../../src/ui/components';
 import { useToast } from '../../src/ui/ToastProvider';
 
 export default function ItemScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, from } = useLocalSearchParams<{ id: string; from?: string }>();
   const data = useData();
   const router = useRouter();
   const toast = useToast();
   const qc = useQueryClient();
   const sync = useSyncStatus();
+  const [relatedCount, setRelatedCount] = React.useState<number | null>(null);
+  React.useEffect(() => setRelatedCount(null), [id]);
 
   const q = useQuery({
     queryKey: ['item', id],
@@ -51,7 +55,7 @@ export default function ItemScreen() {
     const name = item.name;
     await data.deleteItem(id);
     invalidate();
-    router.back();
+    router.canGoBack() ? router.back() : router.replace('/(tabs)');
     toast(`"${name}" eliminado`, {
       actionLabel: 'Deshacer',
       onAction: async () => {
@@ -70,12 +74,9 @@ export default function ItemScreen() {
   }
 
   const item = q.data?.item;
-  if (!item) {
-    return (
-      <View style={styles.center}>
-        <EmptyState icon="alert-circle-outline" title="Objeto no encontrado" />
-      </View>
-    );
+  if (q.isError || !item) {
+    return <FamilyDetailState back={() => router.replace('/(tabs)')}
+      missingLabel={from === 'hoard' ? undefined : 'Objeto no encontrado'} retry={q.isError ? () => { void q.refetch(); } : undefined} />;
   }
 
   const tags = q.data!.tags ?? [];
@@ -100,17 +101,20 @@ export default function ItemScreen() {
         }}
       />
 
-      {/* Ruta clicable: toca para saltar a la habitación o al mueble */}
-      <View style={styles.crumbs}>
-        {crumbs.map((s, i) => (
-          <View key={s.id} style={styles.crumbItem}>
-            {i > 0 ? <Text style={styles.crumbSep}>›</Text> : null}
-            <Pressable onPress={() => router.push(s.kind === 'room' ? `/room/${s.id}` : `/container/${s.id}`)}>
-              <Text style={styles.crumbLink}>{s.name}</Text>
-            </Pressable>
-          </View>
-        ))}
-      </View>
+      <FamilyArrival active={from === 'hoard'} title={item.name}>
+        {/* Ruta clicable: toca para saltar a la habitación o al mueble */}
+        <View style={styles.crumbs}>
+          {crumbs.map((s, i) => (
+            <View key={s.id} style={styles.crumbItem}>
+              {i > 0 ? <Text style={styles.crumbSep}>›</Text> : null}
+              <Pressable onPress={() => router.push(s.kind === 'room' ? `/room/${s.id}` : `/container/${s.id}`)}>
+                <Text style={styles.crumbLink}>{s.name}</Text>
+              </Pressable>
+            </View>
+          ))}
+        </View>
+        <FamilyRelatedJump count={relatedCount} />
+      </FamilyArrival>
 
       <ItemForm
         initial={{
@@ -128,7 +132,7 @@ export default function ItemScreen() {
           invalidate();
         }}
         onSubmitted={() => {
-          router.back();
+          router.canGoBack() ? router.back() : router.replace('/(tabs)');
           toast('Cambios guardados ✓');
         }}
       />
@@ -137,7 +141,6 @@ export default function ItemScreen() {
         <ItemCardSection itemId={id} />
         <PapersSection itemId={id} itemName={item.name} />
         <MaintenanceBlock target={{ kind: 'item', id, name: item.name }} />
-        <FamilyRelated key={id} itemId={id} />
       </View>
 
       {Platform.OS === 'web' && sync.mode === 'online' ? (
@@ -152,6 +155,10 @@ export default function ItemScreen() {
             toast(error instanceof Error ? error.message : 'No se pudo imprimir la etiqueta.')
           );
         }} />
+      </View>
+
+      <View style={{ marginTop: space(5) }}>
+        <FamilyRelated key={id} itemId={id} onCount={setRelatedCount} />
       </View>
 
       <View style={{ marginTop: space(8) }}>

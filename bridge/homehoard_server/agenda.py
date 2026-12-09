@@ -7,9 +7,11 @@ from __future__ import annotations
 
 from datetime import date
 from typing import Any, Callable, Optional
+from urllib.parse import quote
 
 from . import maintenance as MT
 from . import tools as T
+from .family_related import address
 from .hoard_link import fam_agenda
 from .kafka import SOURCE as KAFKA_SOURCE
 
@@ -36,7 +38,7 @@ def build_items(ctx: T.Ctx, date_from: date, date_to: date) -> list[dict[str, An
         rule = (out.get("legal_ref") if law else "") or out["basis_label"]
         items.append({"id": f"homehoard:maintenance:{task['id']}", "title": title + (f" ({name})" if name and MT.fold(name) not in MT.fold(title) else ""),
                       "start": day.isoformat(), "all_day": True, "kind": "maintenance", "priority": "high" if (overdue or law) else "normal",
-                      "url": f"{ctx.app_url.rstrip('/')}/maintenance?task={task['id']}" if ctx.app_url else "",
+                      "url": f"{ctx.app_url.rstrip('/')}/maintenance?task={quote(str(task['id']), safe='')}" if ctx.app_url else "",
                       "detail": f"{out['basis_label']}: {rule}"[:240] if law else f"{out['basis_label']} · {out['interval']}"[:240]})
     items.sort(key=lambda i: (i["start"], i["title"]))
     return items
@@ -62,5 +64,7 @@ def answer(get_ctx: Callable[[], Optional[T.Ctx]], date_from: Any = None, date_t
     body = fam_agenda.answer(make_provider(get_ctx), date_from, date_to, sphere)
     for item in body.get("items") or []:
         if str(item.get("id", "")).startswith(ID_PREFIX):
-            item["dedupe_key"] = dedupe_key(item["id"][len(ID_PREFIX):])
+            task_id = item["id"][len(ID_PREFIX):]
+            item["dedupe_key"] = dedupe_key(task_id)
+            item["uri"] = address("task", task_id)
     return body

@@ -1,10 +1,12 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useEffect, useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { useData } from '../../src/db/provider';
 import type { MaintenanceWithTarget } from '../../src/db/types';
 import { useSyncStatus } from '../../src/db/useSync';
+import { FamilyArrival } from '../../src/features/FamilyArrival';
+import { FamilyDetailState } from '../../src/features/FamilyDetailState';
 import { todayIso } from '../../src/features/dates';
 import { groupOf, type DueGroup } from '../../src/features/maintenanceCore';
 import { AddTaskSheet, DoneSheet, EditTaskSheet, GROUP_LABEL, TaskRow } from '../../src/features/MaintenanceSheets';
@@ -21,7 +23,9 @@ export default function MaintenanceScreen() {
   const qc = useQueryClient();
   const toast = useToast();
   const sync = useSyncStatus();
-  const params = useLocalSearchParams<{ task?: string }>();
+  const router = useRouter();
+  const params = useLocalSearchParams<{ task?: string; from?: string }>();
+  const arrived = params.from === 'hoard' && !!params.task;
   const connected = sync.base !== null && sync.mode !== 'offline' && sync.mode !== 'connecting';
   const [view, setView] = useState<View_>('date');
   const [adding, setAdding] = useState(false);
@@ -34,11 +38,11 @@ export default function MaintenanceScreen() {
   const refresh = () => qc.invalidateQueries();
 
   useEffect(() => {
-    if (params.task && tasks.length) {
+    if (!arrived && params.task && tasks.length) {
       const t = tasks.find((x) => x.id === params.task);
       if (t) setEditing(t);
     }
-  }, [params.task, tasks.length]);
+  }, [arrived, params.task, tasks]);
 
   const byGroup = useMemo(() => {
     const out: Record<DueGroup, MaintenanceWithTarget[]> = { overdue: [], month: [], upcoming: [], none: [] };
@@ -58,7 +62,10 @@ export default function MaintenanceScreen() {
     const m = mirror.data?.mirror?.tasks?.[id];
     return connected && mirror.data?.mirror?.enabled && m ? { ok: !!m.ok && !m.closed, error: m.error } : null;
   };
-  const row = (t: MaintenanceWithTarget) => <TaskRow key={t.id} task={t} mirror={mirrorOf(t.id)} onDone={() => setDone(t)} onEdit={() => setEditing(t)} />;
+  const row = (t: MaintenanceWithTarget) => {
+    const content = <TaskRow task={t} mirror={mirrorOf(t.id)} onDone={() => setDone(t)} onEdit={() => setEditing(t)} />;
+    return <FamilyArrival key={t.id} active={arrived && params.task === t.id} title={t.title}>{content}</FamilyArrival>;
+  };
 
   async function toggleMirror(value: boolean) {
     try {
@@ -79,6 +86,11 @@ export default function MaintenanceScreen() {
     } catch (e) {
       toast(e instanceof Error ? e.message : 'No se pudo enviar');
     }
+  }
+
+  if (q.isError || (arrived && q.isSuccess && !tasks.some(task => task.id === params.task))) {
+    return <FamilyDetailState back={() => router.replace('/maintenance')}
+      retry={q.isError ? () => { void q.refetch(); } : undefined} />;
   }
 
   const st = mirror.data;

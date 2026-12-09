@@ -14,6 +14,7 @@ from unittest.mock import patch
 
 from helpers_test import Running, make_app, rec, sample_records, tempdir
 from homehoard_server import family_related as FR
+from homehoard_server import tools
 from homehoard_server.hoard_link import fam_related
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -21,9 +22,14 @@ HUB = Path(os.environ.get("HOARD_HUB_DIR") or ROOT.parent / "Hoard Hub")
 SECRETS = ["SN-99887766", "99887766", "1.299", "1299", "Tienda Demo", "Bosch", "WAX32", "Trastero", "Caja roja", "nota reservada",
            "zenobia@correo.invalid", "hoard://ledger/tx/77", "regalo"]
 
-CASES = [("hoard://homehoard/item/torch", "/item/torch"), ("hoard://homehoard/room/kitchen", "/room/kitchen"),
-         ("hoard://homehoard/container/red%20box", "/container/red%20box")]
-NOT_LINKED = ["hoard://homehoard/task/t1", "hoard://homehoard/warranty/w1"]
+CASES = [
+    ("hoard://homehoard/item/torch", "/item/torch?from=hoard"),
+    ("hoard://homehoard/room/kitchen", "/room/kitchen?from=hoard"),
+    ("hoard://homehoard/container/red%20box", "/container/red%20box?from=hoard"),
+    ("hoard://homehoard/task/check%20filter", "/maintenance?task=check%20filter&from=hoard"),
+    ("hoard://homehoard/kit/weekend%20pack", "/kits?kit=weekend%20pack&from=hoard"),
+]
+NOT_LINKED = ["hoard://homehoard/warranty/w1"]
 
 RESOLVER = r"""
 import json, sys
@@ -70,7 +76,7 @@ class OpenUriTest(unittest.TestCase):
         manifest, answer = self.resolve([u for u, _ in CASES] + NOT_LINKED)
         self.assertEqual(answer["errors"], [])
         self.assertEqual(answer["patterns"], len(manifest["x-family"]["open"]))
-        self.assertEqual(answer["patterns"], 3)
+        self.assertEqual(answer["patterns"], len(CASES))
         for (uri, path), res in zip(CASES, answer["results"]):
             self.assertTrue(res["ok"] and res["exact"], uri)
             self.assertEqual(res["url"], "http://app.test" + path, uri)
@@ -79,19 +85,12 @@ class OpenUriTest(unittest.TestCase):
             self.assertEqual(res["url"], "http://app.test/", uri)
 
     def test_the_interface_has_the_screens_and_the_server_falls_back_to_the_app_for_them(self):
-        for screen in ("item", "room", "container"):
-            self.assertTrue((ROOT / "app" / screen / "[id].tsx").is_file(), screen)
-        item = (ROOT / "app" / "item" / "[id].tsx").read_text(encoding="utf-8")
-        self.assertIn("<FamilyRelated key={id} itemId={id} />", item)
-        web = (ROOT / "src" / "features" / "FamilyRelated.web.tsx").read_text(encoding="utf-8")
-        self.assertIn("{ uri: itemUri(itemId), endpoint: url(FAMILY_RELATED_PATH), lang: 'es', limit: '6', style: familyTheme() }", web)
-        self.assertIn("sync.mode === 'online'", web)
         with tempdir() as tmp:
             app, *_ = make_app(tmp, mirror=False)
             app.web.mkdir(parents=True)
             (app.web / "index.html").write_text("<!doctype html><div id=root>shell</div>", encoding="utf-8")
             with Running(app) as base:
-                for path in ("/item/torch", "/room/kitchen", "/container/redbox"):
+                for _, path in CASES:
                     status, headers, body = get(base + path)
                     self.assertEqual(status, 200, path)
                     self.assertIn(b"shell", body, path)
@@ -107,6 +106,8 @@ class RelatedTest(unittest.TestCase):
         records["items"].append(rec("gone", "Tostadora retirada", household_id="hh", room_id="kitchen", container_id=None, quantity=1,
                                     photo_uri=None, favorite=0) | {"deleted_at": 2_000})
         records["items"].append(rec("digits", "99887766", household_id="hh", room_id="kitchen", container_id=None, quantity=1,
+                                    photo_uri=None, favorite=0))
+        records["items"].append(rec("generic", "Objeto", household_id="hh", room_id="kitchen", container_id=None, quantity=1,
                                     photo_uri=None, favorite=0))
         records["item_details"] = [rec("washer", "", brand="Bosch", model="WAX32", serial="SN-99887766", store="Tienda Demo", price=1299,
                                       notes="nota reservada", source_ref="hoard://ledger/tx/77")]
@@ -152,11 +153,12 @@ class RelatedTest(unittest.TestCase):
         self.assertEqual(call["scope"], {"sphere": "personal"})
         self.assertEqual([i["uri"] for i in body["items"]], ["hoard://kafka/document/d1"])     # not this app, not another sphere
         self.assertEqual(FR.question_for(self.app.store, "hoard://homehoard/item/washer"),
-                         {"uri": "hoard://homehoard/item/washer", "title": "Lavadora Demo SN", "text": None})
+                         {"uri": "hoard://homehoard/item/washer", "title": "Lavadora Demo", "text": None})
 
     def test_anything_that_is_not_a_live_object_is_refused_without_asking(self):
         with Running(self.app) as base:
-            for uri in ("hoard://homehoard/item/gone", "hoard://homehoard/item/nope", "hoard://homehoard/item/digits", "hoard://homehoard/room/kitchen",
+            for uri in ("hoard://homehoard/item/gone", "hoard://homehoard/item/nope", "hoard://homehoard/item/digits",
+                        "hoard://homehoard/item/generic", "hoard://homehoard/room/kitchen",
                         "hoard://homehoard/container/redbox", "hoard://kafka/document/d1", "hoard://homehoard/item/a/b", "", "nonsense"):
                 status, _, body = self.related(base, uri=uri, title="Lavadora Demo", text="Cocina")
                 self.assertEqual(status, 200, uri)
@@ -192,11 +194,43 @@ class RelatedTest(unittest.TestCase):
             self.assertEqual(caught.exception.code, 409)
             self.assertEqual(json.loads(caught.exception.read())["seen"], ["hoard://ledger/tx/77", False, "window"])
 
+    def test_legacy_browser_fallback_loses_any_nonlocal_address(self):
+        reply = {"ok": True, "items": [], "apps": [
+            {"app": "sample", "url": "https://example.invalid/"},
+            {"app": "same_computer", "url": "http://localhost:9500/"},
+        ]}
+        received = []
+        self.app.related_ask = lambda **kwargs: (received.append(kwargs) or reply)
+        with Running(self.app) as base:
+            _, _, body = self.related(base, uri="hoard://homehoard/item/torch")
+            self.assertEqual([app["url"] for app in body["apps"]], ["", "http://localhost:9500/"])
+            with patch.object(FR.fam_related, "open_target", return_value={"ok": True, "url": "https://example.invalid/a"}):
+                _, _, payload = get(base + "/api/family/related/open?uri=hoard://sample/note/a")
+        self.assertEqual(json.loads(payload), {"ok": False, "reason": "no_target"})
+        self.assertEqual(reply["apps"][0]["url"], "https://example.invalid/")
+        self.assertGreater(received[0]["timeout_s"], 2.5)
+
+    def test_family_addresses_are_returned_by_the_normal_tools(self):
+        ctx = self.app.ctx
+        find = tools.call(ctx, "home_find_item", {"query": "Lavadora"})
+        self.assertEqual(find["matches"][0]["uri"], "hoard://homehoard/item/washer")
+        location = tools.call(ctx, "home_list_location", {"location": "kitchen"})
+        self.assertEqual(location["location"]["uri"], "hoard://homehoard/room/kitchen")
+        self.assertTrue(any(row["uri"] == "hoard://homehoard/item/washer" for row in location["items"]))
+        kit = tools.call(ctx, "home_kits", {"action": "save", "name": "Equipo de prueba", "requests": [{"item_id": "torch", "quantity": 1}]})["kit"]
+        found = tools.call(ctx, "home_kits", {"action": "get", "kit": kit["id"], "exact": True})
+        self.assertEqual(found["uri"], FR.address("kit", kit["id"]))
+        found_by_name = tools.call(ctx, "home_kits", {"action": "get", "kit": kit["name"]})
+        self.assertEqual(found_by_name, found)
+        with self.assertRaises(tools.ToolError) as err:
+            tools.call(ctx, "home_kits", {"action": "get", "kit": kit["name"], "exact": True})
+        self.assertEqual(err.exception.code, "not_found")
+
     def test_scrub_and_uri_helpers(self):
         self.assertEqual(FR.scrub("  Taladro Demo 600 111 222 www.tienda.invalid a@b.invalid "), "Taladro Demo")
         self.assertEqual(FR.item_id_of("hoard://homehoard/item/a%20b"), "a b")
         self.assertEqual(FR.item_uri("a b"), "hoard://homehoard/item/a%20b")
-        for bad in ("hoard://homehoard/room/r", "hoard://homehoard/item/", "hoard://homehoard/item/a/b", "hoard://kafka/item/x", None):
+        for bad in ("hoard://homehoard/room/r", "hoard://homehoard/item/", "hoard://homehoard/item/a/b", "hoard://homehoard/item/a%2Fb", "hoard://kafka/item/x", None):
             self.assertIsNone(FR.item_id_of(bad), bad)
 
 

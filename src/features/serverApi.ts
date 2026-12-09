@@ -16,6 +16,10 @@ function base(): string {
   return sync.url('');
 }
 
+export class ServerError extends Error {
+  constructor(message: string, readonly code?: string) { super(message); }
+}
+
 async function request<T>(path: string, body?: unknown, timeoutMs = 60000): Promise<T> {
   const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
   const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
@@ -24,7 +28,10 @@ async function request<T>(path: string, body?: unknown, timeoutMs = 60000): Prom
       ? { signal: ctrl?.signal }
       : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: ctrl?.signal });
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error((data as { error?: string }).error || `Error ${res.status}`);
+    if (!res.ok) {
+      const problem = data as { error?: string; code?: string };
+      throw new ServerError(problem.error || `Error ${res.status}`, problem.code);
+    }
     return data as T;
   } catch (e) {
     if (e instanceof Error && e.message === OFFLINE_MESSAGE) throw e;
@@ -44,7 +51,7 @@ export async function refreshFromServer(): Promise<void> {
   await getServerSync()?.pull(false);
 }
 
-export const uiCall = <T = Record<string, unknown>>(tool: string, args: Record<string, unknown>) => request<T>('/api/ui/call', { tool, arguments: args });
+export const uiCall = <T = Record<string, unknown>>(tool: string, args: Record<string, unknown>, timeoutMs?: number) => request<T>('/api/ui/call', { tool, arguments: args }, timeoutMs);
 
 export interface KafkaDoc {
   id: string;

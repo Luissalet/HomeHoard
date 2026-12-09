@@ -17,6 +17,7 @@ from . import house3d as H3
 from . import house3d_export as HX
 from . import maintenance as MT
 from .bundle import link_id
+from .family_related import address
 from .hoard_link import fam_refs, family
 from .hoard_link.atomic import write_bytes_atomic
 from .kafka import KafkaLink, KafkaMirror
@@ -277,7 +278,10 @@ def _place(loc: dict[str, Any]) -> dict[str, Any]:
 # ====================================================================== inventory
 def t_find(ctx: Ctx, a: dict[str, Any]) -> dict[str, Any]:
     limit = _arg(a, "limit", int, 5)
-    return inventory.find(_arg(a, "query", str, required=True), max(1, min(limit, 20)))
+    result = inventory.find(_arg(a, "query", str, required=True), max(1, min(limit, 20)))
+    for row in result["matches"]:
+        row["uri"] = address("item", row["id"])
+    return result
 
 
 def t_status(ctx: Ctx, a: dict[str, Any]) -> dict[str, Any]:
@@ -291,7 +295,14 @@ def t_status(ctx: Ctx, a: dict[str, Any]) -> dict[str, Any]:
 
 def t_list_location(ctx: Ctx, a: dict[str, Any]) -> dict[str, Any]:
     try:
-        return inventory.list_location(_arg(a, "location", str, ""), _arg(a, "offset", int, 0), _arg(a, "limit", int, 50))
+        result = inventory.list_location(_arg(a, "location", str, ""), _arg(a, "offset", int, 0), _arg(a, "limit", int, 50))
+        places = [*result.get("locations", []), result.get("location")]
+        for row in places:
+            if row:
+                row["uri"] = address(row["kind"], row["id"])
+        for row in result["items"]:
+            row["uri"] = address("item", row["id"])
+        return result
     except ValueError as exc:
         raise ToolError("invalid", str(exc)) from exc
 
@@ -311,11 +322,11 @@ def _kit_requirements(requests: list[Any]) -> dict[str, int]:
     return required
 
 
-def _kit(ctx: Ctx, ref: str, *, deleted: bool = False) -> dict[str, Any]:
+def _kit(ctx: Ctx, ref: str, *, deleted: bool = False, exact: bool = False) -> dict[str, Any]:
     row = ctx.store.get("packing_kits", ref)
     if row and (deleted or row.get("deleted_at") is None):
         return row
-    found = [r for r in ctx.store.alive("packing_kits") if MT.fold(r.get("name", "")) == MT.fold(ref)]
+    found = [] if exact else [r for r in ctx.store.alive("packing_kits") if MT.fold(r.get("name", "")) == MT.fold(ref)]
     if len(found) == 1:
         return found[0]
     if len(found) > 1:
@@ -335,12 +346,13 @@ def t_kits(ctx: Ctx, a: dict[str, Any]) -> dict[str, Any]:
             words = MT.fold(query).split()
             kits = sorted((r for r in all_kits if all(word in MT.fold(f"{r.get('name', '')} {r.get('notes') or ''}") for word in words)),
                           key=lambda r: (MT.fold(r.get("name", "")), r["id"]))
-            return {"kits": [{"id": r["id"], "name": r["name"], "items": len(r["requests"]),
+            return {"kits": [{"id": r["id"], "uri": address("kit", r["id"]), "name": r["name"], "items": len(r["requests"]),
                               "updated_at": r["updated_at"]} for r in kits[offset:offset + limit]],
                     "total": len(kits), "all_total": len(all_kits), "q": query, "offset": offset, "limit": limit,
                     "has_more": offset + limit < len(kits)}
         if action == "get":
-            return {"kit": _kit(ctx, _arg(a, "kit", str, required=True))}
+            row = _kit(ctx, _arg(a, "kit", str, required=True), exact=_arg(a, "exact", bool, False))
+            return {"kit": row, "uri": address("kit", row["id"])}
         if action == "delete":
             if _arg(a, "confirm", bool, False) is not True:
                 raise ToolError("confirm_required", "Confirma el borrado del kit con confirm=true.")
@@ -370,9 +382,9 @@ def t_kits(ctx: Ctx, a: dict[str, Any]) -> dict[str, Any]:
                "notes": _arg(a, "notes", str, (old or {}).get("notes")) or None,
                "created_at": (old or {}).get("created_at", ctx.now_ms()), "deleted_at": None}
         if old and all(old.get(k) == v for k, v in rec.items()):
-            return {"status": "unchanged", "kit": old, "inventory_version": ctx.store.info()["version"]}
+            return {"status": "unchanged", "kit": old, "uri": address("kit", old["id"]), "inventory_version": ctx.store.info()["version"]}
         saved = ctx.store.put("packing_kits", rec)
-        return {"status": "updated" if old else "created", "kit": saved, "inventory_version": ctx.store.info()["version"]}
+        return {"status": "updated" if old else "created", "kit": saved, "uri": address("kit", saved["id"]), "inventory_version": ctx.store.info()["version"]}
 
 
 def t_check_list(ctx: Ctx, a: dict[str, Any]) -> dict[str, Any]:
@@ -714,7 +726,7 @@ def _task_out(ctx: Ctx, task: dict[str, Any], p: Optional[dict[str, Any]] = None
         where = (target or {}).get("name")
     tpl = MT.template(task.get("template_id") or "")
     mirror = (ctx.mirror.status()["tasks"].get(task["id"]) if ctx.mirror else None) or {}
-    return {"id": task["id"], "title": task.get("title"), "target": {"kind": kind, "id": task.get("target_id"), "name": (target or {}).get("name"),
+    return {"id": task["id"], "uri": address("task", task["id"]), "title": task.get("title"), "target": {"kind": kind, "id": task.get("target_id"), "name": (target or {}).get("name"),
                                                                        "path": where, "exists": target is not None},
             "interval": MT.interval_text(task), "every_days": task.get("every_days"), "every_months": task.get("every_months"),
             "anchor_month": task.get("anchor_month"), "next_due": task.get("next_due"), "next_due_manual": bool(task.get("next_due_manual")),
@@ -1290,7 +1302,7 @@ TOOLS: list[Tool] = [
                          "Duplicate item IDs are summed. Stock and item locations are unchanged. Check a saved kit with home_check_list(kit). "
                          "Definitions are backed up and synced; this is not a reservation or saved packing progress.",
                          "saved kits, reusable checklist, packing template, guardar kit, listas reutilizables, mochila, equipo de viaje"),
-         _obj({"action": S("Operation", enum=["list", "get", "save", "delete"]), "kit": S("Kit ID or unique name"),
+         _obj({"action": S("Operation", enum=["list", "get", "save", "delete"]), "exact": B("Resolve kit by its id only when reading a saved address"), "kit": S("Kit ID or unique name"),
                "name": S("Kit name, up to 160 characters"), "notes": S("Optional notes"), "confirm": B("Confirm delete"),
                "q": S("List: all search words in name/notes, accent-insensitive, up to 200 characters", maxLength=200),
                "offset": I("List: number of matches to skip", minimum=0), "limit": I("List: page size, default50", minimum=1, maximum=50),

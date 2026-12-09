@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test from 'node:test';
-import { FAMILY_OPEN_PATH, FAMILY_RELATED_PATH, isFamilyRef, itemUri } from '../src/features/familyUri.ts';
+import { containsFamilyRef, familyLanguage, familyText, FAMILY_OPEN_PATH, FAMILY_RELATED_PATH, isFamilyRef, isWebManual, itemUri } from '../src/features/familyUri.ts';
 
 test('an object has one family address, whatever its id looks like', () => {
   assert.equal(itemUri('torch'), 'hoard://homehoard/item/torch');
@@ -21,5 +21,18 @@ test('the page sends the address of the object and nothing about it', () => {
   assert.match(element, /uri: itemUri\(itemId\)/);
   assert.doesNotMatch(element, /item-title|title|text-from|scope/);
   const native = fs.readFileSync(new URL('../src/features/FamilyRelated.tsx', import.meta.url), 'utf8');
-  assert.match(native, /export function FamilyRelated\(_props: \{ itemId: ID \}\) \{\s+return null;/);
+  assert.match(native, /export function FamilyRelated\(_props: \{ itemId: ID; onCount\?: [^}]+\}\) \{\s+return null;/);
+});
+test('links can be present in read-only prose with a locator', () => {
+  assert.ok(containsFamilyRef('See hoard://sample/document/guide#page:3.'));
+  assert.ok(!containsFamilyRef('See https://example.invalid/guide.'));
+  assert.ok(isWebManual('https://example.invalid/manual'));
+  assert.ok(!isWebManual('file:///example/manual'));
+  assert.ok(!isWebManual('https://user@example.invalid/manual'));
+});
+
+test('family copy follows the document language', () => {
+  assert.equal(familyText[familyLanguage('es-ES')].arrived, 'Abierto desde la familia: ');
+  assert.equal(familyText[familyLanguage('en-GB')].arrived, 'Opened from the family: ');
+  assert.equal(familyLanguage(undefined), 'es');
 });

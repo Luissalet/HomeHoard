@@ -8,14 +8,16 @@ import type { Container } from '../../src/db/types';
 import { ContainerSheet } from '../../src/features/CreateSheets';
 import { printLabel } from '../../src/features/qrLabels';
 import { useItemActions } from '../../src/features/ItemActionsSheet';
+import { FamilyArrival } from '../../src/features/FamilyArrival';
+import { FamilyDetailState } from '../../src/features/FamilyDetailState';
 import { colors, space } from '../../src/theme';
-import { Button, EmptyState, NavRow, SectionTitle } from '../../src/ui/components';
+import { Button, NavRow, SectionTitle } from '../../src/ui/components';
 import { ItemRow } from '../../src/ui/ItemRow';
 import { containerLineIcon, containerKindLabel } from '../../src/ui/kinds';
 import { useToast } from '../../src/ui/ToastProvider';
 
 export default function ContainerScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, from } = useLocalSearchParams<{ id: string; from?: string }>();
   const data = useData();
   const router = useRouter();
   const toast = useToast();
@@ -82,12 +84,9 @@ export default function ContainerScreen() {
   }
 
   const container = q.data?.container;
-  if (!container) {
-    return (
-      <View style={styles.center}>
-        <EmptyState icon="alert-circle-outline" title="Mueble no encontrado" />
-      </View>
-    );
+  if (q.isError || !container) {
+    return <FamilyDetailState back={() => router.replace('/(tabs)')}
+      missingLabel={from === 'hoard' ? undefined : 'Mueble no encontrado'} retry={q.isError ? () => { void q.refetch(); } : undefined} />;
   }
 
   const { ancestors = [], room, children = [], items = [], deepCount = 0 } = q.data!;
@@ -114,26 +113,28 @@ export default function ContainerScreen() {
         }}
       />
       <ScrollView contentContainerStyle={styles.content}>
-        {/* Migas de pan */}
-        <View style={styles.crumbs}>
-          {room ? (
-            <Pressable onPress={() => router.push(`/room/${room.id}`)}>
-              <Text style={styles.crumbLink}>{room.name}</Text>
-            </Pressable>
-          ) : null}
-          {ancestors.map((a) => (
-            <View key={a.id} style={styles.crumbItem}>
-              <Text style={styles.crumbSep}>›</Text>
-              <Pressable onPress={() => router.push(`/container/${a.id}`)}>
-                <Text style={styles.crumbLink}>{a.name}</Text>
+        <FamilyArrival active={from === 'hoard'} title={container.name}>
+          {/* Migas de pan */}
+          <View style={styles.crumbs}>
+            {room ? (
+              <Pressable onPress={() => router.push(`/room/${room.id}`)}>
+                <Text style={styles.crumbLink}>{room.name}</Text>
               </Pressable>
-            </View>
-          ))}
-          <Text style={styles.crumbSep}>›</Text>
-          <Text style={styles.crumbCurrent}>
-            {containerKindLabel(container.kind)} · {deepCount === 1 ? '1 objeto' : `${deepCount} objetos`}
-          </Text>
-        </View>
+            ) : null}
+            {ancestors.map((a) => (
+              <View key={a.id} style={styles.crumbItem}>
+                <Text style={styles.crumbSep}>›</Text>
+                <Pressable onPress={() => router.push(`/container/${a.id}`)}>
+                  <Text style={styles.crumbLink}>{a.name}</Text>
+                </Pressable>
+              </View>
+            ))}
+            <Text style={styles.crumbSep}>›</Text>
+            <Text style={styles.crumbCurrent}>
+              {containerKindLabel(container.kind)} · {deepCount === 1 ? '1 objeto' : `${deepCount} objetos`}
+            </Text>
+          </View>
+        </FamilyArrival>
 
         <View style={styles.actions}>
           <View style={{ flex: 1 }}>

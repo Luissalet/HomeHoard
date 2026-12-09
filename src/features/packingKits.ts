@@ -27,7 +27,7 @@ export interface PackingCheck {
 }
 
 export const listKits = (q = '', offset = 0, limit = 50) => uiCall<KitPage>('home_kits', {action: 'list', q, offset, limit});
-export const getKit = (id: string) => uiCall<{kit: PackingKit}>('home_kits', {action: 'get', kit: id});
+export const getKit = (id: string) => uiCall<{kit: PackingKit}>('home_kits', {action: 'get', kit: id, exact: true}, 5000);
 export async function saveKit(name: string, notes: string, requests: PackingKit['requests'], id?: string) {
   await flushLocal();
   const result = await uiCall<{kit: PackingKit; status: string}>('home_kits', {action: 'save', name, notes, requests, ...(id ? {kit: id} : {})});
