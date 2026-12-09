@@ -3,7 +3,7 @@ import { FlashList } from '@shopify/flash-list';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import React, { useEffect, useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { moveSelectedItems } from '../../src/db/bulkMove';
 import { useData } from '../../src/db/provider';
 import type { ID, ItemWithLocation } from '../../src/db/types';
@@ -16,9 +16,28 @@ import { useToast } from '../../src/ui/ToastProvider';
 
 const EMPTY_LOCATION: LocationValue = { roomId: null, containerId: null, label: '' };
 
-const bulkText = {
+const EMPTY_RESULTS: ItemWithLocation[] = [];
+
+const searchText = {
   es: {
     select: 'Mover varios objetos',
+    search: 'Nombre, etiqueta o ubicación',
+    clear: 'Limpiar búsqueda',
+    scan: 'Escanear etiqueta QR',
+    favorites: 'Favoritos',
+    recent: 'Recientes',
+    showRecent: 'Ver favoritos y recientes',
+    showAll: 'Ver todos los objetos',
+    all: 'Todos los objetos',
+    one: '1 objeto',
+    many: 'objetos',
+    loading: 'Buscando objetos…',
+    error: 'No se ha podido completar la búsqueda',
+    retry: 'Reintentar',
+    empty: 'Tu inventario está vacío',
+    emptyHint: 'Añade tu primer objeto con el botón ＋ y aparecerá aquí.',
+    noMatches: 'Sin resultados',
+    noMatchesHint: 'Prueba otro término o quita algún filtro.',
     cancel: 'Cancelar',
     moving: 'Moviendo…',
     open: 'Ver destino',
@@ -28,6 +47,23 @@ const bulkText = {
   },
   en: {
     select: 'Move multiple items',
+    search: 'Name, tag or location',
+    clear: 'Clear search',
+    scan: 'Scan QR label',
+    favorites: 'Favorites',
+    recent: 'Recent',
+    showRecent: 'Show favorites and recent items',
+    showAll: 'View all items',
+    all: 'All items',
+    one: '1 item',
+    many: 'items',
+    loading: 'Looking for items…',
+    error: 'The search could not be completed',
+    retry: 'Retry',
+    empty: 'Your inventory is empty',
+    emptyHint: 'Add your first item with the add button and it will appear here.',
+    noMatches: 'No results',
+    noMatchesHint: 'Try a different search or remove a filter.',
     cancel: 'Cancel',
     moving: 'Moving…',
     open: 'View destination',
@@ -48,7 +84,7 @@ export default function BuscarScreen() {
   const client = useQueryClient();
   const toast = useToast();
   const language = Intl.DateTimeFormat().resolvedOptions().locale.toLowerCase().startsWith('en') ? 'en' : 'es';
-  const text = bulkText[language];
+  const text = searchText[language];
   const [input, setInput] = useState('');
   const [query, setQuery] = useState('');
   const [selectedTags, setSelectedTags] = useState<ID[]>([]);
@@ -114,7 +150,7 @@ export default function BuscarScreen() {
   const toggleTag = (id: ID) =>
     setSelectedTags((prev) => (prev.includes(id) ? prev.filter((t) => t !== id) : [...prev, id]));
 
-  const results = resultsQ.data ?? [];
+  const results = resultsQ.data ?? EMPTY_RESULTS;
   const pathsQ = useQuery({
     queryKey: ['searchPaths', results.slice(0, 60).map((item) => item.id).join(',')],
     queryFn: async () => Object.fromEntries(await Promise.all(results.slice(0, 60).map(async (item) => {
@@ -132,52 +168,45 @@ export default function BuscarScreen() {
       const favIds = new Set(favs.map((item) => item.id));
       const recents = (recentsQ.data ?? []).filter((item) => !favIds.has(item.id));
       if (favs.length && !showAll) {
-        out.push({ type: 'header', key: 'h-fav', title: 'Favoritos' });
+        out.push({ type: 'header', key: 'h-fav', title: text.favorites });
         for (const it of favs) out.push({ type: 'item', key: `f-${it.id}`, item: it });
       }
       if (recents.length && !showAll) {
-        out.push({ type: 'header', key: 'h-rec', title: 'Recientes' });
+        out.push({ type: 'header', key: 'h-rec', title: text.recent });
         for (const it of recents) out.push({ type: 'item', key: `r-${it.id}`, item: it });
       }
       if (results.length && (showAll || (!favs.length && !recents.length))) {
-        out.push({ type: 'header', key: 'h-all', title: `Todos los objetos (${results.length})` });
+        out.push({ type: 'header', key: 'h-all', title: `${text.all} (${results.length})` });
         for (const it of results) out.push({ type: 'item', key: `a-${it.id}`, item: it });
       }
     } else {
       for (const it of results) out.push({ type: 'item', key: it.id, item: it });
     }
     return out;
-  }, [browsing, favoritesQ.data, recentsQ.data, results, showAll]);
+  }, [browsing, favoritesQ.data, recentsQ.data, results, showAll, text]);
 
   return (
     <View style={styles.wrap}>
       <View style={styles.header}>
         <View style={styles.searchBox}>
           <Ionicons name="search-outline" size={18} color={colors.textDim} />
-          <TextInputLike value={input} onChangeText={setInput} />
+          <TextInputLike value={input} onChangeText={setInput} label={text.search} />
           {input ? (
-            <Pressable onPress={() => setInput('')} hitSlop={8}>
+            <Pressable accessibilityRole="button" accessibilityLabel={text.clear} onPress={() => setInput('')} hitSlop={8}>
               <Ionicons name="close-circle" size={18} color={colors.textDim} />
             </Pressable>
           ) : null}
         </View>
-        <Pressable onPress={() => router.push('/scan')} accessibilityRole="button" accessibilityLabel="Escanear etiqueta QR" style={{ alignSelf: 'flex-end', paddingVertical: space(2) }}>
-          <Text style={{ color: colors.accent, fontWeight: '700' }}>Escanear etiqueta QR</Text>
+        <Pressable onPress={() => router.push('/scan')} accessibilityRole="button" accessibilityLabel={text.scan} style={{ alignSelf: 'flex-end', paddingVertical: space(2) }}>
+          <Text style={{ color: colors.accent, fontWeight: '700' }}>{text.scan}</Text>
         </Pressable>
-        {browsing && results.length > 0 ? <Pressable onPress={() => setShowAll((value) => !value)} accessibilityRole="button" style={{ alignSelf: 'flex-start', paddingVertical: space(2) }}><Text style={{ color: colors.accent, fontWeight: '700' }}>{showAll ? 'Mostrar selección' : `Ver todos los objetos (${results.length})`}</Text></Pressable> : null}
+        {browsing && results.length > 0 ? <Pressable onPress={() => setShowAll((value) => !value)} accessibilityRole="button" style={{ alignSelf: 'flex-start', paddingVertical: space(2) }}><Text style={{ color: colors.accent, fontWeight: '700' }}>{showAll ? text.showRecent : `${text.showAll} (${results.length})`}</Text></Pressable> : null}
         {tagsQ.data && tagsQ.data.length ? (
-          <FlashList
-            horizontal
-            data={tagsQ.data}
-            estimatedItemSize={90}
-            showsHorizontalScrollIndicator={false}
-            keyExtractor={(t) => t.id}
-            contentContainerStyle={{ paddingVertical: space(2) }}
-            ItemSeparatorComponent={() => <View style={{ width: space(2) }} />}
-            renderItem={({ item }) => (
-              <Chip label={item.name} color={item.color} selected={selectedTags.includes(item.id)} onPress={() => toggleTag(item.id)} />
-            )}
-          />
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filters}>
+            {tagsQ.data.map((tag) => (
+              <Chip key={tag.id} label={tag.name} color={tag.color} selected={selectedTags.includes(tag.id)} onPress={() => toggleTag(tag.id)} />
+            ))}
+          </ScrollView>
         ) : null}
         {selection ? (
           <View style={styles.selection}>
@@ -206,22 +235,31 @@ export default function BuscarScreen() {
             <Text style={styles.toolbarLabel}>{text.select}</Text>
           </Pressable>
         ) : null}
-        {!browsing ? (
+        {!browsing && results.length > 0 ? (
           <Text style={styles.count}>
-            {results.length === 0 ? 'Sin resultados' : results.length === 1 ? '1 objeto' : `${results.length} objetos`}
+            {results.length === 1 ? text.one : `${results.length} ${text.many}`}
           </Text>
         ) : null}
       </View>
 
-      {rows.length === 0 ? (
+      {resultsQ.isPending ? (
+        <EmptyState icon="search-outline" title={text.loading} />
+      ) : resultsQ.isError ? (
+        <View style={styles.searchError}>
+          <Text style={styles.moveError} accessibilityLiveRegion="polite">{text.error}</Text>
+          <Pressable accessibilityRole="button" onPress={() => void resultsQ.refetch()} style={styles.toolbarAction}>
+            <Text style={styles.toolbarLabel}>{text.retry}</Text>
+          </Pressable>
+        </View>
+      ) : rows.length === 0 ? (
         browsing ? (
           <EmptyState
             icon="cube-outline"
-            title="Tu inventario está vacío"
-            subtitle="Añade tu primer objeto con el botón ＋ y aparecerá aquí."
+            title={text.empty}
+            subtitle={text.emptyHint}
           />
         ) : (
-          <EmptyState icon="search-outline" title="Sin resultados" subtitle="Prueba otro término o quita algún filtro. La búsqueda ignora acentos y busca también en notas, etiquetas y ubicaciones." />
+          <EmptyState icon="search-outline" title={text.noMatches} subtitle={text.noMatchesHint} />
         )
       ) : (
         <FlashList
@@ -259,10 +297,11 @@ export default function BuscarScreen() {
 }
 
 // Input embebido en la caja de búsqueda (con icono y botón de limpiar).
-function TextInputLike({ value, onChangeText }: { value: string; onChangeText: (s: string) => void }) {
+function TextInputLike({ value, onChangeText, label }: { value: string; onChangeText: (s: string) => void; label: string }) {
   return (
     <TextInput
-      placeholder="¿Dónde está la linterna Philips?"
+      placeholder={label}
+      accessibilityLabel={label}
       placeholderTextColor={colors.textDim}
       value={value}
       onChangeText={onChangeText}
@@ -286,6 +325,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: space(3),
   },
   searchInput: { flex: 1, color: colors.text, fontSize: 16, paddingVertical: space(3) },
+  filters: { gap: space(2), paddingVertical: space(2) },
+  searchError: { padding: space(4) },
   selection: { gap: space(1), paddingBottom: space(2) },
   selectionBar: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between' },
   toolbarAction: { alignSelf: 'flex-start', justifyContent: 'center', minHeight: 44 },
