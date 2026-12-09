@@ -39,6 +39,8 @@ El servidor de HomeHoard (`python bridge/server.py`, solo en loopback, `127.0.0.
 
 - Inicio muestra el último justificante con acceso directo, el número de artículos por reponer y los envíos de compra pendientes.
 
+- Cada línea de un pedido de reposición muestra cuánto se ha recibido en el inventario, qué queda pendiente y qué justificantes aportaron las cantidades. Los ajustes del justificante actualizan el total.
+
 - **Enviar faltantes a seguimiento** crea un seguimiento de compra desde Reposición con los artículos elegidos. El pedido conserva los enlaces de ida y vuelta y se puede reintentar con las cantidades originales.
 
 - **Corregir cantidad** en un justificante aplica la diferencia a la ficha enlazada. El justificante muestra la cantidad original y la efectiva. Las respuestas a envíos anteriores conservan la cantidad recibida en ese momento.

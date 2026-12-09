@@ -1022,13 +1022,48 @@ def t_track_restock(ctx: Ctx, args: dict) -> dict:
     return response
 
 
+def _purchase_line_key(line: dict) -> tuple[str, str, str]:
+    return line["line_id"], line["item"]["uri"], _stock_unit(line["unit"])
+
+
+def _restock_receipts(deliveries: list) -> dict:
+    shipments = {}
+    for row in deliveries:
+        lines = shipments.setdefault(row["shipment"]["uri"], {})
+        originals = row["arguments"]["payload"]["lines"]
+        applied = row["response"]["details"]["applied"]
+        for index, (original, received) in enumerate(zip(originals, applied)):
+            effective = row.get("adjustments", {}).get(str(index), received["quantity"])
+            if not effective:
+                continue
+            by_receipt = lines.setdefault(_purchase_line_key(original), {})
+            previous = by_receipt.get(row["id"], Decimal(0))
+            by_receipt[row["id"]] = previous + Decimal(str(effective))
+    return shipments
+
+
 def t_restock_orders(ctx: Ctx, args: dict) -> dict:
     order = _arg(args, "order", str, "")
-    rows = (row for row in ctx.store.alive("family_deliveries") if row["operation"] == "track_purchase_lines"
-            and (not order or row["id"] == order))
-    return {"orders": [{"id": row["id"], "label": row["label"], "ref": row["outgoing"]["origin"], "response": row["response"],
-                        "lines": [{**line, "name": row["item_names"][line["line_id"]]} for line in row["outgoing"]["payload"]["lines"]]}
-                       for row in sorted(rows, key=lambda row: row["updated_at"], reverse=True)]}
+    rows = ctx.store.alive("family_deliveries")
+    orders = [row for row in rows if row["operation"] == "track_purchase_lines" and (not order or row["id"] == order)]
+    tracked = {row["response"]["result"]["uri"] for row in orders if row["response"]["status"] == "done"}
+    deliveries = {row["id"]: row for row in rows if row["operation"] == "receive_delivery_lines"
+                  and row["shipment"]["uri"] in tracked}
+    received = _restock_receipts(list(deliveries.values()))
+    values = []
+    for row in sorted(orders, key=lambda entry: entry["updated_at"], reverse=True):
+        response = row["response"]
+        shipment = response["result"]["uri"] if response["status"] == "done" else None
+        lines = []
+        for line in row["outgoing"]["payload"]["lines"]:
+            receipts = received.get(shipment, {}).get(_purchase_line_key(line), {})
+            quantity = sum(receipts.values(), Decimal(0))
+            pending = max(Decimal(0), Decimal(str(line["quantity"])) - quantity)
+            lines.append({**line, "name": row["item_names"][line["line_id"]], "received_quantity": _stock_number(quantity),
+                          "pending_quantity": _stock_number(pending), "receipts": [{"id": rid, "label": deliveries[rid]["label"],
+                              "quantity": _stock_number(amount)} for rid, amount in receipts.items()]})
+        values.append({"id": row["id"], "label": row["label"], "ref": row["outgoing"]["origin"], "response": response, "lines": lines})
+    return {"orders": values}
 
 
 def t_stock_overview(ctx: Ctx, args: dict) -> dict:
@@ -2311,7 +2346,7 @@ TOOLS: list[Tool] = [
              "items": {"type": "array", "items": S("Inventory item ID")}, "project": HREF,
              "scope": {"type": "object"}, "currency": S("ISO 4217 currency"), "order_ref": S("Order label")}, ("request_id",)),
          False, t_track_restock),
-    Tool("home_restock_orders", _d("List purchase tracking results for inventory replenishment.",
+    Tool("home_restock_orders", _d("List purchase tracking results and local receipt totals for each replenishment line.",
          synonyms="pedidos de reposición, seguimiento de compra"), _obj({"order": S("Home replenishment order ID")}),
          True, t_restock_orders),
     Tool("home_stock_overview", _d("Read current stock shortages, the latest receipt and waiting purchase transfers.",

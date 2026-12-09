@@ -16,6 +16,31 @@ def handoff(request_id, origin, payload):
 
 
 class HouseholdWorkflowsTest(unittest.TestCase):
+    def test_restock_line_progress_counts_only_matching_receipts_and_corrections(self):
+        with tempdir() as tmp:
+            app, *_ = make_app(tmp, mirror=False)
+            app.store.merge(sample_records())
+            tools.call(app.ctx, "home_restock", {"action": "set", "item": "torch", "minimum": 5})
+            source = stock_ref("shipment", "tracked", app="hermes", locator="purchase-lines")
+            app.ctx.family_call = lambda *a, **kw: {"ok": True, "result": {"status": "done", "request_id": "restock-progress",
+                                                                            "result": source, "outputs": [], "details": {}}}
+            project = stock_ref("project", "sample", app="atlas")
+            args = {"request_id": "restock-progress", "items": ["torch"], "project": project,
+                    "scope": {"sphere": "personal"}, "currency": "EUR", "order_ref": "Restock sample"}
+            tools.call(app.ctx, "home_track_restock", args)
+            receipts = []
+            for i, (shipment, quantity) in enumerate(((source, 1.25), (source, 1.5), (stock_ref("shipment", "other", app="hermes"), 2))):
+                request = handoff(f"receipt-{i}", shipment, {"shipment": shipment, "received_at": "2026-01-02T03:04:05Z",
+                    "place": stock_ref("container", "redbox"), "lines": [{"line_id": "torch", "item": stock_ref("item", "torch"),
+                                                                        "quantity": quantity, "unit": "ud"}]})
+                result = tools.call(app.ctx, "receive_delivery_lines", request)
+                receipts.append(result["result"]["locator"].split(":", 1)[1])
+            tools.call(app.ctx, "home_correct_delivery_quantity", {"receipt": receipts[0], "line_index": 0,
+                                                                    "quantity": 0.75, "request_id": "correction"})
+            line = tools.call(app.ctx, "home_restock_orders", {})["orders"][0]["lines"][0]
+            self.assertEqual((line["quantity"], line["received_quantity"], line["pending_quantity"]), (4, 2.25, 1.75))
+            self.assertEqual([(row["id"], row["quantity"]) for row in line["receipts"]], [(receipts[0], 0.75), (receipts[1], 1.5)])
+
     def test_refresh_reservation_after_a_delivery_preserves_original_response(self):
         with tempdir() as tmp:
             app, *_ = make_app(tmp, mirror=False)

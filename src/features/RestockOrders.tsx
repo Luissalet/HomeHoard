@@ -3,6 +3,7 @@ import { useRouter } from 'expo-router';
 import React, { useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { newId } from '../db/ids';
+import { useSyncStatus } from '../db/useSync';
 import { colors, space } from '../theme';
 import { Button, Input, NavRow } from '../ui/components';
 import { flushLocal, openFamilyPaper as openFamilyReference, uiCall } from './serverApi';
@@ -14,19 +15,22 @@ const messages = {
     label: 'Nombre del pedido', currency: 'Moneda', send: 'Crear seguimiento', sending: 'Enviando…', cancel: 'Cancelar',
     retry: 'Reintentar', retrySend: 'Reintentar envío', pending: 'Pendiente de respuesta', done: 'Seguimiento creado',
     error: 'No se ha podido completar la operación.', failed: 'El envío sigue pendiente y se puede reintentar.',
+    ordered: 'Pedidas', received: 'Recibidas aquí', left: 'Pendientes', receipt: 'Justificante',
     shortages: 'La selección ya no tiene faltantes.', open: 'Abrir seguimiento de compra', missing: 'Este seguimiento no está disponible.' },
   en: { title: 'Purchase tracking', create: 'Send shortages to purchase tracking', selection: 'Items to replenish',
     project: 'Project', choose: 'Choose project', search: 'Find project', loading: 'Loading…', emptyProjects: 'No matching projects.',
     label: 'Order name', currency: 'Currency', send: 'Create tracking', sending: 'Sending…', cancel: 'Cancel',
     retry: 'Retry', retrySend: 'Retry sending', pending: 'Awaiting a reply', done: 'Tracking created',
     error: 'The operation could not be completed.', failed: 'This transfer is still pending and can be retried.',
+    ordered: 'Ordered', received: 'Received here', left: 'Outstanding', receipt: 'Receipt',
     shortages: 'The selected items no longer have shortages.', open: 'Open purchase tracking', missing: 'This tracking order is unavailable.' },
 };
 
 export type RestockRow = { id: string; name: string; minimum: number; available: number | null; missing: number | null; location: string; unit?: string };
 type Project = { ref: StockRef; title: string; sphere: string };
 export type RestockOrder = { id: string; label: string; response: HandoffResult<{ order_ref?: string }>;
-  lines: (QuantityLine & { name: string })[] };
+  lines: (QuantityLine & { name: string; received_quantity: number; pending_quantity: number;
+    receipts: { id: string; label: string; quantity: number }[] })[] };
 export const restockOrders = (order?: string) => uiCall<{ orders: RestockOrder[] }>('home_restock_orders', order ? { order } : {});
 
 export function RestockOrders({ rows, order, language }: { rows: RestockRow[]; order?: string; language: 'es' | 'en' }) {
@@ -41,7 +45,9 @@ export function RestockOrders({ rows, order, language }: { rows: RestockRow[]; o
   const [currency, setCurrency] = useState('EUR');
   const [openError, setOpenError] = useState('');
   const attempt = useRef<{ key: string; id: string } | null>(null);
-  const prior = useQuery({ queryKey: ['restock-orders', order], queryFn: () => restockOrders(order) });
+  const version = useSyncStatus().version;
+  const prior = useQuery({ queryKey: ['restock-orders', order, version], queryFn: () => restockOrders(order),
+    placeholderData: previous => previous });
   const projects = useQuery({ queryKey: ['restock-projects', search], enabled: form && !project,
     queryFn: () => uiCall<{ choices: Project[] }>('home_purchase_choices', { kind: 'project', query: search }) });
   const send = useMutation({
@@ -106,8 +112,15 @@ export function RestockOrders({ rows, order, language }: { rows: RestockRow[]; o
       {!order ? <Text accessibilityRole="header" style={styles.title}>{t.title}</Text> : null}
       {prior.data.orders.map(row => <View key={row.id} style={styles.card}>
         <Text style={styles.title}>{row.label}</Text>
-        {row.lines.map(line => <NavRow key={line.line_id} icon="cube-outline" title={line.name}
-          subtitle={measure(line.quantity, line.unit)} onPress={() => router.push({ pathname: '/item/[id]', params: { id: stockRefId(line.item) } })} />)}
+        {row.lines.map(line => <View key={line.line_id} style={styles.container}>
+          <NavRow icon="cube-outline" title={line.name} subtitle={row.response.status === 'done' ? [
+            `${t.ordered} · ${measure(line.quantity, line.unit)}`, `${t.received} · ${measure(line.received_quantity, line.unit)}`,
+            `${t.left} · ${measure(line.pending_quantity, line.unit)}`,
+          ].join('  ·  ') : measure(line.quantity, line.unit)}
+            onPress={() => router.push({ pathname: '/item/[id]', params: { id: stockRefId(line.item) } })} />
+          {line.receipts.map(receipt => <NavRow key={receipt.id} icon="document-text-outline" title={`${t.receipt} · ${receipt.label}`}
+            subtitle={measure(receipt.quantity, line.unit)} onPress={() => router.push({ pathname: '/deliveries', params: { receipt: receipt.id } })} />)}
+        </View>)}
         {row.response.status === 'done' ? <>
           <Text style={styles.detail}>{t.done}</Text>
           <Button label={t.open} variant="ghost" onPress={() => {
