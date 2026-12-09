@@ -635,8 +635,8 @@ def t_check_list(ctx: Ctx, a: dict[str, Any]) -> dict[str, Any]:
             required = _kit_requirements(requests)
         paths = _paths(ctx)
         version = ctx.store.info()["version"]
+        loaned = _loaned_quantities(ctx)
     rows = []
-    loaned = _loaned_quantities(ctx)
     for item_id, quantity in required.items():
         item = paths["items"].get(item_id)
         available = _available(item.get("quantity", 1), loaned.get(item_id, 0)) if item else None
