@@ -10,6 +10,8 @@ Para localizar un objeto, usa `home_find_item` con su nombre o una descripción 
 - `home_restock` guarda un mínimo por objeto y lista lo que falta según las unidades disponibles. La pantalla Reposición lleva a las fichas afectadas.
 - `home_packing_progress` guarda y lista recogidas separadas por identificador, incluidas las combinaciones de kits. Cada una tiene una dirección de la familia y vuelve a comprobar las existencias al reanudarla desde Inicio. Conserva las marcas al margen de la definición reutilizable del kit y del inventario.
 
+- `receive_delivery_lines` suma las cantidades efectivas de un bulto en su habitación o mueble, conservando las unidades de origen. Devuelve cada ficha resultante con su revisión y el localizador del justificante. `home_deliveries` muestra recepciones y `family_delivery_get` recupera la respuesta original por `request_id`. Repetir el envío con los mismos datos devuelve ese justificante.
+
 ## Aplicaciones de la familia
 
 - `home_publish_appliance` publica el aparato en la memoria central por su dirección estable. Envía el nombre y la marca y el modelo registrados, y enlaza las referencias a documentos que ya figuran en la ficha.

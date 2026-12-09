@@ -89,8 +89,13 @@
       "port_env": "HOMEHOARD_PORT"
     },
     "agenda": true,
+    "handoffs": [
+      {"v": 1, "tool": "receive_delivery_lines", "accepts": ["hermes/shipment"], "result_kind": "homehoard/item"}
+    ],
     "open": [
+      {"uri": "hoard://homehoard/item/{id}", "locator": "delivery:{receipt}", "path": "/item/{id}?delivery={receipt}&from=hoard"},
       {"uri": "hoard://homehoard/item/{id}", "path": "/item/{id}?from=hoard"},
+      {"uri": "hoard://homehoard/delivery/{id}", "path": "/deliveries?receipt={id}&from=hoard"},
       {"uri": "hoard://homehoard/room/{id}", "path": "/room/{id}?from=hoard"},
       {"uri": "hoard://homehoard/container/{id}", "path": "/container/{id}?from=hoard"},
       {"uri": "hoard://homehoard/task/{id}", "path": "/maintenance?task={id}&from=hoard"},

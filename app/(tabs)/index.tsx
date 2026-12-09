@@ -140,6 +140,7 @@ export default function InicioScreen() {
                 </Pressable>
               ) : null}
               <Pressable accessibilityRole="button" accessibilityLabel={loansLabel} style={styles.addAction} onPress={() => router.push('/loans')}><Ionicons name="swap-horizontal-outline" size={23} color={colors.accent} /><Text style={styles.addText}>{loansLabel}</Text><Ionicons name="arrow-forward" size={17} color={colors.textDim} /></Pressable>
+              <Pressable accessibilityRole="button" accessibilityLabel={english ? 'Deliveries' : 'Recepciones'} style={styles.addAction} onPress={() => router.push('/deliveries')}><Ionicons name="cube-outline" size={23} color={colors.accent} /><Text style={styles.addText}>{english ? 'Deliveries' : 'Recepciones'}</Text><Ionicons name="arrow-forward" size={17} color={colors.textDim} /></Pressable>
               <Pressable accessibilityRole="button" accessibilityLabel={restockLabel} style={styles.addAction} onPress={() => router.push('/restock')}><Ionicons name="basket-outline" size={23} color={colors.accent} /><Text style={styles.addText}>{restockLabel}</Text><Ionicons name="arrow-forward" size={17} color={colors.textDim} /></Pressable>
               <Pressable accessibilityRole="button" style={styles.addAction} onPress={() => router.push('/warranties')}><Ionicons name="calendar-outline" size={23} color={colors.accent} /><Text style={styles.addText}>Consultar garantías</Text><Ionicons name="arrow-forward" size={17} color={colors.accent} /></Pressable>
             </View>

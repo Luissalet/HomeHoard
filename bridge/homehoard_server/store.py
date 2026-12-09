@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import base64
 import copy
+import math
 import hashlib
 import json
 import re
@@ -246,7 +247,8 @@ class HomeStore:
             for key in ("description", "container_id", "photo_uri"):
                 if key in fields and fields[key] is not None and not isinstance(fields[key], str):
                     raise ValueError(f"{key} debe ser texto o null.")
-            if "quantity" in fields and (type(fields["quantity"]) is not int or fields["quantity"] < 0):
+            if "quantity" in fields and (type(fields["quantity"]) not in (int, float)
+                                         or not math.isfinite(fields["quantity"]) or fields["quantity"] < 0):
                 raise ValueError("La cantidad debe ser un entero no negativo.")
             if "favorite" in fields:
                 if not isinstance(fields["favorite"], bool):

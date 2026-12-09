@@ -19,7 +19,8 @@ import { Button } from '../../src/ui/components';
 import { useToast } from '../../src/ui/ToastProvider';
 
 export default function ItemScreen() {
-  const { id, from } = useLocalSearchParams<{ id: string; from?: string }>();
+  const { id, from, delivery } = useLocalSearchParams<{ id: string; from?: string; delivery?: string }>();
+  const english = Intl.DateTimeFormat().resolvedOptions().locale.startsWith('en');
   const data = useData();
   const router = useRouter();
   const toast = useToast();
@@ -117,6 +118,11 @@ export default function ItemScreen() {
         <FamilyRelatedJump count={relatedCount} />
       </FamilyArrival>
 
+      {delivery ? <Button label={english ? 'Open the delivery receipt' : 'Abrir el justificante de recepción'} variant="ghost"
+        onPress={() => router.push({ pathname: '/deliveries', params: { receipt: delivery } })} /> : null}
+      {item.stock_unit ? <Text style={{ color: colors.textDim, marginBottom: space(2) }}>
+        {english ? 'Stock recorded in' : 'Existencias registradas en'} {item.stock_unit}
+      </Text> : null}
       <ItemForm
         initial={{
           name: item.name,
@@ -139,6 +145,8 @@ export default function ItemScreen() {
       />
 
       <View style={{ marginTop: space(6), gap: space(4) }}>
+        <Button label={english ? 'Receive stock' : 'Recibir existencias'} variant="ghost"
+          onPress={() => router.push({ pathname: '/deliveries', params: { item: id, receive: '1' } })} />
         <ItemCardSection itemId={id} />
         <PapersSection itemId={id} itemName={item.name} />
         <PublishAppliance itemId={id} />

@@ -35,6 +35,10 @@ El servidor de HomeHoard (`python bridge/server.py`, solo en loopback, `127.0.0.
 - Las plantillas marcadas como obligaciones legales citan la norma aplicable (por ejemplo, el RITE para calderas de gas y aire acondicionado). Las demás se marcan como recomendaciones.
 - Avisos mediante Kafka: con «Avisar mediante Kafka» activado (por defecto) cada tarea activa se guarda como un plazo de Kafka, se mueve al marcarla como hecha y se cierra al borrarla o pausarla; si Kafka o el hub no están disponibles, el cambio queda en cola y se reintenta.
 
+**Recepciones**
+
+- Abre **Recepciones** desde Inicio o **Recibir existencias** desde una ficha. Elige la habitación o el mueble y registra las cantidades que han llegado, incluidas las fracciones. El justificante abre la ubicación y la ficha exacta de cada línea. Las aplicaciones de la familia pueden enviar esas líneas con `receive_delivery_lines` y recuperar el justificante con `family_delivery_get`.
+
 **Listas de equipaje y kits**
 - Compara las cantidades pedidas con las existencias registradas (`home_check_list`): los ids repetidos se suman y las faltas se muestran con sus ubicaciones completas. La comprobación lee una instantánea y no cambia nada.
 - Kits reutilizables guardados (`home_kits`), con búsqueda por nombre y notas, que se pueden combinar. Abre **Preparar un kit** (`/kits`) en la web conectada para editarlos y comprobar las existencias. Las marcas temporales de recogida dejan las existencias intactas. Véanse las [listas de equipaje](docs/PACKING_LISTS.md) y la [búsqueda de kits](docs/kits-search.md).

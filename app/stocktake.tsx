@@ -7,7 +7,7 @@ import { flushLocal, refreshFromServer, uiCall } from '../src/features/serverApi
 import { colors, fonts, space } from '../src/theme';
 import { Button, Input } from '../src/ui/components';
 
-type CountRow = { id: string; name: string; location: string; available: number | null; loaned: number };
+type CountRow = { id: string; name: string; location: string; available: number | null; loaned: number; stock_unit?: string };
 type Stocktake = { location: { name: string; path: string }; items: CountRow[]; updated: string[]; missing: string[] };
 
 const phrases = {
@@ -39,11 +39,11 @@ export default function StocktakeScreen() {
     queryFn: () => uiCall<Stocktake>('home_stocktake', { location }) });
   const [values, setValues] = useState<Record<string, string>>({});
   const entered = Object.entries(values).filter(([, value]) => value.trim());
-  const valid = entered.length > 0 && entered.every(([, value]) => /^\d+$/.test(value.trim()) && Number.isSafeInteger(Number(value)));
+  const valid = entered.length > 0 && entered.every(([, value]) => /^\d+(?:[.,]\d+)?$/.test(value.trim()) && Number.isFinite(Number(value.replace(",", "."))));
   const save = useMutation({
     mutationFn: async () => {
       await flushLocal();
-      const counts = Object.fromEntries(entered.map(([id, value]) => [id, Number(value)]));
+      const counts = Object.fromEntries(entered.map(([id, value]) => [id, Number(value.replace(",", "."))]));
       return uiCall<Stocktake>('home_stocktake', { location, counts });
     },
     onSuccess: async result => {
@@ -73,9 +73,9 @@ export default function StocktakeScreen() {
               <View style={styles.description}>
                 <Text style={styles.name}>{row.name}</Text>
                 <Text style={styles.dim}>{row.location}</Text>
-                <Text style={styles.dim}>{t.available} · {row.available ?? t.unknown}{row.loaned ? ' · ' + t.loaned + ' · ' + row.loaned : ''}</Text>
+                <Text style={styles.dim}>{t.available} · {row.available ?? t.unknown}{row.stock_unit ? ` ${row.stock_unit}` : ''}{row.loaned ? ' · ' + t.loaned + ' · ' + row.loaned : ''}</Text>
               </View>
-              <Input accessibilityLabel={t.input + row.name} keyboardType="number-pad" placeholder={row.available?.toString()}
+              <Input accessibilityLabel={t.input + row.name} keyboardType="decimal-pad" placeholder={row.available?.toString()}
                 value={values[row.id] ?? ''} style={styles.count} editable={!save.isPending}
                 onChangeText={value => {
                   if (result || save.isError) save.reset();

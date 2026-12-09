@@ -1,0 +1,179 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import React, { useEffect, useRef, useState } from 'react';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { newId } from '../src/db/ids';
+import { useData } from '../src/db/provider';
+import { useSyncStatus } from '../src/db/useSync';
+import { FamilyRef } from '../src/features/FamilyRelated';
+import { itemUri } from '../src/features/familyUri';
+import { LocationPicker, type LocationValue } from '../src/features/LocationPicker';
+import { flushLocal, refreshFromServer, uiCall } from '../src/features/serverApi';
+import { stockDeliveries, stockRefId, stockRefLink, type HandoffResult, type QuantityLine } from '../src/features/stockHandoffs';
+import { colors, fonts, space } from '../src/theme';
+import { Button, Input, NavRow } from '../src/ui/components';
+
+const text = {
+  es: { title: 'Recepciones', receive: 'Recibir bulto', back: 'Volver', search: 'Buscar en el inventario', package: 'Nombre del bulto',
+    quantity: 'Cantidad recibida', unit: 'Unidad', remove: 'Quitar línea', save: 'Registrar recepción', progress: 'Registrando…',
+    empty: 'Aún no hay recepciones.', missing: 'No se encuentra el justificante.', loading: 'Cargando recepciones…',
+    error: 'No se ha podido cargar la recepción.', failed: 'No se ha podido registrar la recepción.', retry: 'Reintentar',
+    offline: 'Abre HomeHoard en el ordenador para ver y registrar recepciones.', noMatches: 'No hay objetos con ese nombre.',
+    received: 'Recibido', history: 'Recepciones recientes', addNew: 'Añadir un objeto nuevo', newName: 'Nombre del objeto', unitDefault: 'ud' },
+  en: { title: 'Deliveries', receive: 'Receive package', back: 'Back', search: 'Search inventory', package: 'Package name',
+    quantity: 'Quantity received', unit: 'Unit', remove: 'Remove line', save: 'Record delivery', progress: 'Recording…',
+    empty: 'There are no deliveries yet.', missing: 'The receipt could not be found.', loading: 'Loading deliveries…',
+    error: 'Could not load the delivery.', failed: 'Could not record the delivery.', retry: 'Retry',
+    offline: 'Open HomeHoard on the computer to see and record deliveries.', noMatches: 'There are no items with that name.',
+    received: 'Received', history: 'Recent deliveries', addNew: 'Add a new item', newName: 'Item name', unitDefault: 'unit' },
+};
+
+type Line = Omit<QuantityLine, 'quantity'> & { quantity: string; label: string };
+type ItemChoice = { id: string; name: string; updated_at: number; location?: string; stock_unit?: string };
+const toAmount = (value: string) => Number(value.replace(',', '.'));
+
+export default function DeliveriesScreen() {
+  const { item, receipt, receive } = useLocalSearchParams<{ item?: string; receipt?: string; receive?: string }>();
+  const language = Intl.DateTimeFormat().resolvedOptions().locale.startsWith('en') ? 'en' : 'es';
+  const t = text[language];
+  const router = useRouter();
+  const data = useData();
+  const client = useQueryClient();
+  const online = useSyncStatus().mode === 'online';
+  const [form, setForm] = useState(receive === '1');
+  const [place, setPlace] = useState<LocationValue>({ roomId: null, containerId: null, label: '' });
+  const [label, setLabel] = useState('');
+  const [search, setSearch] = useState('');
+  const [newName, setNewName] = useState<string | null>(null);
+  const [lines, setLines] = useState<Line[]>([]);
+  const attempt = useRef<{ key: string; id: string; time: string } | null>(null);
+
+  const query = useQuery({ queryKey: ['deliveries', receipt, item], enabled: online, queryFn: () => stockDeliveries({ receipt, item }) });
+  const itemQuery = useQuery({ queryKey: ['delivery-source', item], enabled: !!item, queryFn: async () => item ? data.getItem(item) : undefined });
+  const matches = useQuery({ queryKey: ['delivery-inventory', search], enabled: online && form && search.trim().length > 1,
+    queryFn: () => uiCall<{ matches: ItemChoice[] }>('home_find_item', { query: search.trim(), limit: 6 }) });
+
+  useEffect(() => {
+    const source = itemQuery.data;
+    if (!source || receive !== '1') return;
+    setForm(true);
+    setLines([{ line_id: newId(), item: { uri: itemUri(source.id), revision: String(source.updated_at) }, label: source.name,
+      quantity: '1', unit: source.stock_unit || t.unitDefault }]);
+    void data.getItemPath(source.id).then(path => {
+      setPlace(current => current.roomId ? current : { roomId: source.room_id, containerId: source.container_id,
+        label: path.filter(row => row.kind === 'room' || row.kind === 'container').map(row => row.name).join(' › ') });
+    });
+  }, [itemQuery.data, receive, t.unitDefault, data]);
+
+  const save = useMutation({
+    mutationFn: async () => {
+      await flushLocal();
+      const destination = place.containerId ? await data.getContainer(place.containerId) : place.roomId ? await data.getRoom(place.roomId) : null;
+      if (!destination) throw new Error(t.failed);
+      const payload = { label: label.trim() || lines[0].label,
+        place: { uri: `hoard://homehoard/${place.containerId ? 'container' : 'room'}/${encodeURIComponent(destination.id)}`,
+          revision: String(destination.updated_at) },
+        lines: lines.map(line => ({ ...line, quantity: toAmount(line.quantity), unit: line.unit.trim() })) };
+      const key = JSON.stringify(payload);
+      if (attempt.current?.key !== key) attempt.current = { key, id: newId(), time: new Date().toISOString() };
+      const { id, time } = attempt.current;
+      const origin = { uri: `hoard://homehoard/receiving/${id}`, revision: time };
+      const response = await uiCall<HandoffResult<{ applied: QuantityLine[] }>>('receive_delivery_lines', {
+        v: 1, request_id: id, flow_id: id, origin, project: { uri: 'hoard://homehoard/inventory/local', revision: '1' },
+        scope: { sphere: 'home' }, payload: { ...payload, shipment: origin, received_at: time },
+      });
+      if (response.status !== 'done') throw new Error(t.failed);
+      return response.result.locator?.split(':')[1];
+    },
+    onSuccess: async id => {
+      await refreshFromServer().catch(() => undefined);
+      void client.invalidateQueries();
+      if (id) router.replace({ pathname: '/deliveries', params: { receipt: id } });
+    },
+  });
+  const append = (choice: ItemChoice) => {
+    setLines(current => [...current, { line_id: newId(), item: { uri: itemUri(choice.id), revision: String(choice.updated_at) },
+      label: choice.name, quantity: '1', unit: choice.stock_unit || t.unitDefault }]);
+    setSearch('');
+  };
+  const update = (id: string, patch: Partial<Line>) => setLines(current => current.map(line => line.line_id === id ? { ...line, ...patch } : line));
+  const valid = lines.length > 0 && !!place.roomId && lines.every(line => Number.isFinite(toAmount(line.quantity)) && toAmount(line.quantity) > 0 && line.unit.trim());
+  const visible = query.data?.deliveries ?? [];
+  const selected = receipt ? visible[0] : undefined;
+  return (
+    <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <Button label={t.back} variant="ghost" onPress={() => router.canGoBack() ? router.back() : router.replace('/')} />
+      <Text accessibilityRole="header" style={styles.heading}>{selected?.label || t.title}</Text>
+      {!online ? <Text style={styles.detail}>{t.offline}</Text> : <>
+        {!receipt && !form ? <Button label={t.receive} onPress={() => setForm(true)} /> : null}
+        {!receipt && form ? <View style={styles.panel}>
+          <Text style={styles.name}>{t.receive}</Text>
+          <Input accessibilityLabel={t.package} placeholder={t.package} value={label} onChangeText={setLabel} />
+          <LocationPicker value={place} onChange={setPlace} language={language} />
+          {lines.map(line => <View key={line.line_id} style={styles.line}>
+            <Text style={styles.name}>{line.label}</Text>
+            <View style={styles.fields}>
+              <View style={styles.field}>
+                <Text style={styles.detail}>{t.quantity}</Text>
+                <Input accessibilityLabel={t.quantity} value={line.quantity} keyboardType="decimal-pad" onChangeText={quantity => update(line.line_id, { quantity })} />
+              </View>
+              <View style={styles.field}>
+                <Text style={styles.detail}>{t.unit}</Text>
+                <Input accessibilityLabel={t.unit} value={line.unit} onChangeText={unit => update(line.line_id, { unit })} />
+              </View>
+            </View>
+            <Button label={t.remove} variant="ghost" onPress={() => setLines(current => current.filter(entry => entry.line_id !== line.line_id))} />
+          </View>)}
+          <Input accessibilityLabel={t.search} placeholder={t.search} value={search} onChangeText={setSearch} />
+          {matches.isFetching ? <Text style={styles.detail}>{t.loading}</Text> : null}
+          {matches.isError ? <Button label={t.retry} variant="ghost" onPress={() => void matches.refetch()} /> : null}
+          {search.trim().length > 1 && matches.isSuccess && !matches.data.matches.length ? <Text style={styles.detail}>{t.noMatches}</Text> : null}
+          {search.trim().length > 1 ? matches.data?.matches.map(choice => <NavRow key={choice.id} icon="cube-outline" title={choice.name} subtitle={choice.location} onPress={() => append(choice)} />) : null}
+          {newName === null ? <Button label={t.addNew} variant="ghost" onPress={() => setNewName(search)} /> : <>
+            <Input accessibilityLabel={t.newName} placeholder={t.newName} value={newName} onChangeText={setNewName} />
+            <Button label={t.addNew} disabled={!newName.trim()} variant="ghost" onPress={() => {
+              const name = newName.trim();
+              setLines(current => [...current, { line_id: newId(), item: { uri: `hoard://homehoard/material/${encodeURIComponent(name)}`, revision: '1' },
+                label: name, quantity: '1', unit: t.unitDefault }]);
+              setNewName(null);
+              setSearch('');
+            }} />
+          </>}
+          <Button label={save.isPending ? t.progress : t.save} disabled={!valid || save.isPending} onPress={() => save.mutate()} />
+          {save.isError ? <Text accessibilityRole="alert" style={styles.error}>{t.failed}</Text> : null}
+        </View> : null}
+        {query.isPending ? <Text accessibilityLiveRegion="polite" style={styles.detail}>{t.loading}</Text> : query.isError ? <>
+          <Text style={styles.error}>{t.error}</Text><Button label={t.retry} onPress={() => void query.refetch()} />
+        </> : selected ? <View style={styles.panel}>
+          <Text style={styles.detail}>{t.received} · {new Date(selected.received_at).toLocaleString(language)}</Text>
+          <NavRow title={selected.place_name} icon="location-outline" onPress={() => {
+            const id = stockRefId(selected.place);
+            router.push(selected.place.uri.includes('/container/') ? `/container/${id}` : `/room/${id}`);
+          }} />
+          {!selected.shipment.uri.startsWith('hoard://homehoard/receiving/') ? <FamilyRef value={stockRefLink(selected.shipment)} style={styles.detail} /> : null}
+          {selected.response.details.applied.map((line, index) => {
+            const id = stockRefId(line.item);
+            return <NavRow key={`${line.line_id}-${index}`} icon="cube-outline" title={selected.item_names[id] || id}
+              subtitle={`${line.quantity.toLocaleString(language)} ${line.unit}`} onPress={() => router.push({ pathname: '/item/[id]', params: { id, delivery: selected.id } })} />;
+          })}
+        </View> : visible.length ? <>
+          <Text style={styles.name}>{t.history}</Text>
+          {visible.map(entry => <NavRow key={entry.id} title={entry.label || t.received} subtitle={entry.place_name} icon="cube-outline"
+            onPress={() => router.push({ pathname: '/deliveries', params: { receipt: entry.id } })} />)}
+        </> : <Text style={styles.detail}>{receipt ? t.missing : t.empty}</Text>}
+      </>}
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  content: { alignSelf: 'center', width: '100%', maxWidth: 720, padding: space(5), gap: space(4), paddingBottom: space(20) },
+  heading: { color: colors.text, fontSize: 28, fontFamily: fonts.serif, fontWeight: '700' },
+  name: { color: colors.text, fontSize: 16, fontWeight: '700' },
+  detail: { color: colors.textDim, fontSize: 14 },
+  error: { color: colors.danger, fontSize: 14 },
+  panel: { gap: space(3) },
+  line: { gap: space(2), padding: space(3), borderWidth: 1, borderColor: colors.border, borderRadius: space(3) },
+  fields: { flexDirection: 'row', gap: space(2) },
+  field: { flex: 1, minWidth: 0, gap: space(1) },
+});

@@ -6,7 +6,46 @@ from helpers_test import make_app, sample_records, tempdir
 from homehoard_server import tools
 
 
+def stock_ref(kind, identifier, revision="1000", app="homehoard", **extra):
+    return {"uri": f"hoard://{app}/{kind}/{identifier}", "revision": revision, **extra}
+
+
+def handoff(request_id, origin, payload):
+    return {"v": 1, "request_id": request_id, "flow_id": "demo-flow", "origin": origin,
+            "scope": {"sphere": "demo"}, "project": stock_ref("project", "demo", app="atlas"), "payload": payload}
+
+
 class HouseholdWorkflowsTest(unittest.TestCase):
+    def test_receive_two_partial_packages_and_replay_first(self):
+        with tempdir() as tmp:
+            app, *_ = make_app(tmp, mirror=False)
+            app.store.merge(sample_records())
+
+            def receive(key, kind, place, amount):
+                shipment = stock_ref("shipment", key, app="hermes", locator="line:demo")
+                args = handoff(key, shipment, {"shipment": shipment, "place": stock_ref(kind, place),
+                    "received_at": "2026-01-02T03:04:05Z", "lines": [{"line_id": "installed-part",
+                    "item": stock_ref("product", "demo-cable", app="hermes"), "quantity": amount, "unit": "m"}]})
+                return args, tools.call(app.ctx, "receive_delivery_lines", args)
+
+            first_args, first = receive("first-box", "room", "bath", 0.75)
+            _, second = receive("second-box", "container", "redbox", 1.25)
+            self.assertEqual(tools.call(app.ctx, "receive_delivery_lines", first_args), first)
+            self.assertEqual(tools.call(app.ctx, "family_delivery_get", {"request_id": "first-box"}), first)
+            bad_args = {**first_args, "flow_id": "changed"}
+            self.assertEqual(tools.call(app.ctx, "receive_delivery_lines", bad_args)["code"], "request_mismatch")
+            for response, room, container, amount in ((first, "bath", None, 0.75), (second, "storage", "redbox", 1.25)):
+                self.assertEqual(response["status"], "done")
+                ref = response["details"]["applied"][0]["item"]
+                self.assertEqual(ref, response["result"])
+                stored = app.store.get("items", ref["uri"].rsplit("/", 1)[-1])
+                self.assertEqual((stored["room_id"], stored["container_id"], stored["quantity"], stored["stock_unit"]),
+                                 (room, container, amount, "m"))
+                self.assertEqual(ref["revision"], str(stored["updated_at"]))
+                receipt = tools.call(app.ctx, "home_deliveries", {"receipt": ref["locator"].split(":", 1)[1]})["deliveries"][0]
+                self.assertEqual(receipt["response"], response)
+
+
     def test_move_multiple_items_updates_only_the_destination_and_reports_missing_ids(self):
         with tempdir() as tmp:
             app, *_ = make_app(tmp, mirror=False)

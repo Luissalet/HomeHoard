@@ -75,6 +75,7 @@ export interface Container {
 }
 
 export interface Item {
+  stock_unit?: string;
   id: ID;
   household_id: ID;
   name: string;

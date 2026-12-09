@@ -2,13 +2,16 @@
 MCP bridge. Writes go through the same merge as the app and return the new state."""
 from __future__ import annotations
 
+import hashlib
 import json
+import math
 import re
 import threading
 import uuid
-from urllib.parse import quote
+from urllib.parse import quote, unquote, urlsplit
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
+from decimal import Decimal
 from pathlib import Path
 from typing import Any, Callable, Optional
 
@@ -106,6 +109,10 @@ I = lambda desc, **kw: {"type": "integer", "description": desc, **kw}  # noqa: E
 N = lambda desc, **kw: {"type": ["number", "null"], "description": desc, **kw}  # noqa: E731
 B = lambda desc: {"type": "boolean", "description": desc}  # noqa: E731
 DATE = "YYYY-MM-DD"
+HANDOFF_SCHEMA = _obj({"v": I("Contract version", const=1), "request_id": S("Stable request ID"),
+    "flow_id": S("Family flow ID"), "origin": {"type": "object"}, "scope": {"type": "object"},
+    "project": {"type": "object"}, "payload": {"type": "object"}},
+    ("v", "request_id", "flow_id", "origin", "scope", "project", "payload"))
 
 
 # ====================================================================== helpers
@@ -173,7 +180,7 @@ def _item_tags(p: dict[str, Any], item_id: str) -> list[str]:
 def _item_out(ctx: Ctx, item: dict[str, Any], p: Optional[dict[str, Any]] = None) -> dict[str, Any]:
     p = p or _paths(ctx)
     return {"id": item["id"], "name": item.get("name"), "quantity": item.get("quantity", 1), "location": _item_path(p, item),
-            "room_id": item.get("room_id"), "container_id": item.get("container_id"), "tags": _item_tags(p, item["id"]),
+            "room_id": item.get("room_id"), "container_id": item.get("container_id"), "stock_unit": item.get("stock_unit"), "tags": _item_tags(p, item["id"]),
             "favorite": bool(item.get("favorite")), "note": item.get("description") or None, "updated_at": item.get("updated_at")}
 
 
@@ -276,13 +283,161 @@ def _place(loc: dict[str, Any]) -> dict[str, Any]:
     return {"room_id": loc["room_id"], "container_id": loc["id"] if loc["kind"] == "container" else None}
 
 
+def _handoff_failure(args: dict, code: str, *, retryable: bool = False) -> dict:
+    return {"status": "failed", "request_id": args.get("request_id", ""), "code": code, "retryable": retryable}
+
+
+def _handoff_ref(value: Any) -> dict:
+    if not isinstance(value, dict) or not all(isinstance(value.get(key), str) and value[key] for key in ("uri", "revision")):
+        raise ToolError("invalid", "Hace falta una dirección con revisión.")
+    return value
+
+
+def _handoff_start(ctx: Ctx, operation: str, args: dict) -> tuple[str, Optional[dict]]:
+    origin = _handoff_ref(args.get("origin"))
+    request_id = _arg(args, "request_id", str, required=True)
+    _arg(args, "flow_id", str, required=True)
+    _arg(_arg(args, "scope", dict, required=True), "sphere", str, required=True)
+    _handoff_ref(args.get("project"))
+    if args.get("v") != 1:
+        raise ToolError("invalid", "La entrega necesita la versión 1 del contrato.")
+    key = hashlib.sha256(json.dumps([operation, origin["uri"], request_id]).encode()).hexdigest()
+    saved = ctx.store.get("family_deliveries", key)
+    if saved:
+        return key, saved["response"] if saved["arguments"] == args else _handoff_failure(args, "request_mismatch")
+    return key, None
+
+
+def _handoff_record(ctx: Ctx, key: str, operation: str, args: dict, response: dict, **display: Any) -> dict:
+    return {"id": key, "operation": operation, "arguments": args, "response": response,
+            "updated_at": ctx.now_ms(), **display}
+
+
+def _stock_ref(kind: str, row: dict, **extra: str) -> dict:
+    return {"uri": address(kind, row["id"]), "revision": str(row["updated_at"]), **extra}
+
+
+def _home_ref_id(ref: dict, kind: str) -> Optional[str]:
+    uri = urlsplit(ref["uri"])
+    parts = uri.path.split("/")
+    if uri.scheme == "hoard" and uri.netloc == "homehoard" and len(parts) == 3 and parts[1] == kind:
+        return unquote(parts[2])
+    return None
+
+
+def _handoff_place(ctx: Ctx, ref: dict) -> dict:
+    for kind, table in (("room", "rooms"), ("container", "containers")):
+        rid = _home_ref_id(ref, kind)
+        row = ctx.store.get(table, rid) if rid else None
+        if row and row.get("deleted_at") is None:
+            return _resolve_location(ctx, rid)
+    raise ToolError("not_found", "La ubicación de destino ya no existe.")
+
+
+def _amount(value: Any) -> bool:
+    return type(value) is int or (type(value) is float and math.isfinite(value))
+
+
+def _positive_quantity(value: Any) -> Decimal:
+    if not _amount(value) or value <= 0:
+        raise ToolError("invalid", "Indica una cantidad recibida o solicitada mayor que cero.")
+    return Decimal(str(value))
+
+
+def _stock_number(value: Decimal) -> int | float:
+    return int(value) if value == value.to_integral_value() else float(value)
+
+
+def _stock_unit(unit: str) -> str:
+    folded = unit.strip().casefold()
+    return "unit" if folded in ("u", "ud", "uds", "unit", "units", "unidad", "unidades", "ea", "pcs", "pc") else unit.strip()
+
+
+def _stock_identity(item: dict) -> str:
+    return item.get("stock_source") or address("item", item["id"])
+
+
+def t_receive_delivery(ctx: Ctx, args: dict) -> dict:
+    operation = "receive_delivery_lines"
+    try:
+        with ctx.store.lock:
+            key, saved = _handoff_start(ctx, operation, args)
+            if saved is not None:
+                return saved
+            payload = _arg(args, "payload", dict, required=True)
+            shipment = _handoff_ref(payload.get("shipment"))
+            place = _handoff_ref(payload.get("place"))
+            location = _handoff_place(ctx, place)
+            received_at = _arg(payload, "received_at", str, required=True)
+            lines = _arg(payload, "lines", list, required=True)
+            if not lines:
+                raise ToolError("invalid", "Añade alguna línea al bulto.")
+            items = {item["id"]: item for item in ctx.store.alive("items")}
+            destination = _place(location)
+            slots = {(_stock_identity(item), _stock_unit(item.get("stock_unit") or "unit")): item
+                     for item in items.values() if all(item.get(field) == value for field, value in destination.items())
+                     and _amount(item.get("quantity", 1))}
+            writes, changes, names = {}, [], {}
+            for line in lines:
+                source = _handoff_ref(line.get("item") if isinstance(line, dict) else None)
+                line_id = _arg(line, "line_id", str, required=True)
+                quantity = _positive_quantity(line.get("quantity"))
+                unit = _arg(line, "unit", str, required=True)
+                existing = items.get(_home_ref_id(source, "item"))
+                identity = _stock_identity(existing) if existing else source["uri"]
+                slot = (identity, _stock_unit(unit))
+                item = slots.get(slot)
+                if item is None:
+                    name = (existing or {}).get("name") or line.get("label") or unquote(urlsplit(source["uri"]).path.rsplit("/", 1)[-1]) or source["uri"]
+                    item = {"id": str(uuid.uuid4()), "household_id": (existing or {}).get("household_id")
+                            or _household(ctx),
+                            "name": name, "description": None, "quantity": 0, "photo_uri": None,
+                            "favorite": 0, "created_at": ctx.now_ms(), **destination}
+                total = Decimal(str(item.get("quantity", 1))) + quantity
+                updated = {**item, "quantity": _stock_number(total), "stock_unit": item.get("stock_unit") or unit,
+                           "stock_source": identity, "updated_at": max(ctx.now_ms(), (item.get("updated_at") or 0) + 1)}
+                slots[slot] = writes[item["id"]] = updated
+                changes.append((line_id, updated["id"], line["quantity"], unit))
+                names[updated["id"]] = item["name"]
+            outputs = {iid: _stock_ref("item", record, locator=f"delivery:{key}") for iid, record in writes.items()}
+            response = {"status": "done", "request_id": args["request_id"], "result": next(iter(outputs.values())),
+                        "outputs": list(outputs.values()), "details": {"applied": [{"line_id": lid, "item": outputs[iid],
+                            "quantity": quantity, "unit": unit} for lid, iid, quantity, unit in changes]}}
+            record = _handoff_record(ctx, key, operation, args, response, shipment=shipment, place=place,
+                                     place_name=location["path"], received_at=received_at, item_names=names,
+                                     label=payload.get("label") or unquote(urlsplit(shipment["uri"]).path.rsplit("/", 1)[-1]))
+            ctx.store.merge({"items": list(writes.values()), "family_deliveries": [record]}, origin="tool")
+    except ToolError as exc:
+        return _handoff_failure(args, exc.code)
+    return response
+
+
+def t_family_delivery_get(ctx: Ctx, args: dict) -> dict:
+    request_id = _arg(args, "request_id", str, required=True)
+    rows = ctx.store.alive("family_deliveries")
+    return next((row["response"] for row in rows if row["response"]["request_id"] == request_id),
+                {"status": "missing", "request_id": request_id})
+
+
+def t_deliveries(ctx: Ctx, args: dict) -> dict:
+    receipt = _arg(args, "receipt", str, "")
+    item = _arg(args, "item", str, "")
+    rows = sorted(ctx.store.alive("family_deliveries"), key=lambda row: (row["received_at"], row["id"])
+                  if row["operation"] == "receive_delivery_lines" else ("", row["id"]), reverse=True)
+    fields = ("id", "shipment", "place", "place_name", "received_at", "item_names", "label", "response")
+    return {"deliveries": [{field: row[field] for field in fields} for row in rows
+                           if row["operation"] == "receive_delivery_lines" and (not receipt or row["id"] == receipt)
+                           and (not item or item in row["item_names"])]}
+
+
 # ====================================================================== inventory
 def t_find(ctx: Ctx, a: dict[str, Any]) -> dict[str, Any]:
     limit = _arg(a, "limit", int, 5)
     result = inventory.find(_arg(a, "query", str, required=True), max(1, min(limit, 20)))
     loaned = _loaned_quantities(ctx)
     for row in result["matches"]:
-        row["uri"] = address("item", row["id"])
+        item = ctx.store.get("items", row["id"]) or {}
+        row.update(uri=address("item", row["id"]), stock_unit=item.get("stock_unit"), updated_at=item.get("updated_at"))
         row["loaned"] = loaned.get(row["id"], 0)
         row["available"] = _available(row.get("quantity"), row["loaned"])
     return result
@@ -314,8 +469,8 @@ def t_list_location(ctx: Ctx, a: dict[str, Any]) -> dict[str, Any]:
 def t_stocktake(ctx: Ctx, a: dict[str, Any]) -> dict[str, Any]:
     ref = _arg(a, "location", str, required=True)
     counts = _arg(a, "counts", dict, {})
-    if any(type(units) is not int or units < 0 for units in counts.values()):
-        raise ToolError("invalid", "Indica un número entero de unidades contadas, incluido cero.")
+    if any(not _amount(units) or units < 0 for units in counts.values()):
+        raise ToolError("invalid", "Indica una cantidad contada de cero o más.")
     with ctx.store.lock:
         listed = inventory.list_location(ref, limit=None)
         if listed["status"] != "found":
@@ -339,6 +494,7 @@ def t_stocktake(ctx: Ctx, a: dict[str, Any]) -> dict[str, Any]:
             ctx.store.merge({"items": changes}, origin="tool")
         for rid, row in rows.items():
             row["loaned"] = loaned.get(rid, 0)
+            row["stock_unit"] = (ctx.store.get("items", rid) or {}).get("stock_unit")
             row["available"] = _available(row["quantity"], row["loaned"])
             row["uri"] = address("item", rid)
         return {"location": {**place, "uri": address(place["kind"], place["id"])}, "items": list(rows.values()),
@@ -385,8 +541,8 @@ def _loaned_quantities(ctx: Ctx) -> dict[str, int]:
     return totals
 
 
-def _available(quantity: Any, loaned: int) -> Optional[int]:
-    return max(0, quantity - loaned) if type(quantity) is int and quantity >= 0 else None
+def _available(quantity: Any, loaned: int) -> Optional[int | float]:
+    return max(0, quantity - loaned) if _amount(quantity) and quantity >= 0 else None
 
 
 def t_loans(ctx: Ctx, a: dict[str, Any]) -> dict[str, Any]:
@@ -1615,6 +1771,15 @@ def t_ha_watch(ctx: Ctx, a: dict[str, Any]) -> dict[str, Any]:
 
 
 TOOLS: list[Tool] = [
+    Tool("receive_delivery_lines", _d("Receive effective quantities into a room or container.",
+         "Returns exact stock references and a repeatable receipt.", "recibir bulto, entrega parcial"),
+         HANDOFF_SCHEMA, False, t_receive_delivery),
+    Tool("family_delivery_get", _d("Look up the committed receipt for a family request.",
+         synonyms="justificante, entrega anterior"), _obj({"request_id": S("Family request ID")}, ("request_id",)),
+         True, t_family_delivery_get),
+    Tool("home_deliveries", _d("List received packages and the stock items created or updated by each line.",
+         synonyms="bultos recibidos, recepciones"), _obj({"receipt": S("Receipt ID"), "item": S("Home item ID")}),
+         True, t_deliveries),
     Tool("home_find_item", _d("Find household objects by name, tag or location and give the full path. ¿Dónde está…? Buscar objeto.",
                               "Accepts Spanish questions and small spelling errors. If there is no match, say so; never invent a location. "
                               "exported_at is the time of the last change to the home on this computer.",
@@ -1705,7 +1870,7 @@ TOOLS: list[Tool] = [
     Tool("home_stocktake", _d("Review and reconcile available stock in a room or nested container.",
                               "Lists all items with available and lent units. Pass counts keyed by item ID to set physically counted units.",
                               "recuento de existencias, revisar inventario, count stock"),
-         _obj({"location": LOCATION, "counts": {"type": "object", "additionalProperties": I("Physically counted units", minimum=0)}},
+         _obj({"location": LOCATION, "counts": {"type": "object", "additionalProperties": {"type": "number", "description": "Physically counted quantity", "minimum": 0}}},
               ("location",)), False, t_stocktake),
     Tool("home_saved_searches", _d("Keep reusable inventory searches and their direct addresses.",
                                    "Save a search by name with its text, tag IDs and optional location. List, get or remove saved searches by ID.",
