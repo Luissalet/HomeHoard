@@ -140,6 +140,11 @@ export default function ItemScreen() {
       <View style={{ marginTop: space(6), gap: space(4) }}>
         <ItemCardSection itemId={id} />
         <PapersSection itemId={id} itemName={item.name} />
+        <Button
+          label={Intl.DateTimeFormat().resolvedOptions().locale.startsWith('en') ? 'Loans and returns' : 'Préstamos y devoluciones'}
+          variant="ghost"
+          onPress={() => router.push({ pathname: '/loans', params: { item: id } })}
+        />
         <MaintenanceBlock target={{ kind: 'item', id, name: item.name }} />
       </View>
 

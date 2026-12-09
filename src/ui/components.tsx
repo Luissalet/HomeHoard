@@ -102,7 +102,7 @@ export function Input(props: TextInputProps) {
   return <TextInput placeholderTextColor={colors.textDim} {...props} style={[styles.input, props.style]} />;
 }
 
-export function Button({ label, onPress, variant = 'primary' }: { label: string; onPress: () => void; variant?: 'primary' | 'ghost' | 'danger' }) {
+export function Button({ label, onPress, disabled = false, variant = 'primary' }: { label: string; onPress: () => void; disabled?: boolean; variant?: 'primary' | 'ghost' | 'danger' }) {
   return (
     <Pressable
       onPress={onPress}
@@ -111,7 +111,7 @@ export function Button({ label, onPress, variant = 'primary' }: { label: string;
         variant === 'primary' && styles.btnPrimary,
         variant === 'ghost' && styles.btnGhost,
         variant === 'danger' && styles.btnDanger,
-        pressed && { opacity: 0.85 },
+        (pressed || disabled) && { opacity: disabled ? 0.5 : 0.85 },
       ]}
     >
       <Text style={[styles.btnText, variant === 'ghost' && { color: colors.text }, variant === 'danger' && { color: colors.onDanger }]}>{label}</Text>

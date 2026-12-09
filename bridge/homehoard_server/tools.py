@@ -279,8 +279,11 @@ def _place(loc: dict[str, Any]) -> dict[str, Any]:
 def t_find(ctx: Ctx, a: dict[str, Any]) -> dict[str, Any]:
     limit = _arg(a, "limit", int, 5)
     result = inventory.find(_arg(a, "query", str, required=True), max(1, min(limit, 20)))
+    loaned = _loaned_quantities(ctx)
     for row in result["matches"]:
         row["uri"] = address("item", row["id"])
+        row["loaned"] = loaned.get(row["id"], 0)
+        row["available"] = _available(row.get("quantity"), row["loaned"])
     return result
 
 
@@ -305,6 +308,72 @@ def t_list_location(ctx: Ctx, a: dict[str, Any]) -> dict[str, Any]:
         return result
     except ValueError as exc:
         raise ToolError("invalid", str(exc)) from exc
+
+
+def _loaned_quantities(ctx: Ctx) -> dict[str, int]:
+    totals: dict[str, int] = {}
+    for loan in ctx.store.alive("item_loans"):
+        item_id, remaining = loan.get("item_id"), loan.get("remaining")
+        if item_id and type(remaining) is int and remaining > 0:
+            totals[item_id] = totals.get(item_id, 0) + remaining
+    return totals
+
+
+def _available(quantity: Any, loaned: int) -> Optional[int]:
+    return max(0, quantity - loaned) if type(quantity) is int and quantity >= 0 else None
+
+
+def t_loans(ctx: Ctx, a: dict[str, Any]) -> dict[str, Any]:
+    action = _arg(a, "action", str, "list")
+    with ctx.store.lock:
+        item_ref = _arg(a, "item", str, "")
+        item = _resolve_item(ctx, item_ref) if item_ref else None
+        loaned = _loaned_quantities(ctx)
+        if action == "availability":
+            return {"loaned": loaned}
+        if action == "list":
+            history = _arg(a, "history", bool, False)
+            rows = [
+                loan for loan in ctx.store.alive("item_loans")
+                if (not item or loan.get("item_id") == item["id"]) and (history or loan.get("remaining"))
+            ]
+            rows.sort(key=lambda loan: (not bool(loan.get("remaining")), loan.get("due") or "9999", loan["id"]))
+            available = _available(item.get("quantity", 1), loaned.get(item["id"], 0)) if item else None
+            return {"loans": rows, "available": available, "loaned": loaned}
+        if action == "lend":
+            if not item:
+                raise ToolError("invalid", "Indica el objeto que vas a prestar.")
+            rid = _arg(a, "loan", str, "") or str(uuid.uuid4())
+            previous = ctx.store.get("item_loans", rid)
+            if previous:
+                if previous.get("item_id") != item["id"]:
+                    raise ToolError("invalid", "Ese préstamo corresponde a otro objeto.")
+                return {"loan": previous}
+            quantity = _arg(a, "quantity", int, 1)
+            available = _available(item.get("quantity", 1), loaned.get(item["id"], 0))
+            if available is None or not 1 <= quantity <= available:
+                raise ToolError("invalid", "La cantidad prestada debe estar entre una unidad y las existencias disponibles.")
+            saved = ctx.store.put("item_loans", {
+                "id": rid, "item_id": item["id"], "item_name": item["name"],
+                "borrower": _arg(a, "borrower", str, required=True), "quantity": quantity, "remaining": quantity,
+                "due": _day_arg(a, "due"), "return_location": _item_path(_paths(ctx), item), "returns": [],
+            })
+            return {"loan": saved}
+        if action == "return":
+            rid = _arg(a, "loan", str, required=True)
+            loan = ctx.store.get("item_loans", rid)
+            if not loan or loan.get("deleted_at") is not None:
+                raise ToolError("not_found", "No se encuentra el préstamo.")
+            returns = list(loan.get("returns") or [])
+            operation = _arg(a, "operation", str, "") or str(uuid.uuid4())
+            if any(row["id"] == operation for row in returns):
+                return {"loan": loan}
+            quantity = _arg(a, "quantity", int, loan["remaining"])
+            if not 1 <= quantity <= loan["remaining"]:
+                raise ToolError("invalid", "Indica una cantidad que siga prestada.")
+            returns.append({"id": operation, "quantity": quantity, "at": ctx.now_ms()})
+            return {"loan": ctx.store.put("item_loans", {**loan, "remaining": loan["remaining"] - quantity, "returns": returns})}
+    raise ToolError("invalid", "Acción de préstamo desconocida.")
 
 
 def _kit_requirements(requests: list[Any]) -> dict[str, int]:
@@ -420,9 +489,10 @@ def t_check_list(ctx: Ctx, a: dict[str, Any]) -> dict[str, Any]:
         paths = _paths(ctx)
         version = ctx.store.info()["version"]
     rows = []
+    loaned = _loaned_quantities(ctx)
     for item_id, quantity in required.items():
         item = paths["items"].get(item_id)
-        available = item.get("quantity", 1) if item else None
+        available = _available(item.get("quantity", 1), loaned.get(item_id, 0)) if item else None
         known = type(available) is int and available >= 0
         to_pack = min(quantity, available) if known else None
         missing = max(0, quantity - available) if known else None
@@ -1323,6 +1393,13 @@ TOOLS: list[Tool] = [
                "price": N("Price paid.", minimum=0), "merchant": S("Shop."), "date": S("Purchase date " + DATE + "."),
                "room": S("Room (id, name or path)."), "place": S("Furniture or box in that room (name or path)."),
                "warranty_ref": S("The warranty paper: hoard://kafka/document/<id>.")}, ("name",)), False, t_item_add_from_purchase),
+    Tool("home_loans", _d("Record loans and partial returns, or list open or returned inventory loans.",
+                           "Use lend with an item and borrower, return with a loan ID, or list with an optional item. Lending changes available stock without changing total stock.",
+                           "préstamo, devolución, unidades prestadas, borrowed items"),
+         _obj({"action": S("Operation", enum=["list", "lend", "return", "availability"]), "item": ITEM,
+               "loan": S("Loan ID for a return or optional idempotency ID for a new loan"),
+               "borrower": S("Borrower"), "quantity": I("Units", minimum=1), "due": S("Optional due date, YYYY-MM-DD"),
+               "history": B("Include closed loans"), "operation": S("Optional ID for a retried return")}), False, t_loans),
     Tool("home_update_item", _d("Change an object: name, quantity, note, place, tags, favorite. Editar un objeto del inventario.",
                                 "Only the fields given change; tags replace the object's tags. Returns the new state.",
                                 "cambia el nombre, ahora tengo 3, quita la etiqueta, marca como favorito"),

@@ -7,8 +7,10 @@ import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-
 import { moveSelectedItems } from '../../src/db/bulkMove';
 import { useData } from '../../src/db/provider';
 import type { ID, ItemWithLocation } from '../../src/db/types';
+import { useSyncStatus } from '../../src/db/useSync';
 import { useItemActions } from '../../src/features/ItemActionsSheet';
 import { LocationPicker, type LocationValue } from '../../src/features/LocationPicker';
+import { uiCall } from '../../src/features/serverApi';
 import { colors, radius, space } from '../../src/theme';
 import { Chip, EmptyState, Fab } from '../../src/ui/components';
 import { ItemRow } from '../../src/ui/ItemRow';
@@ -30,6 +32,7 @@ const searchText = {
     showAll: 'Ver todos los objetos',
     all: 'Todos los objetos',
     one: '1 objeto',
+    loaned: 'prestados',
     many: 'objetos',
     loading: 'Buscando objetos…',
     error: 'No se ha podido completar la búsqueda',
@@ -56,6 +59,7 @@ const searchText = {
     showAll: 'View all items',
     all: 'All items',
     one: '1 item',
+    loaned: 'on loan',
     many: 'items',
     loading: 'Looking for items…',
     error: 'The search could not be completed',
@@ -130,6 +134,19 @@ export default function BuscarScreen() {
   }, [input]);
 
   const browsing = !query.trim() && selectedTags.length === 0;
+
+  const sync = useSyncStatus();
+  const stock = useQuery({
+    queryKey: ['loans', 'availability'],
+    enabled: sync.mode === 'online',
+    queryFn: () => uiCall<{ loaned: Record<ID, number> }>('home_loans', { action: 'availability' }),
+  });
+
+  function itemSubtitle(row: ItemWithLocation, path?: string) {
+    const location = path ?? (row.containerName ? [row.roomName, row.containerName].join(' › ') : row.roomName);
+    const loaned = stock.data?.loaned[row.id];
+    return loaned ? [loaned + ' ' + text.loaned, location].filter(Boolean).join(' · ') : location;
+  }
 
   const tagsQ = useQuery({ queryKey: ['tags'], queryFn: () => data.listTags() });
   const resultsQ = useQuery({
@@ -264,7 +281,7 @@ export default function BuscarScreen() {
       ) : (
         <FlashList
           data={rows}
-          extraData={selection}
+          extraData={[selection, stock.data, pathsQ.data]}
           estimatedItemSize={72}
           keyExtractor={(r) => r.key}
           getItemType={(r) => r.type}
@@ -276,7 +293,7 @@ export default function BuscarScreen() {
             ) : (
               <ItemRow
                 title={row.item.name}
-                subtitle={pathsQ.data?.[row.item.id] ?? (row.item.containerName ? `${row.item.roomName} › ${row.item.containerName}` : row.item.roomName)}
+                subtitle={itemSubtitle(row.item, pathsQ.data?.[row.item.id])}
                 quantity={row.item.quantity}
                 tags={row.item.tags}
                 photoUri={row.item.photo_uri}
