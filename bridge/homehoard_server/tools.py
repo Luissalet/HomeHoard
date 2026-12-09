@@ -109,10 +109,25 @@ I = lambda desc, **kw: {"type": "integer", "description": desc, **kw}  # noqa: E
 N = lambda desc, **kw: {"type": ["number", "null"], "description": desc, **kw}  # noqa: E731
 B = lambda desc: {"type": "boolean", "description": desc}  # noqa: E731
 DATE = "YYYY-MM-DD"
-HANDOFF_SCHEMA = _obj({"v": I("Contract version", const=1), "request_id": S("Stable request ID"),
-    "flow_id": S("Family flow ID"), "origin": {"type": "object"}, "scope": {"type": "object"},
-    "project": {"type": "object"}, "payload": {"type": "object"}},
-    ("v", "request_id", "flow_id", "origin", "scope", "project", "payload"))
+HREF = _obj({"uri": S("Stable family address"), "locator": S("Native locator"), "revision": S("Opaque revision")},
+            ("uri", "revision"))
+HQUANTITY = {"type": "number", "exclusiveMinimum": 0}
+
+
+def _handoff_schema(payload: dict) -> dict:
+    scope = _obj({"sphere": S("Sphere"), "project": S("Project ID"), "world": S("World ID")}, ("sphere",))
+    return _obj({"v": I("Contract version", const=1), "request_id": S("Stable request ID"),
+                 "flow_id": S("Family flow ID"), "origin": HREF, "scope": scope, "project": HREF, "payload": payload},
+                ("v", "request_id", "flow_id", "origin", "scope", "project", "payload"))
+
+
+DELIVERY_LINE = _obj({"line_id": S("Source line ID"), "item": HREF, "quantity": HQUANTITY,
+                      "unit": S("Original unit"), "label": S("Display name")}, ("line_id", "item", "quantity", "unit"))
+RESERVATION_PART = _obj({"line_id": S("Plan line ID"), "part_ref": HREF, "quantity": HQUANTITY,
+                         "unit": S("Original unit")}, ("line_id", "part_ref", "quantity", "unit"))
+PURCHASE_LINE = _obj({"line_id": S("Purchase line ID"), "item": HREF, "received": HQUANTITY, "unit": S("Original unit"),
+                      "paid_minor": I("Paid amount in minor currency units", minimum=1)},
+                     ("line_id", "item", "received", "unit", "paid_minor"))
 
 
 # ====================================================================== helpers
@@ -485,6 +500,79 @@ def t_reserve_inventory(ctx: Ctx, args: dict) -> dict:
     except ToolError as exc:
         return _handoff_failure(args, exc.code)
     return response
+
+
+def _purchase_call(ctx: Ctx, app: str, tool: str, args: dict) -> dict:
+    result = (ctx.family_call or family.call)(app, tool, args, timeout=15)
+    return result.get("result") if result.get("ok") and isinstance(result.get("result"), dict) else {}
+
+
+def t_purchase_choices(ctx: Ctx, args: dict) -> dict:
+    kind = _arg(args, "kind", str, required=True)
+    query = _arg(args, "query", str, "")
+    if kind == "project":
+        data = _purchase_call(ctx, "atlas", "atlas_projects", {"state": "active", "query": query})
+        if "projects" not in data:
+            raise ToolError("unavailable", "No se han podido consultar los proyectos.")
+        return {"choices": [{"ref": {"uri": f"hoard://atlas/project/{quote(row['id'], safe='')}",
+                                    "revision": str(row.get("revision") or row["created"])},
+                              "title": row["name"], "sphere": row["sphere"]} for row in data["projects"][:10]]}
+    data = _purchase_call(ctx, "ledger", "list_entries", {"text": query, "limit": 30})
+    accounts = _purchase_call(ctx, "ledger", "list_accounts", {"include_archived": True})
+    if "items" not in data or "accounts" not in accounts:
+        raise ToolError("unavailable", "No se han podido consultar los movimientos.")
+    currencies = {account["id"]: account["currency"] for account in accounts["accounts"]}
+    choices = [{"ref": {"uri": f"hoard://ledger/tx/{quote(row['id'], safe='')}", "revision": str(row["updated_at"])},
+                "title": row.get("counterparty") or row["date"], "date": row["date"], "account": row.get("account_name"),
+                "currency": currencies[row["account_id"]], "total_cents": abs(row["amount_cents"])} for row in data["items"]
+               if row["amount_cents"] < 0 and not row.get("transfer_id") and row.get("account_id") in currencies]
+    return {"choices": choices[:10]}
+
+
+def t_reconcile_purchase(ctx: Ctx, args: dict) -> dict:
+    operation = "reconcile_purchase"
+    try:
+        with ctx.store.lock:
+            key, saved = _handoff_start(ctx, operation, args)
+            if saved is not None:
+                return saved
+            item_id = _home_ref_id(args["origin"], "item")
+            item = ctx.store.get("items", item_id) if item_id else None
+            if not item or item.get("deleted_at") is not None:
+                raise ToolError("not_found", "La ficha de inventario ya no existe.")
+            payload = _arg(args, "payload", dict, required=True)
+            _handoff_ref(payload.get("movement"))
+            currency = _arg(payload, "currency", str, required=True)
+        raw = (ctx.family_call or family.call)("ledger", operation, args, timeout=25)
+        response = raw.get("result") if raw.get("ok") else None
+        if not isinstance(response, dict):
+            unavailable = raw.get("status") in (404, 501) or raw.get("code") == "unknown_tool"
+            return _handoff_failure(args, "destination_has_no_operation" if unavailable else "destination_unavailable", retryable=True)
+        if response.get("request_id") != args["request_id"] or response.get("status") not in ("done", "failed", "pending"):
+            return _handoff_failure(args, "invalid_destination_receipt", retryable=True)
+        if response["status"] != "done":
+            return response
+        _handoff_ref(response.get("result"))
+        details = response.get("details")
+        if not isinstance(details, dict) or any(type(details.get(field)) is not int for field in ("matched_minor", "remaining_minor")):
+            return _handoff_failure(args, "invalid_destination_receipt", retryable=True)
+        with ctx.store.lock:
+            key, saved = _handoff_start(ctx, operation, args)
+            if saved is not None:
+                return saved
+            row = _handoff_record(ctx, key, operation, args, response, currency=currency)
+            ctx.store.put("family_deliveries", row)
+    except ToolError as exc:
+        return _handoff_failure(args, exc.code)
+    return response
+
+
+def t_purchase_reconciliations(ctx: Ctx, args: dict) -> dict:
+    item = _arg(args, "item", str, required=True)
+    rows = (row for row in ctx.store.alive("family_deliveries") if row["operation"] == "reconcile_purchase"
+            and row["arguments"]["origin"]["uri"] == address("item", item))
+    return {"reconciliations": [{"currency": row["currency"], "response": row["response"]}
+                                for row in sorted(rows, key=lambda row: row["updated_at"], reverse=True)]}
 
 
 def t_family_delivery_get(ctx: Ctx, args: dict) -> dict:
@@ -1853,10 +1941,23 @@ def t_ha_watch(ctx: Ctx, a: dict[str, Any]) -> dict[str, Any]:
 TOOLS: list[Tool] = [
     Tool("receive_delivery_lines", _d("Receive effective quantities into a room or container.",
          "Returns exact stock references and a repeatable receipt.", "recibir bulto, entrega parcial"),
-         HANDOFF_SCHEMA, False, t_receive_delivery),
+         _handoff_schema(_obj({"shipment": HREF, "lines": {"type": "array", "items": DELIVERY_LINE},
+             "received_at": S("Reception time in ISO 8601"), "place": HREF, "label": S("Package name")},
+             ("shipment", "lines", "received_at", "place"))), False, t_receive_delivery),
     Tool("reserve_inventory", _d("Reserve available stock for a plan and report shortages by line.",
          "Opens as a saved packing list, and releases booked stock when finished.", "reservar material, faltantes"),
-         HANDOFF_SCHEMA, False, t_reserve_inventory),
+         _handoff_schema(_obj({"plan": HREF, "parts": {"type": "array", "items": RESERVATION_PART},
+             "location": HREF, "label": S("Packing list name")}, ("plan", "parts", "location"))), False, t_reserve_inventory),
+    Tool("home_purchase_choices", _d("Find a ledger movement or shared project for purchase reconciliation.",
+         synonyms="buscar movimiento, elegir proyecto"), _obj({"kind": S("Choice type", enum=["movement", "project"]),
+         "query": S("Search text")}, ("kind",)), True, t_purchase_choices),
+    Tool("home_reconcile_purchase", _d("Send a purchase from a stock item and save the ledger's receipt.",
+         synonyms="conciliar compra, asociar pago"), _handoff_schema(_obj({
+             "lines": {"type": "array", "items": PURCHASE_LINE}, "document": HREF, "movement": HREF,
+             "currency": S("ISO 4217 currency")}, ("lines", "movement", "currency"))), False, t_reconcile_purchase),
+    Tool("home_purchase_reconciliations", _d("Read reconciliation receipts and movement links for a stock item.",
+         synonyms="compras conciliadas, abrir movimiento"), _obj({"item": S("Home item ID")}, ("item",)),
+         True, t_purchase_reconciliations),
     Tool("family_delivery_get", _d("Look up the committed receipt for a family request.",
          synonyms="justificante, entrega anterior"), _obj({"request_id": S("Family request ID")}, ("request_id",)),
          True, t_family_delivery_get),

@@ -17,6 +17,7 @@ import { FamilyDetailState } from '../../src/features/FamilyDetailState';
 import { colors, space } from '../../src/theme';
 import { Button } from '../../src/ui/components';
 import { useToast } from '../../src/ui/ToastProvider';
+import { purchaseReceipts } from '../../src/features/stockHandoffs';
 
 export default function ItemScreen() {
   const { id, from, delivery } = useLocalSearchParams<{ id: string; from?: string; delivery?: string }>();
@@ -42,6 +43,9 @@ export default function ItemScreen() {
     },
   });
 
+  const reconciliations = useQuery({ queryKey: ['purchase-reconciliations', id],
+    enabled: sync.mode === 'online' && !!q.data?.item,
+    queryFn: () => purchaseReceipts(id) });
   const invalidate = () => qc.invalidateQueries();
 
   async function toggleFavorite() {
@@ -147,6 +151,9 @@ export default function ItemScreen() {
       <View style={{ marginTop: space(6), gap: space(4) }}>
         <Button label={english ? 'Receive stock' : 'Recibir existencias'} variant="ghost"
           onPress={() => router.push({ pathname: '/deliveries', params: { item: id, receive: '1' } })} />
+        <Button label={reconciliations.data?.reconciliations.length
+          ? (english ? 'Purchase reconciliations' : 'Compras conciliadas') : (english ? 'Reconcile purchase' : 'Conciliar compra')} variant="ghost"
+          onPress={() => router.push({ pathname: '/purchase-reconciliation', params: { item: id, receipt: delivery } })} />
         <ItemCardSection itemId={id} />
         <PapersSection itemId={id} itemName={item.name} />
         <PublishAppliance itemId={id} />

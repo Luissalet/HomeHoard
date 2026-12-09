@@ -39,6 +39,10 @@ The HomeHoard server (`python bridge/server.py`, loopback only, `127.0.0.1:5196`
 
 - Open **Deliveries** from Home or **Receive stock** from an item. Pick a room or container and record the quantities received, including fractions. The receipt opens the location and the stock record for each line. Connected apps can submit the same lines through `receive_delivery_lines` and recover the original receipt with `family_delivery_get`.
 
+**Purchase reconciliation**
+
+- Open **Reconcile purchase** from an item. Pick the shared project and the ledger transaction, then enter the quantity received and the amount paid in minor units. When the destination confirms the reconciliation, the item keeps a link to the movement with the matched and remaining amounts. This action uses the destination's `reconcile_purchase` tool.
+
 **Packing lists and kits**
 
 - A plan sent through `reserve_inventory` opens as a saved packing list with the reserved quantity, shortages and links to the stock items. Finishing the list releases its reservation.

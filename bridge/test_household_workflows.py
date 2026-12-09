@@ -16,6 +16,34 @@ def handoff(request_id, origin, payload):
 
 
 class HouseholdWorkflowsTest(unittest.TestCase):
+    def test_reconcile_purchase_and_reopen_stored_destination(self):
+        with tempdir() as tmp:
+            app, *_ = make_app(tmp, mirror=False)
+            app.store.merge(sample_records())
+            origin = stock_ref("item", "torch", locator="delivery:demo")
+            movement = stock_ref("tx", "demo-charge", "7", app="ledger")
+            args = handoff("purchase-demo", origin, {"movement": movement, "currency": "EUR", "lines": [
+                {"line_id": "demo-line", "item": origin, "received": 0.75, "unit": "m", "paid_minor": 350}]})
+            confirmed = {**movement, "locator": "purchase:one", "revision": "8"}
+            response = {"status": "done", "request_id": "purchase-demo", "result": confirmed, "outputs": [confirmed],
+                        "details": {"matched_minor": 350, "remaining_minor": 200}}
+            calls = []
+
+            def destination(app_id, tool, forwarded, **kwargs):
+                calls.append((app_id, tool, forwarded))
+                if len(calls) == 1:
+                    return {"ok": False, "status": None}
+                return {"ok": True, "result": response}
+
+            app.ctx.family_call = destination
+            self.assertTrue(tools.call(app.ctx, "home_reconcile_purchase", args)["retryable"])
+            self.assertEqual(tools.call(app.ctx, "home_reconcile_purchase", args), response)
+            self.assertEqual(tools.call(app.ctx, "home_reconcile_purchase", args), response)
+            self.assertEqual(calls, [("ledger", "reconcile_purchase", args)] * 2)
+            saved = tools.call(app.ctx, "home_purchase_reconciliations", {"item": "torch"})["reconciliations"]
+            self.assertEqual(saved, [{"currency": "EUR", "response": response}])
+            self.assertEqual(tools.call(app.ctx, "family_delivery_get", {"request_id": "purchase-demo"}), response)
+
     def test_reserve_plan_stock_once_and_release_from_packing(self):
         with tempdir() as tmp:
             app, *_ = make_app(tmp, mirror=False)

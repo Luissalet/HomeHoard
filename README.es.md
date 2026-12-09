@@ -39,6 +39,10 @@ El servidor de HomeHoard (`python bridge/server.py`, solo en loopback, `127.0.0.
 
 - Abre **Recepciones** desde Inicio o **Recibir existencias** desde una ficha. Elige la habitación o el mueble y registra las cantidades que han llegado, incluidas las fracciones. El justificante abre la ubicación y la ficha exacta de cada línea. Las aplicaciones de la familia pueden enviar esas líneas con `receive_delivery_lines` y recuperar el justificante con `family_delivery_get`.
 
+**Conciliación de compras**
+
+- Abre **Conciliar compra** desde una ficha. Elige el proyecto y el movimiento contable e indica la cantidad recibida y el importe pagado en unidades menores de esa moneda. Cuando el destino confirma la conciliación, la ficha conserva el enlace al movimiento y muestra los importes conciliado y pendiente. La acción usa `reconcile_purchase` en el destino.
+
 **Listas de equipaje y kits**
 
 - Un plan recibido con `reserve_inventory` abre una recogida guardada con la cantidad reservada, el material que falta y los enlaces a las fichas. Al terminar la recogida se liberan las existencias reservadas.
