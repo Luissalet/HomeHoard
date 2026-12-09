@@ -1,0 +1,19 @@
+"""The household actions reuse the same inventory and tool API."""
+import unittest
+
+from helpers_test import make_app, sample_records, tempdir
+from homehoard_server import tools
+
+
+class HouseholdWorkflowsTest(unittest.TestCase):
+    def test_move_multiple_items_updates_only_the_destination_and_reports_missing_ids(self):
+        with tempdir() as tmp:
+            app, *_ = make_app(tmp, mirror=False)
+            app.store.merge(sample_records(), origin="app")
+            change = tools.call(app.ctx, "home_move_items", {"items": ["torch", "missing", "washer"], "location": "drawer"})
+            self.assertEqual(change["moved"], ["torch", "washer"])
+            self.assertEqual(change["failed"], ["missing"])
+            self.assertEqual(change["destination"]["uri"], "hoard://homehoard/container/drawer")
+            for rid in change["moved"]:
+                item = app.store.get("items", rid)
+                self.assertEqual((item["room_id"], item["container_id"], item["quantity"]), ("kitchen", "drawer", 1))

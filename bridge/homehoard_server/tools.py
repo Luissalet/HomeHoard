@@ -563,6 +563,29 @@ def t_move_item(ctx: Ctx, a: dict[str, Any]) -> dict[str, Any]:
     return {"status": "moved", "from": before, "item": out}
 
 
+def t_move_items(ctx: Ctx, a: dict[str, Any]) -> dict[str, Any]:
+    ids = _arg(a, "items", list, required=True)
+    if any(not isinstance(item, str) or not item for item in ids):
+        raise ToolError("invalid", "Indica los identificadores de los objetos.")
+    with ctx.store.lock:
+        loc = _resolve_location(ctx, _arg(a, "location", str, required=True))
+        place = _place(loc)
+        moved, failed, changes = [], [], []
+        for rid in dict.fromkeys(ids):
+            row = ctx.store.get("items", rid)
+            if not row or row.get("deleted_at") is not None:
+                failed.append(rid)
+                continue
+            moved.append(rid)
+            if any(row.get(key) != value for key, value in place.items()):
+                changes.append({**row, **place, "updated_at": max(ctx.now_ms(), (row.get("updated_at") or 0) + 1)})
+        if changes:
+            ctx.store.merge({"items": changes}, origin="tool")
+        return {"moved": moved, "failed": failed, "destination": {
+            **loc, "uri": address(loc["kind"], loc["id"]),
+        }}
+
+
 # ====================================================================== appliance card
 DETAIL_TEXT = ("brand", "model", "serial", "store", "manual_url", "notes", "source_ref", "warranty_ref")
 DETAIL_FIELDS = DETAIL_TEXT + ("purchase_date", "price", "warranty_until", "warranty_source", "kafka_doc_ids", "consumables")
@@ -1409,6 +1432,10 @@ TOOLS: list[Tool] = [
                               "Returns where it was and where it is now.",
                               "guarda la linterna en el cajón rojo, mueve, pon en, cambia de sitio, lo he llevado a"),
          _obj({"item": ITEM, "location": LOCATION}, ("item", "location")), False, t_move_item),
+    Tool("home_move_items", _d("Move multiple inventory objects to one destination.",
+                                "Accepts exact item IDs. Saves the changes together and returns any missing item IDs.",
+                                "mover varios objetos, batch inventory move"),
+         _obj({"items": {"type": "array", "items": S("Item ID")}, "location": LOCATION}, ("items", "location")), False, t_move_items),
     Tool("home_warranties", _d("List recorded warranties by expiry date and location. Garantías que caducan o ya vencidas.",
            "Uses local appliance-card dates only; does not query Kafka or infer a legal warranty period. expiring includes today through days ahead. Unknown dates are counted separately; pagination uses next_offset.",
            "garantías, caducan, vencen, aparatos, warranty expiry, warranty overview"),

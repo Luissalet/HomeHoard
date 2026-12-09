@@ -10,7 +10,7 @@ import type { ID, ItemWithLocation } from '../../src/db/types';
 import { useSyncStatus } from '../../src/db/useSync';
 import { useItemActions } from '../../src/features/ItemActionsSheet';
 import { LocationPicker, type LocationValue } from '../../src/features/LocationPicker';
-import { uiCall } from '../../src/features/serverApi';
+import { flushLocal, refreshFromServer, uiCall } from '../../src/features/serverApi';
 import { colors, radius, space } from '../../src/theme';
 import { Chip, EmptyState, Fab } from '../../src/ui/components';
 import { ItemRow } from '../../src/ui/ItemRow';
@@ -97,8 +97,14 @@ export default function BuscarScreen() {
   const [pendingCount, setPendingCount] = useState(0);
 
   const move = useMutation({
-    mutationFn: ({ ids, roomId, containerId }: { ids: ID[]; roomId: ID; containerId: ID | null }) =>
-      moveSelectedItems(data, ids, roomId, containerId),
+    mutationFn: async ({ ids, roomId, containerId }: { ids: ID[]; roomId: ID; containerId: ID | null }) => {
+      if (sync.mode !== 'online') return moveSelectedItems(data, ids, roomId, containerId);
+      await flushLocal();
+      const result = await uiCall<{ moved: ID[]; failed: ID[] }>('home_move_items', { items: ids, location: containerId ?? roomId });
+      await refreshFromServer().catch(() => undefined);
+      return result;
+    },
+    onError: (_, { ids }) => setPendingCount(ids.length),
     onSuccess: async ({ moved, failed }, { roomId, containerId }) => {
       setSelection(failed.length ? new Set(failed) : null);
       setPendingCount(failed.length);
