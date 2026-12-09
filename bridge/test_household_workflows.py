@@ -16,6 +16,31 @@ def handoff(request_id, origin, payload):
 
 
 class HouseholdWorkflowsTest(unittest.TestCase):
+    def test_transfer_part_of_stock_preserves_related_records_and_replays(self):
+        with tempdir() as tmp:
+            app, *_ = make_app(tmp, mirror=False)
+            records = sample_records()
+            torch = records["items"][0]
+            torch.update(quantity=4.5, stock_unit="m")
+            records["items"].append({**torch, "id": "unrelated", "room_id": "bath", "container_id": None})
+            app.store.merge(records)
+            plan = stock_ref("plan", "demo", app="dantzig")
+            args = handoff("hold", plan, {"plan": plan, "location": stock_ref("room", "storage"), "parts": [
+                {"line_id": "torch", "part_ref": stock_ref("item", "torch"), "quantity": 2.25, "unit": "m"}]})
+            tools.call(app.ctx, "reserve_inventory", args)
+            move = {"item": "torch", "location": "bath", "quantity": 2.5, "request_id": "move-stock"}
+            self.assertEqual(tools.call(app.ctx, "home_transfer_stock", move), {"status": "insufficient", "movable": 2.25})
+            move["quantity"] = 1.75
+            result = tools.call(app.ctx, "home_transfer_stock", move)
+            self.assertEqual(result["status"], "done")
+            self.assertEqual(tools.call(app.ctx, "home_transfer_stock", move), result)
+            destination = result["destination"]["uri"].rsplit("/", 1)[-1]
+            places = tools.call(app.ctx, "home_stock_locations", {"item": destination})["locations"]
+            self.assertEqual([(row["id"], row["quantity"], row["movable"]) for row in places],
+                             [(destination, 1.75, 1.75), ("torch", 2.75, 0.5)])
+            self.assertEqual(places[0]["tags"], ["Material eléctrico"])
+            self.assertEqual(app.store.get("items", "unrelated")["quantity"], 4.5)
+
     def test_reconcile_purchase_and_reopen_stored_destination(self):
         with tempdir() as tmp:
             app, *_ = make_app(tmp, mirror=False)

@@ -435,6 +435,77 @@ def _reserved_stock(ctx: Ctx) -> dict[str, Decimal]:
     return reserved
 
 
+def _stock_key(row: dict) -> tuple[str, str]:
+    return _stock_identity(row), _stock_unit(row.get("stock_unit") or "unit")
+
+
+def _movable_stock(row: dict, loaned: dict, reserved: dict) -> Optional[Decimal]:
+    quantity = row.get("quantity", 1)
+    if not _amount(quantity):
+        return None
+    key = row["id"]
+    return max(Decimal(0), Decimal(str(quantity)) - loaned.get(key, 0) - reserved.get(key, Decimal(0)))
+
+
+def t_stock_locations(ctx: Ctx, args: dict) -> dict:
+    with ctx.store.lock:
+        item = _resolve_item(ctx, _arg(args, "item", str, required=True))
+        paths = _paths(ctx)
+        loaned = _loaned_quantities(ctx)
+        reserved = _reserved_stock(ctx)
+        stocks = []
+        for row in paths["items"].values():
+            if _stock_key(item) != _stock_key(row):
+                continue
+            movable = _movable_stock(row, loaned, reserved)
+            stocks.append({**_item_out(ctx, row, paths), "ref": _stock_ref("item", row),
+                           "loaned": loaned.get(row["id"], 0), "reserved": _stock_number(reserved.get(row["id"], Decimal(0))),
+                           "movable": _stock_number(movable) if movable is not None else None})
+        stocks.sort(key=lambda row: (row["id"] != item["id"], MT.fold(row["location"]), row["id"]))
+        return {"item_id": item["id"], "name": item["name"], "unit": item.get("stock_unit"), "locations": stocks}
+
+
+def t_transfer_stock(ctx: Ctx, args: dict) -> dict:
+    operation = "home_transfer_stock"
+    item_id = _arg(args, "item", str, required=True)
+    request_id = _arg(args, "request_id", str, required=True)
+    amount = _positive_quantity(args.get("quantity"))
+    key = hashlib.sha256(json.dumps([operation, item_id, request_id]).encode()).hexdigest()
+    with ctx.store.lock:
+        saved = ctx.store.get("family_deliveries", key)
+        if saved:
+            return saved["response"] if saved["arguments"] == args else _handoff_failure(args, "request_mismatch")
+        item = _resolve_item(ctx, item_id)
+        location = _resolve_location(ctx, _arg(args, "location", str, required=True))
+        place = _place(location)
+        if all(item.get(field) == value for field, value in place.items()):
+            return {"status": "same_location"}
+        movable = _movable_stock(item, _loaned_quantities(ctx), _reserved_stock(ctx))
+        if movable is None or amount > movable:
+            return {"status": "insufficient", "movable": _stock_number(movable) if movable is not None else None}
+        matches = [row for row in ctx.store.alive("items") if _stock_key(row) == _stock_key(item)
+                   and all(row.get(field) == value for field, value in place.items()) and _amount(row.get("quantity", 1))]
+        tags = []
+        now = ctx.now_ms()
+        if matches:
+            destination = min(matches, key=lambda row: row["id"])
+        else:
+            destination = {"id": str(uuid.uuid4()), "household_id": item["household_id"], "name": item["name"],
+                           "description": item.get("description"), "quantity": 0, "photo_uri": None, "favorite": 0,
+                           "stock_unit": item.get("stock_unit"), "stock_source": _stock_identity(item), "created_at": now, **place}
+            tags = [{**tag, "id": link_id(destination["id"], tag["tag_id"]), "item_id": destination["id"], "updated_at": now}
+                    for tag in ctx.store.alive("itemTags") if tag["item_id"] == item["id"]]
+        source_left = Decimal(str(item.get("quantity", 1))) - amount
+        destination_total = Decimal(str(destination.get("quantity", 1))) + amount
+        source = {**item, "quantity": _stock_number(source_left), "updated_at": max(now, item["updated_at"] + 1)}
+        target = {**destination, "quantity": _stock_number(destination_total), "updated_at": max(now, destination.get("updated_at", 0) + 1)}
+        response = {"status": "done", "request_id": request_id, "quantity": _stock_number(amount), "unit": item.get("stock_unit"),
+                    "source": _stock_ref("item", source), "destination": _stock_ref("item", target), "location": location["path"]}
+        ctx.store.merge({"items": [source, target], "itemTags": tags,
+                         "family_deliveries": [_handoff_record(ctx, key, operation, args, response)]}, origin="tool")
+        return response
+
+
 def t_reserve_inventory(ctx: Ctx, args: dict) -> dict:
     operation = "reserve_inventory"
     try:
@@ -1961,6 +2032,14 @@ TOOLS: list[Tool] = [
     Tool("family_delivery_get", _d("Look up the committed receipt for a family request.",
          synonyms="justificante, entrega anterior"), _obj({"request_id": S("Family request ID")}, ("request_id",)),
          True, t_family_delivery_get),
+    Tool("home_stock_locations", _d("Find each stock record of the same material and unit.",
+         synonyms="existencias por ubicación, sitios del mismo material"), _obj({"item": S("Item ID or name")}, ("item",)),
+         True, t_stock_locations),
+    Tool("home_transfer_stock", _d("Move part of the stock to another room or container.",
+         "Keep the source record. A repeat with the same request ID returns the same committed references.",
+         "trasladar una cantidad, repartir existencias"), _obj({"item": S("Source item ID"), "location": S("Destination location ID or name"),
+             "quantity": HQUANTITY, "request_id": S("Stable operation ID")}, ("item", "location", "quantity", "request_id")),
+         False, t_transfer_stock),
     Tool("home_deliveries", _d("List received packages and the stock items created or updated by each line.",
          synonyms="bultos recibidos, recepciones"), _obj({"receipt": S("Receipt ID"), "item": S("Home item ID")}),
          True, t_deliveries),

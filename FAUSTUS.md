@@ -4,6 +4,8 @@ Para localizar un objeto, usa `home_find_item` con su nombre o una descripción 
 
 ## Inventario y existencias
 
+- `home_stock_locations` agrupa las fichas del mismo material y unidad. `home_transfer_stock` traslada una cantidad disponible a otra ubicación y devuelve las dos fichas, con sus revisiones. El `request_id` permite reintentar el traslado y obtener la misma respuesta.
+
 - `home_move_item` traslada un objeto. `home_move_items` mueve varios objetos por sus identificadores a la misma habitación, mueble o caja y devuelve el destino y los identificadores que no se han movido. En la interfaz, el traslado múltiple parte de Buscar o de una ubicación.
 - `home_loans` registra un préstamo, lista los abiertos y registra devoluciones totales o parciales. Los préstamos conservan el lugar de devolución. La fecha prevista se puede cambiar o quitar desde el préstamo con la acción `reschedule`. Las devoluciones pendientes con fecha aparecen en la agenda familiar con un enlace directo. La búsqueda y las listas de recogida distinguen las unidades disponibles de las prestadas.
 - `home_stocktake` muestra el recuento por habitación, mueble o caja. Se pueden aplicar varias cantidades físicas a la vez. Las unidades prestadas se conservan en el total y los demás campos de cada objeto se mantienen.

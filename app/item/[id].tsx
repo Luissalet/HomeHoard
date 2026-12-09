@@ -127,6 +127,8 @@ export default function ItemScreen() {
       {item.stock_unit ? <Text style={{ color: colors.textDim, marginBottom: space(2) }}>
         {english ? 'Stock recorded in' : 'Existencias registradas en'} {item.stock_unit}
       </Text> : null}
+      <Button label={english ? 'Stock by location' : 'Existencias por ubicación'} variant="ghost"
+        onPress={() => router.push({ pathname: '/stock-locations', params: { item: id } })} />
       <ItemForm
         initial={{
           name: item.name,

@@ -54,6 +54,7 @@ export default function RootLayout() {
                   <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
                   <Stack.Screen name="add" options={{ presentation: 'modal', title: 'Añadir objeto' }} />
                   <Stack.Screen name="scan" options={{ title: 'Escanear etiqueta' }} />
+                  <Stack.Screen name="stock-locations" options={{ headerShown: false }} />
                   <Stack.Screen name="stocktake" options={{ headerShown: false }} />
                   <Stack.Screen name="purchase-reconciliation" options={{ headerShown: false }} />
                   <Stack.Screen name="deliveries" options={{ headerShown: false }} />
