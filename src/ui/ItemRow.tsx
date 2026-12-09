@@ -15,6 +15,7 @@ export function ItemRow({
   onPress,
   onLongPress,
   onMore,
+  selected,
 }: {
   title: string;
   subtitle?: string | null;
@@ -27,13 +28,17 @@ export function ItemRow({
   onLongPress?: () => void;
   /** Botón "⋯" visible: acciones rápidas sin descubrir el long-press. */
   onMore?: () => void;
+  selected?: boolean;
 }) {
   return (
     <Pressable
       onPress={onPress}
       onLongPress={onLongPress}
       delayLongPress={300}
-      style={({ pressed }) => [styles.row, pressed && { opacity: 0.7 }]}
+      accessibilityRole={selected === undefined ? undefined : 'checkbox'}
+      accessibilityState={selected === undefined ? undefined : { checked: selected }}
+      accessibilityLabel={selected === undefined ? undefined : title}
+      style={({ pressed }) => [styles.row, selected && { borderColor: colors.accent }, pressed && { opacity: 0.7 }]}
     >
       <View style={styles.thumb}>
         {photoUri ? (
@@ -66,7 +71,9 @@ export function ItemRow({
           </View>
         ) : null}
       </View>
-      {onMore ? (
+      {selected !== undefined ? (
+        <Ionicons name={selected ? 'checkbox-outline' : 'square-outline'} size={22} color={selected ? colors.accent : colors.textDim} />
+      ) : onMore ? (
         <Pressable onPress={onMore} hitSlop={10} style={styles.more}>
           <Ionicons name="ellipsis-horizontal" size={18} color={colors.textDim} />
         </Pressable>

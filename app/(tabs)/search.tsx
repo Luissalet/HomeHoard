@@ -1,15 +1,41 @@
 import { Ionicons } from '@expo/vector-icons';
 import { FlashList } from '@shopify/flash-list';
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { moveSelectedItems } from '../../src/db/bulkMove';
 import { useData } from '../../src/db/provider';
 import type { ID, ItemWithLocation } from '../../src/db/types';
 import { useItemActions } from '../../src/features/ItemActionsSheet';
+import { LocationPicker, type LocationValue } from '../../src/features/LocationPicker';
 import { colors, radius, space } from '../../src/theme';
 import { Chip, EmptyState, Fab } from '../../src/ui/components';
 import { ItemRow } from '../../src/ui/ItemRow';
+import { useToast } from '../../src/ui/ToastProvider';
+
+const EMPTY_LOCATION: LocationValue = { roomId: null, containerId: null, label: '' };
+
+const bulkText = {
+  es: {
+    select: 'Mover varios objetos',
+    cancel: 'Cancelar',
+    moving: 'Moviendo…',
+    open: 'Ver destino',
+    selected: (count: number) => count === 1 ? '1 objeto seleccionado' : `${count} objetos seleccionados`,
+    moved: (count: number) => count === 1 ? '1 objeto movido' : `${count} objetos movidos`,
+    failed: (count: number) => `Quedan ${count} sin mover. Elige el destino para reintentar.`,
+  },
+  en: {
+    select: 'Move multiple items',
+    cancel: 'Cancel',
+    moving: 'Moving…',
+    open: 'View destination',
+    selected: (count: number) => count === 1 ? '1 item selected' : `${count} items selected`,
+    moved: (count: number) => count === 1 ? '1 item moved' : `${count} items moved`,
+    failed: (count: number) => `${count} still to move. Choose the destination to retry.`,
+  },
+};
 
 type Row =
   | { type: 'header'; key: string; title: string }
@@ -19,10 +45,47 @@ export default function BuscarScreen() {
   const data = useData();
   const router = useRouter();
   const actions = useItemActions();
+  const client = useQueryClient();
+  const toast = useToast();
+  const language = Intl.DateTimeFormat().resolvedOptions().locale.toLowerCase().startsWith('en') ? 'en' : 'es';
+  const text = bulkText[language];
   const [input, setInput] = useState('');
   const [query, setQuery] = useState('');
   const [selectedTags, setSelectedTags] = useState<ID[]>([]);
   const [showAll, setShowAll] = useState(false);
+  const [selection, setSelection] = useState<Set<ID> | null>(null);
+  const [pendingCount, setPendingCount] = useState(0);
+
+  const move = useMutation({
+    mutationFn: ({ ids, roomId, containerId }: { ids: ID[]; roomId: ID; containerId: ID | null }) =>
+      moveSelectedItems(data, ids, roomId, containerId),
+    onSuccess: async ({ moved, failed }, { roomId, containerId }) => {
+      setSelection(failed.length ? new Set(failed) : null);
+      setPendingCount(failed.length);
+      if (moved.length) {
+        const destination = containerId ? `/container/${encodeURIComponent(containerId)}` : `/room/${encodeURIComponent(roomId)}`;
+        toast(text.moved(moved.length), { actionLabel: text.open, onAction: () => router.push(destination) });
+        await client.invalidateQueries();
+      }
+    },
+  });
+
+  function selectItem(id: ID) {
+    if (move.isPending) return;
+    setPendingCount(0);
+    setSelection((selected) => {
+      if (!selected) return selected;
+      const next = new Set(selected);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+  }
+
+  function chooseDestination({ roomId, containerId }: LocationValue) {
+    if (selection?.size && roomId && !move.isPending) {
+      move.mutate({ ids: [...selection], roomId, containerId });
+    }
+  }
 
   // Debounce ligero: la búsqueda es local, pero evita renders por tecla.
   useEffect(() => {
@@ -116,6 +179,33 @@ export default function BuscarScreen() {
             )}
           />
         ) : null}
+        {selection ? (
+          <View style={styles.selection}>
+            <View style={styles.selectionBar}>
+              <Text style={styles.count} accessibilityLiveRegion="polite">
+                {move.isPending ? text.moving : text.selected(selection.size)}
+              </Text>
+              <Pressable
+                accessibilityRole="button"
+                disabled={move.isPending}
+                onPress={() => { setSelection(null); setPendingCount(0); }}
+                style={styles.toolbarAction}
+              >
+                <Text style={styles.toolbarLabel}>{text.cancel}</Text>
+              </Pressable>
+            </View>
+            {pendingCount > 0 && !move.isPending ? (
+              <Text accessibilityLiveRegion="polite" style={styles.moveError}>{text.failed(pendingCount)}</Text>
+            ) : null}
+            {selection.size > 0 && !move.isPending ? (
+              <LocationPicker value={EMPTY_LOCATION} onChange={chooseDestination} />
+            ) : null}
+          </View>
+        ) : results.length > 0 ? (
+          <Pressable accessibilityRole="button" onPress={() => setSelection(new Set())} style={styles.toolbarAction}>
+            <Text style={styles.toolbarLabel}>{text.select}</Text>
+          </Pressable>
+        ) : null}
         {!browsing ? (
           <Text style={styles.count}>
             {results.length === 0 ? 'Sin resultados' : results.length === 1 ? '1 objeto' : `${results.length} objetos`}
@@ -136,6 +226,7 @@ export default function BuscarScreen() {
       ) : (
         <FlashList
           data={rows}
+          extraData={selection}
           estimatedItemSize={72}
           keyExtractor={(r) => r.key}
           getItemType={(r) => r.type}
@@ -152,16 +243,17 @@ export default function BuscarScreen() {
                 tags={row.item.tags}
                 photoUri={row.item.photo_uri}
                 favorite={row.item.favorite === 1}
-                onPress={() => router.push(`/item/${row.item.id}`)}
-                onLongPress={() => actions.open(row.item.id)}
-                onMore={() => actions.open(row.item.id)}
+                selected={selection?.has(row.item.id)}
+                onPress={() => selection ? selectItem(row.item.id) : router.push(`/item/${row.item.id}`)}
+                onLongPress={selection ? undefined : () => actions.open(row.item.id)}
+                onMore={selection ? undefined : () => actions.open(row.item.id)}
               />
             )
           }
         />
       )}
 
-      <Fab onPress={() => router.push('/add')} />
+      {selection ? null : <Fab onPress={() => router.push('/add')} />}
     </View>
   );
 }
@@ -194,6 +286,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: space(3),
   },
   searchInput: { flex: 1, color: colors.text, fontSize: 16, paddingVertical: space(3) },
+  selection: { gap: space(1), paddingBottom: space(2) },
+  selectionBar: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between' },
+  toolbarAction: { alignSelf: 'flex-start', justifyContent: 'center', minHeight: 44 },
+  toolbarLabel: { color: colors.accent, fontWeight: '700' },
+  moveError: { color: colors.danger, paddingBottom: space(2) },
   count: { color: colors.textDim, fontSize: 12, fontWeight: '600', marginTop: space(1) },
   section: {
     color: colors.textDim,
