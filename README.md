@@ -37,6 +37,8 @@ The HomeHoard server (`python bridge/server.py`, loopback only, `127.0.0.1:5196`
 
 **Deliveries**
 
+- **Correct quantity** on a receipt applies the difference to the linked stock record. The receipt shows both the original and the effective amount. An earlier delivery request still returns its original receipt.
+
 - **Publish delivery location** adds a named room or container to family memory and returns its address and revision. `home_list_location` also returns each location’s native revision.
 
 - **Stock by location** shows the places where the same material is stored and how much can be moved. Transfer a quantity and open the destination item. Loaned and reserved stock stays assigned to the source record.

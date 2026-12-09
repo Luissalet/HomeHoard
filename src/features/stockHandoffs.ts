@@ -13,6 +13,7 @@ export type Delivery = {
   received_at: string;
   label: string;
   item_names: Record<string, string>;
+  adjustments: Record<string, number>;
   response: HandoffDone<{ applied: QuantityLine[] }>;
 };
 

@@ -4,6 +4,8 @@ Para localizar un objeto, usa `home_find_item` con su nombre o una descripción 
 
 ## Inventario y existencias
 
+- `home_correct_delivery_quantity` aplica la diferencia de una línea del justificante a su ficha de existencias. `home_deliveries` muestra el ajuste y conserva la respuesta original para `family_delivery_get`.
+
 - `home_stock_locations` agrupa las fichas del mismo material y unidad. `home_transfer_stock` traslada una cantidad disponible a otra ubicación y devuelve las dos fichas, con sus revisiones. El `request_id` permite reintentar el traslado y obtener la misma respuesta.
 
 - `home_move_item` traslada un objeto. `home_move_items` mueve varios objetos por sus identificadores a la misma habitación, mueble o caja y devuelve el destino y los identificadores que no se han movido. En la interfaz, el traslado múltiple parte de Buscar o de una ubicación.

@@ -6,6 +6,7 @@ import { newId } from '../src/db/ids';
 import { useData } from '../src/db/provider';
 import { useSyncStatus } from '../src/db/useSync';
 import { FamilyRef } from '../src/features/FamilyRelated';
+import { DeliveryReceiptLine } from '../src/features/DeliveryReceiptLine';
 import { itemUri } from '../src/features/familyUri';
 import { LocationPicker, type LocationValue } from '../src/features/LocationPicker';
 import { flushLocal, refreshFromServer, uiCall } from '../src/features/serverApi';
@@ -167,8 +168,8 @@ export default function DeliveriesScreen() {
           {!selected.shipment.uri.startsWith('hoard://homehoard/receiving/') ? <FamilyRef value={stockRefLink(selected.shipment)} style={styles.detail} /> : null}
           {selected.response.details.applied.map((line, index) => {
             const id = stockRefId(line.item);
-            return <NavRow key={`${line.line_id}-${index}`} icon="cube-outline" title={selected.item_names[id] || id}
-              subtitle={`${line.quantity.toLocaleString(language)} ${line.unit}`} onPress={() => router.push({ pathname: '/item/[id]', params: { id, delivery: selected.id } })} />;
+            return <DeliveryReceiptLine key={`${selected.id}-${index}`} line={line} index={index} receipt={selected.id}
+              name={selected.item_names[id] || id} effective={selected.adjustments?.[index]} language={language} />;
           })}
         </View> : visible.length ? <>
           <Text style={styles.name}>{t.history}</Text>

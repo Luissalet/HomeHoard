@@ -679,6 +679,58 @@ def t_family_delivery_get(ctx: Ctx, args: dict) -> dict:
                 {"status": "missing", "request_id": request_id})
 
 
+def t_correct_delivery_quantity(ctx: Ctx, args: dict) -> dict:
+    operation = "home_correct_delivery_quantity"
+    receipt_id = _arg(args, "receipt", str, required=True)
+    index = _arg(args, "line_index", int, required=True)
+    request_id = _arg(args, "request_id", str, required=True)
+    value = args.get("quantity")
+    if not _amount(value) or value < 0:
+        raise ToolError("invalid", "Indica una cantidad recibida de cero o más.")
+    quantity = Decimal(str(value))
+    key = hashlib.sha256(json.dumps([operation, receipt_id, request_id]).encode()).hexdigest()
+    with ctx.store.lock:
+        saved = ctx.store.get("family_deliveries", key)
+        if saved:
+            return saved["response"] if saved["arguments"] == args else _handoff_failure(args, "request_mismatch")
+        receipt = ctx.store.get("family_deliveries", receipt_id)
+        if not receipt or receipt["operation"] != "receive_delivery_lines":
+            raise ToolError("not_found", "El justificante de recepción ya no está disponible.")
+        lines = receipt["response"]["details"]["applied"]
+        if not 0 <= index < len(lines):
+            raise ToolError("not_found", "La línea de recepción ya no está disponible.")
+        line = lines[index]
+        adjustments = receipt.get("adjustments", {})
+        previous = Decimal(str(adjustments.get(str(index), line["quantity"])))
+        delta = quantity - previous
+        iid = _home_ref_id(line["item"], "item")
+        item = ctx.store.get("items", iid) if iid else None
+        if not item or item.get("deleted_at") is not None:
+            return {"status": "item_missing"}
+        balance = item.get("quantity", 1)
+        if not _amount(balance):
+            return {"status": "unknown_stock"}
+        if delta < 0:
+            movable = _movable_stock(item, _loaned_quantities(ctx), _reserved_stock(ctx))
+            if -delta > movable:
+                return {"status": "insufficient", "movable": _stock_number(movable)}
+        now = ctx.now_ms()
+        updated = {**item, "quantity": _stock_number(Decimal(str(balance)) + delta),
+                   "updated_at": max(now, item["updated_at"] + 1)} if delta else item
+        target = _stock_ref("item", updated, locator=f"delivery:{receipt_id}")
+        response = {"status": "done", "request_id": request_id, "result": target, "outputs": [target],
+                    "details": {"line_index": index, "previous": _stock_number(previous), "quantity": value,
+                                "delta": _stock_number(delta), "unit": line["unit"]}}
+        record = _handoff_record(ctx, key, operation, args, response)
+        if delta:
+            receipt = {**receipt, "adjustments": {**adjustments, str(index): value},
+                       "updated_at": max(now, receipt["updated_at"] + 1)}
+            ctx.store.merge({"items": [updated], "family_deliveries": [receipt, record]}, origin="tool")
+        else:
+            ctx.store.put("family_deliveries", record)
+        return response
+
+
 def t_deliveries(ctx: Ctx, args: dict) -> dict:
     receipt = _arg(args, "receipt", str, "")
     item = _arg(args, "item", str, "")
@@ -687,7 +739,7 @@ def t_deliveries(ctx: Ctx, args: dict) -> dict:
             and (not receipt or row["id"] == receipt) and (not item or item in row["item_names"])
             and (not location or location in (_home_ref_id(row["place"], "room"), _home_ref_id(row["place"], "container"))))
     fields = ("id", "shipment", "place", "place_name", "received_at", "item_names", "label", "response")
-    return {"deliveries": [{field: row[field] for field in fields}
+    return {"deliveries": [{**{field: row[field] for field in fields}, "adjustments": row.get("adjustments", {})}
                            for row in sorted(rows, key=lambda row: (row["received_at"], row["id"]), reverse=True)]}
 
 
@@ -2071,6 +2123,12 @@ TOOLS: list[Tool] = [
          synonyms="publicar ubicación para entregas, compartir destino"), _obj({"location": S("Room or container ID or name"),
              "scope": _obj({"sphere": S("Sphere"), "project": S("Project ID"), "world": S("World ID")}, ("sphere",))}, ("location",)),
          False, t_publish_delivery_location),
+    Tool("home_correct_delivery_quantity", _d("Correct a receipt line and apply the difference to its stock record.",
+         "Keep the original family receipt. Retry with the same request ID to get the same adjustment result.",
+         "corregir recepción, corregir cantidad recibida"), _obj({"receipt": S("Receipt ID"),
+             "line_index": I("Zero-based line index from home_deliveries", minimum=0),
+             "quantity": {"type": "number", "minimum": 0}, "request_id": S("Stable operation ID")},
+             ("receipt", "line_index", "quantity", "request_id")), False, t_correct_delivery_quantity),
     Tool("home_deliveries", _d("List received packages and the stock items created or updated by each line.",
          synonyms="bultos recibidos, recepciones"), _obj({"receipt": S("Receipt ID"), "item": S("Home item ID"),
              "location": S("Original destination room or container ID")}),

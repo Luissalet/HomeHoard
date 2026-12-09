@@ -16,6 +16,30 @@ def handoff(request_id, origin, payload):
 
 
 class HouseholdWorkflowsTest(unittest.TestCase):
+    def test_correct_received_quantity_without_changing_original_receipt(self):
+        with tempdir() as tmp:
+            app, *_ = make_app(tmp, mirror=False)
+            app.store.merge(sample_records())
+            shipment = stock_ref("shipment", "demo", app="hermes")
+            request = handoff("delivery-correction", shipment, {"shipment": shipment, "received_at": "2026-01-02T03:04:05Z",
+                "place": stock_ref("container", "redbox"), "lines": [{"line_id": "demo", "item": stock_ref("part", "cable", app="dantzig"),
+                                                                     "quantity": 2.5, "unit": "m"}]})
+            original = tools.call(app.ctx, "receive_delivery_lines", request)
+            receipt = original["result"]["locator"].split(":", 1)[1]
+            item = original["result"]["uri"].rsplit("/", 1)[-1]
+            correction = {"receipt": receipt, "line_index": 0, "quantity": 1.75, "request_id": "adjust-one"}
+            adjusted = tools.call(app.ctx, "home_correct_delivery_quantity", correction)
+            self.assertEqual(adjusted["details"]["delta"], -0.75)
+            self.assertEqual(tools.call(app.ctx, "home_correct_delivery_quantity", correction), adjusted)
+            self.assertEqual(app.store.get("items", item)["quantity"], 1.75)
+            self.assertEqual(tools.call(app.ctx, "receive_delivery_lines", request), original)
+            current = tools.call(app.ctx, "home_deliveries", {"receipt": receipt})["deliveries"][0]
+            self.assertEqual(current["adjustments"], {"0": 1.75})
+            self.assertEqual(current["response"], original)
+            up = tools.call(app.ctx, "home_correct_delivery_quantity", {**correction, "quantity": 2.25, "request_id": "adjust-two"})
+            self.assertEqual(up["details"]["delta"], 0.5)
+            self.assertEqual(app.store.get("items", item)["quantity"], 2.25)
+
     def test_list_receipts_by_the_original_destination_and_stock_item(self):
         with tempdir() as tmp:
             app, *_ = make_app(tmp, mirror=False)
