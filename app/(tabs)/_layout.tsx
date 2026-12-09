@@ -4,6 +4,7 @@ import React from 'react';
 import { colors, fonts } from '../../src/theme';
 
 export default function TabsLayout() {
+  const english = Intl.DateTimeFormat().resolvedOptions().locale.startsWith('en');
   return (
     <Tabs
       screenOptions={{
@@ -18,23 +19,23 @@ export default function TabsLayout() {
     >
       <Tabs.Screen
         name="index"
-        options={{ title: 'Inicio', headerShown: false, tabBarIcon: ({ color, size }) => <Ionicons name="home-outline" size={size} color={color} /> }}
+        options={{ title: english ? 'Home' : 'Inicio', headerShown: false, tabBarIcon: ({ color, size }) => <Ionicons name="home-outline" size={size} color={color} /> }}
       />
       <Tabs.Screen
         name="plan"
-        options={{ title: 'Plano', tabBarIcon: ({ color, size }) => <Ionicons name="map-outline" size={size} color={color} /> }}
+        options={{ title: english ? 'Plan' : 'Plano', tabBarIcon: ({ color, size }) => <Ionicons name="map-outline" size={size} color={color} /> }}
       />
       <Tabs.Screen
         name="search"
-        options={{ title: 'Buscar', tabBarIcon: ({ color, size }) => <Ionicons name="search-outline" size={size} color={color} /> }}
+        options={{ title: english ? 'Search' : 'Buscar', tabBarIcon: ({ color, size }) => <Ionicons name="search-outline" size={size} color={color} /> }}
       />
       <Tabs.Screen
         name="maintenance"
-        options={{ title: 'Mantenimiento', tabBarIcon: ({ color, size }) => <Ionicons name="construct-outline" size={size} color={color} /> }}
+        options={{ title: english ? 'Maintenance' : 'Mantenimiento', tabBarIcon: ({ color, size }) => <Ionicons name="construct-outline" size={size} color={color} /> }}
       />
       <Tabs.Screen
         name="settings"
-        options={{ title: 'Ajustes', tabBarIcon: ({ color, size }) => <Ionicons name="settings-outline" size={size} color={color} /> }}
+        options={{ title: english ? 'Settings' : 'Ajustes', tabBarIcon: ({ color, size }) => <Ionicons name="settings-outline" size={size} color={color} /> }}
       />
     </Tabs>
   );
