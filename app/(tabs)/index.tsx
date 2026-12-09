@@ -35,6 +35,15 @@ export default function InicioScreen() {
     queryFn: () => uiCall<{ room: { id: string } | null; count: number }>('home_purchase_inbox', {}),
   });
   const intake = inbox.data;
+  const overview = useQuery({ queryKey: ['stock-overview', sync.version], enabled: sync.mode === 'online',
+    placeholderData: previous => previous,
+    queryFn: () => uiCall<{ restock_count: number; pending_count: number; pending_order: { id: string; label: string } | null;
+      latest_delivery: { id: string; label: string } | null }>('home_stock_overview', {}) });
+  const restockCount = overview.data?.restock_count ?? 0;
+  const recentDelivery = overview.data?.latest_delivery;
+  const pendingOrder = overview.data?.pending_order;
+  const recentLabel = english ? 'Latest delivery' : 'Última recepción';
+  const waitingLabel = english ? 'Purchase transfers waiting' : 'Envíos de compra pendientes';
   const savedSearches = useQuery({ queryKey: ['savedSearches', sync.version], enabled: sync.mode === 'online',
     queryFn: listSavedSearches, placeholderData: previous => previous });
   const savedCollection = useQuery({ queryKey: ['packingProgress', sync.version], placeholderData: previous => previous, enabled: sync.mode === 'online', queryFn: listPackingProgress });
@@ -126,6 +135,19 @@ export default function InicioScreen() {
                   <Ionicons name="arrow-forward" size={17} color={colors.textDim} />
                 </Pressable>
               ) : null}
+              {recentDelivery ? <Pressable accessibilityRole="button" accessibilityLabel={`${recentLabel} · ${recentDelivery.label}`}
+                style={styles.addAction} onPress={() => router.push({ pathname: '/deliveries', params: { receipt: recentDelivery.id } })}>
+                <Ionicons name="cube-outline" size={23} color={colors.accent} />
+                <Text style={styles.addText}>{recentLabel} · {recentDelivery.label}</Text>
+                <Ionicons name="arrow-forward" size={17} color={colors.textDim} />
+              </Pressable> : null}
+              {pendingOrder ? <Pressable accessibilityRole="button" accessibilityLabel={`${waitingLabel} (${overview.data?.pending_count})`}
+                style={styles.addAction} onPress={() => router.push(overview.data?.pending_count === 1
+                  ? { pathname: '/restock', params: { order: pendingOrder.id } } : '/restock')}>
+                <Ionicons name="time-outline" size={23} color={colors.accent} />
+                <Text style={styles.addText}>{waitingLabel} ({overview.data?.pending_count})</Text>
+                <Ionicons name="arrow-forward" size={17} color={colors.textDim} />
+              </Pressable> : null}
               <View style={styles.sectionTop}><Text style={styles.sectionTitle}>Tus espacios</Text><Pressable onPress={() => router.push('/(tabs)/plan')}><Text style={styles.link}>Ver plano →</Text></Pressable></View>
               {rooms.length ? <View style={styles.rooms}>{rooms.slice(0, 8).map(({ room, label }) => <Pressable key={room.id} accessibilityRole="button" style={styles.roomRow} onPress={() => router.push(`/room/${room.id}`)}><View style={styles.roomIcon}><Ionicons name="grid-outline" size={20} color={colors.accent} /></View><View style={{ flex: 1 }}><Text style={styles.roomName}>{room.name}</Text>{label !== room.name ? <Text style={styles.roomLocation}>{label}</Text> : null}</View><Ionicons name="chevron-forward" size={17} color={colors.textDim} /></Pressable>)}</View> : <Text style={styles.hint}>Aún no hay habitaciones. Añade una desde el plano.</Text>}
               <Pressable accessibilityRole="button" style={styles.addAction} onPress={() => router.push('/add')}><Ionicons name="add-circle" size={23} color={colors.accent} /><Text style={styles.addText}>Guardar un objeto</Text><Ionicons name="arrow-forward" size={17} color={colors.accent} /></Pressable>
@@ -141,7 +163,7 @@ export default function InicioScreen() {
               ) : null}
               <Pressable accessibilityRole="button" accessibilityLabel={loansLabel} style={styles.addAction} onPress={() => router.push('/loans')}><Ionicons name="swap-horizontal-outline" size={23} color={colors.accent} /><Text style={styles.addText}>{loansLabel}</Text><Ionicons name="arrow-forward" size={17} color={colors.textDim} /></Pressable>
               <Pressable accessibilityRole="button" accessibilityLabel={english ? 'Deliveries' : 'Recepciones'} style={styles.addAction} onPress={() => router.push('/deliveries')}><Ionicons name="cube-outline" size={23} color={colors.accent} /><Text style={styles.addText}>{english ? 'Deliveries' : 'Recepciones'}</Text><Ionicons name="arrow-forward" size={17} color={colors.textDim} /></Pressable>
-              <Pressable accessibilityRole="button" accessibilityLabel={restockLabel} style={styles.addAction} onPress={() => router.push('/restock')}><Ionicons name="basket-outline" size={23} color={colors.accent} /><Text style={styles.addText}>{restockLabel}</Text><Ionicons name="arrow-forward" size={17} color={colors.textDim} /></Pressable>
+              <Pressable accessibilityRole="button" accessibilityLabel={restockLabel} style={styles.addAction} onPress={() => router.push('/restock')}><Ionicons name="basket-outline" size={23} color={colors.accent} /><Text style={styles.addText}>{restockCount ? `${restockLabel} (${restockCount})` : restockLabel}</Text><Ionicons name="arrow-forward" size={17} color={colors.textDim} /></Pressable>
               <Pressable accessibilityRole="button" style={styles.addAction} onPress={() => router.push('/warranties')}><Ionicons name="calendar-outline" size={23} color={colors.accent} /><Text style={styles.addText}>Consultar garantías</Text><Ionicons name="arrow-forward" size={17} color={colors.accent} /></Pressable>
             </View>
             <View style={styles.secondaryColumn}>

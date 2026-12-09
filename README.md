@@ -37,6 +37,8 @@ The HomeHoard server (`python bridge/server.py`, loopback only, `127.0.0.1:5196`
 
 **Deliveries**
 
+- Home links directly to the latest receipt and shows how many items need replenishing and which purchase transfers are waiting.
+
 - **Send shortages to purchase tracking** creates a tracking order for selected items in Restock. The order keeps links in both directions. Retries reuse the original quantities.
 
 - **Correct quantity** on a receipt applies the difference to the linked stock record. The receipt shows both the original and the effective amount. An earlier delivery request still returns its original receipt.

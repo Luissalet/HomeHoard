@@ -1010,6 +1010,24 @@ def t_restock_orders(ctx: Ctx, args: dict) -> dict:
                        for row in sorted(rows, key=lambda row: row["updated_at"], reverse=True)]}
 
 
+def t_stock_overview(ctx: Ctx, args: dict) -> dict:
+    with ctx.store.lock:
+        count = len(t_restock(ctx, {})["items"])
+        deliveries, pending = [], []
+        for row in ctx.store.alive("family_deliveries"):
+            if row["operation"] == "receive_delivery_lines":
+                deliveries.append(row)
+            elif row["operation"] == "track_purchase_lines":
+                state = row["response"]
+                if state["status"] == "pending" or state.get("retryable"):
+                    pending.append(row)
+        latest = max(deliveries, key=lambda row: (row["received_at"], row["id"]), default=None)
+        waiting = min(pending, key=lambda row: (int(row["outgoing"]["origin"]["revision"]), row["id"]), default=None)
+        return {"restock_count": count, "pending_count": len(pending),
+                "pending_order": {"id": waiting["id"], "label": waiting["label"]} if waiting else None,
+                "latest_delivery": {"id": latest["id"], "label": latest["label"]} if latest else None}
+
+
 def _paper_uri(doc_id: str) -> str:
     return f"hoard://kafka/document/{quote(doc_id, safe='')}"
 
@@ -2272,6 +2290,8 @@ TOOLS: list[Tool] = [
     Tool("home_restock_orders", _d("List purchase tracking results for inventory replenishment.",
          synonyms="pedidos de reposición, seguimiento de compra"), _obj({"order": S("Home replenishment order ID")}),
          True, t_restock_orders),
+    Tool("home_stock_overview", _d("Read current stock shortages, the latest receipt and waiting purchase transfers.",
+         synonyms="resumen de existencias, faltantes y recepciones"), _obj({}), True, t_stock_overview),
     Tool("home_restock", _d("Find inventory shortages and set minimum available stock.",
                              "Use list for the household shortages, or set a minimum for an item. Zero turns off its reminder.",
                              "reponer, existencias mínimas, restock, reorder level"),

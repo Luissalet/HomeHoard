@@ -16,6 +16,28 @@ def handoff(request_id, origin, payload):
 
 
 class HouseholdWorkflowsTest(unittest.TestCase):
+    def test_home_overview_links_to_latest_receipt_and_pending_order(self):
+        with tempdir() as tmp:
+            app, *_ = make_app(tmp, mirror=False)
+            app.store.merge(sample_records())
+            for day in (3, 1):
+                shipment = stock_ref("shipment", str(day), app="hermes")
+                request = handoff(f"day-{day}", shipment, {"shipment": shipment, "received_at": f"2026-01-0{day}T08:00:00Z",
+                    "place": stock_ref("container", "redbox"), "lines": [{"line_id": "demo", "item": stock_ref("item", "torch"),
+                                                                         "quantity": 1, "unit": "ud"}]})
+                tools.call(app.ctx, "receive_delivery_lines", request)
+            tools.call(app.ctx, "home_restock", {"action": "set", "item": "torch", "minimum": 5})
+            app.ctx.family_call = lambda *a, **kw: {"ok": False}
+            request = {"request_id": "home-demo", "items": ["torch"], "project": stock_ref("project", "demo", app="atlas"),
+                       "scope": {"sphere": "personal"}, "currency": "EUR", "order_ref": "Demo order"}
+            tools.call(app.ctx, "home_track_restock", request)
+            summary = tools.call(app.ctx, "home_stock_overview", {})
+            self.assertEqual((summary["restock_count"], summary["pending_count"]), (1, 1))
+            self.assertEqual(summary["latest_delivery"]["label"], "3")
+            self.assertEqual(summary["pending_order"]["label"], "Demo order")
+            orders = tools.call(app.ctx, "home_restock_orders", {"order": summary["pending_order"]["id"]})
+            self.assertEqual(orders["orders"][0]["response"]["request_id"], "home-demo")
+
     def test_track_selected_shortage_and_retry_the_same_frozen_lines(self):
         with tempdir() as tmp:
             app, *_ = make_app(tmp, mirror=False)
