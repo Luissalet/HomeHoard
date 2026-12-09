@@ -9,6 +9,7 @@ import { MaintenanceBlock } from '../../src/features/MaintenanceBlock';
 import { useItemActions } from '../../src/features/ItemActionsSheet';
 import { FamilyArrival } from '../../src/features/FamilyArrival';
 import { FamilyDetailState } from '../../src/features/FamilyDetailState';
+import { PublishDeliveryLocation } from '../../src/features/PublishDeliveryLocation';
 import { colors, space } from '../../src/theme';
 import { Button, NavRow, SectionTitle } from '../../src/ui/components';
 import { ItemRow } from '../../src/ui/ItemRow';
@@ -137,6 +138,7 @@ export default function RoomScreen() {
 
         <View style={{ height: space(2) }} />
         <SectionTitle>Objetos sueltos</SectionTitle>
+        <PublishDeliveryLocation key={id} location={id} />
         <Button
           label={Intl.DateTimeFormat().resolvedOptions().locale.startsWith('en') ? 'Count stock' : 'Recontar existencias'}
           variant="ghost"

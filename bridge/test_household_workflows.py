@@ -16,6 +16,26 @@ def handoff(request_id, origin, payload):
 
 
 class HouseholdWorkflowsTest(unittest.TestCase):
+    def test_publish_location_reference_and_receive_a_package_with_it(self):
+        with tempdir() as tmp:
+            app, *_ = make_app(tmp, mirror=False)
+            app.store.merge(sample_records())
+            with patch.object(tools.fam_know, "remember", return_value={"ok": True}) as publish:
+                published = tools.call(app.ctx, "home_publish_delivery_location", {"location": "redbox"})
+            public = {"uri": "hoard://homehoard/location/container-redbox", "revision": "1000"}
+            self.assertEqual(published["ref"], public)
+            self.assertEqual(publish.call_args.args[0]["source"], public)
+            listing = tools.call(app.ctx, "home_list_location", {"location": "redbox", "limit": 1})
+            self.assertEqual(listing["location"]["revision"], public["revision"])
+            shipment = stock_ref("shipment", "demo", app="hermes")
+            request = handoff("place-published", shipment, {"shipment": shipment, "received_at": "2026-01-02T03:04:05Z",
+                "place": public, "lines": [{"line_id": "demo", "item": stock_ref("part", "demo-cable", app="dantzig"),
+                                            "quantity": 0.75, "unit": "m"}]})
+            result = tools.call(app.ctx, "receive_delivery_lines", request)
+            self.assertEqual(result["status"], "done")
+            item = app.store.get("items", result["result"]["uri"].rsplit("/", 1)[-1])
+            self.assertEqual((item["container_id"], item["quantity"]), ("redbox", 0.75))
+
     def test_transfer_part_of_stock_preserves_related_records_and_replays(self):
         with tempdir() as tmp:
             app, *_ = make_app(tmp, mirror=False)

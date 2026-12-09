@@ -26,6 +26,8 @@ CASES = [
     ("hoard://homehoard/item/torch", "/item/torch?from=hoard"),
     ("hoard://homehoard/item/torch#delivery:demo", "/item/torch?delivery=demo&from=hoard"),
     ("hoard://homehoard/delivery/demo", "/deliveries?receipt=demo&from=hoard"),
+    ("hoard://homehoard/location/room-kitchen", "/room/kitchen?from=hoard"),
+    ("hoard://homehoard/location/container-red%20box", "/container/red%20box?from=hoard"),
     ("hoard://homehoard/room/kitchen", "/room/kitchen?from=hoard"),
     ("hoard://homehoard/container/red%20box", "/container/red%20box?from=hoard"),
     ("hoard://homehoard/task/check%20filter", "/maintenance?task=check%20filter&from=hoard"),

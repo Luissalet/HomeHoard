@@ -37,6 +37,8 @@ The HomeHoard server (`python bridge/server.py`, loopback only, `127.0.0.1:5196`
 
 **Deliveries**
 
+- **Publish delivery location** adds a named room or container to family memory and returns its address and revision. `home_list_location` also returns each location’s native revision.
+
 - **Stock by location** shows the places where the same material is stored and how much can be moved. Transfer a quantity and open the destination item. Loaned and reserved stock stays assigned to the source record.
 
 - Open **Deliveries** from Home or **Receive stock** from an item. Pick a room or container and record the quantities received, including fractions. The receipt opens the location and the stock record for each line. Connected apps can submit the same lines through `receive_delivery_lines` and recover the original receipt with `family_delivery_get`.

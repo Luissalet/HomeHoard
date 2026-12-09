@@ -335,9 +335,35 @@ def _stock_ref(kind: str, row: dict, **extra: str) -> dict:
 def _home_ref_id(ref: dict, kind: str) -> Optional[str]:
     uri = urlsplit(ref["uri"])
     parts = uri.path.split("/")
-    if uri.scheme == "hoard" and uri.netloc == "homehoard" and len(parts) == 3 and parts[1] == kind:
+    if uri.scheme != "hoard" or uri.netloc != "homehoard":
+        return None
+    if len(parts) == 3 and parts[1] == kind:
         return unquote(parts[2])
+    if kind in ("room", "container") and len(parts) == 3 and parts[1] == "location":
+        alias = unquote(parts[2])
+        if alias.startswith(kind + "-"):
+            return alias[len(kind) + 1:]
     return None
+
+
+def _location_ref(ctx: Ctx, place: dict) -> dict:
+    kind = place["kind"]
+    row = ctx.store.get("rooms" if kind == "room" else "containers", place["id"])
+    return _stock_ref(kind, row)
+
+
+def t_publish_delivery_location(ctx: Ctx, args: dict) -> dict:
+    scope = _arg(args, "scope", dict, {"sphere": "personal"})
+    with ctx.store.lock:
+        place = _resolve_location(ctx, _arg(args, "location", str, required=True))
+        native = _location_ref(ctx, place)
+    public = {**native, "uri": address("location", f"{place['kind']}-{place['id']}")}
+    entry = {"uri": public["uri"], "kind": "location", "title": place["name"],
+             "text": place["path"], "source": public, "scope": scope, "by_app": "homehoard"}
+    key = hashlib.sha256(json.dumps(entry, sort_keys=True).encode()).hexdigest()
+    answer = fam_know.remember(entry, idempotency_key=f"delivery-location:{key}")
+    return {"ok": bool(answer.get("ok")), "queued": bool(answer.get("queued")),
+            "ref": public, "name": place["name"], "path": place["path"]}
 
 
 def _handoff_place(ctx: Ctx, ref: dict) -> dict:
@@ -418,7 +444,7 @@ def t_receive_delivery(ctx: Ctx, args: dict) -> dict:
             response = {"status": "done", "request_id": args["request_id"], "result": next(iter(outputs.values())),
                         "outputs": list(outputs.values()), "details": {"applied": [{"line_id": lid, "item": outputs[iid],
                             "quantity": quantity, "unit": unit} for lid, iid, quantity, unit in changes]}}
-            record = _handoff_record(ctx, key, operation, args, response, shipment=shipment, place=place,
+            record = _handoff_record(ctx, key, operation, args, response, shipment=shipment, place=_location_ref(ctx, location),
                                      place_name=location["path"], received_at=received_at, item_names=names,
                                      label=payload.get("label") or unquote(urlsplit(shipment["uri"]).path.rsplit("/", 1)[-1]))
             ctx.store.merge({"items": list(writes.values()), "family_deliveries": [record]}, origin="tool")
@@ -688,14 +714,14 @@ def t_status(ctx: Ctx, a: dict[str, Any]) -> dict[str, Any]:
 
 def t_list_location(ctx: Ctx, a: dict[str, Any]) -> dict[str, Any]:
     try:
-        result = inventory.list_location(_arg(a, "location", str, ""), _arg(a, "offset", int, 0), _arg(a, "limit", int, 50))
-        places = [*result.get("locations", []), result.get("location")]
-        for row in places:
-            if row:
-                row["uri"] = address(row["kind"], row["id"])
-        for row in result["items"]:
-            row["uri"] = address("item", row["id"])
-        return result
+        with ctx.store.lock:
+            result = inventory.list_location(_arg(a, "location", str, ""), _arg(a, "offset", int, 0), _arg(a, "limit", int, 50))
+            for row in [*result.get("locations", []), result.get("location")]:
+                if row:
+                    row.update(_location_ref(ctx, row))
+            for row in result["items"]:
+                row["uri"] = address("item", row["id"])
+            return result
     except ValueError as exc:
         raise ToolError("invalid", str(exc)) from exc
 
@@ -2040,6 +2066,10 @@ TOOLS: list[Tool] = [
          "trasladar una cantidad, repartir existencias"), _obj({"item": S("Source item ID"), "location": S("Destination location ID or name"),
              "quantity": HQUANTITY, "request_id": S("Stable operation ID")}, ("item", "location", "quantity", "request_id")),
          False, t_transfer_stock),
+    Tool("home_publish_delivery_location", _d("Publish a named room or container as a family delivery destination.",
+         synonyms="publicar ubicación para entregas, compartir destino"), _obj({"location": S("Room or container ID or name"),
+             "scope": _obj({"sphere": S("Sphere"), "project": S("Project ID"), "world": S("World ID")}, ("sphere",))}, ("location",)),
+         False, t_publish_delivery_location),
     Tool("home_deliveries", _d("List received packages and the stock items created or updated by each line.",
          synonyms="bultos recibidos, recepciones"), _obj({"receipt": S("Receipt ID"), "item": S("Home item ID")}),
          True, t_deliveries),

@@ -18,6 +18,8 @@ Para localizar un objeto, usa `home_find_item` con su nombre o una descripción 
 
 ## Aplicaciones de la familia
 
+- `home_publish_delivery_location` publica el nombre y la ruta de una habitación o mueble en la memoria. Devuelve una referencia con revisión utilizable en `receive_delivery_lines` y `reserve_inventory`. En `home_list_location` cada ubicación lleva su propia revisión.
+
 - `home_purchase_choices` busca proyectos y movimientos desde la ficha. `home_reconcile_purchase` envía las cantidades e importes en unidades menores a `reconcile_purchase` del destino. `home_purchase_reconciliations` recupera los importes confirmados y el enlace al movimiento con su revisión y localizador.
 
 - `home_publish_appliance` publica el aparato en la memoria central por su dirección estable. Envía el nombre y la marca y el modelo registrados, y enlaza las referencias a documentos que ya figuran en la ficha.
