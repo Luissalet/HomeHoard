@@ -1,8 +1,4 @@
-"""The family agenda: the maintenance tasks of the home, answered to the hub as ``GET /api/family/agenda``.
-
-Items are ``kind: maintenance`` with the day the task is due (``next_due``). Paused and deleted tasks are not listed. A task that is
-overdue is listed whatever the start of the window is (it is still waiting), with high priority; a task with a legal basis is high priority
-too. Only tasks HomeHoard really holds are listed, with their norm or the word «Recomendación» in the detail."""
+"""Maintenance tasks and due loan returns in the family agenda."""
 from __future__ import annotations
 
 from datetime import date
@@ -16,6 +12,7 @@ from .hoard_link import fam_agenda
 from .kafka import SOURCE as KAFKA_SOURCE
 
 ID_PREFIX = "homehoard:maintenance:"
+LOAN_PREFIX = "homehoard:loan:"
 
 
 def build_items(ctx: T.Ctx, date_from: date, date_to: date) -> list[dict[str, Any]]:
@@ -40,6 +37,18 @@ def build_items(ctx: T.Ctx, date_from: date, date_to: date) -> list[dict[str, An
                       "start": day.isoformat(), "all_day": True, "kind": "maintenance", "priority": "high" if (overdue or law) else "normal",
                       "url": f"{ctx.app_url.rstrip('/')}/maintenance?task={quote(str(task['id']), safe='')}" if ctx.app_url else "",
                       "detail": f"{out['basis_label']}: {rule}"[:240] if law else f"{out['basis_label']} · {out['interval']}"[:240]})
+    for loan in ctx.store.alive("item_loans"):
+        day = MT.parse_day(loan.get("due"))
+        if not loan.get("remaining") or day is None or day > date_to:
+            continue
+        overdue = day < today
+        if day < date_from and not overdue:
+            continue
+        label = f"Devolver {loan['item_name']}"
+        items.append({"id": LOAN_PREFIX + loan["id"], "title": label, "start": day.isoformat(),
+                      "all_day": True, "kind": "deadline", "priority": "high" if overdue else "normal",
+                      "url": f"{ctx.app_url.rstrip('/')}/loans?loan={quote(loan['id'], safe='')}&from=hoard" if ctx.app_url else "",
+                      "detail": f"Unidades por devolver: {loan['remaining']}"})
     items.sort(key=lambda i: (i["start"], i["title"]))
     return items
 
@@ -67,4 +76,6 @@ def answer(get_ctx: Callable[[], Optional[T.Ctx]], date_from: Any = None, date_t
             task_id = item["id"][len(ID_PREFIX):]
             item["dedupe_key"] = dedupe_key(task_id)
             item["uri"] = address("task", task_id)
+        elif str(item.get("id", "")).startswith(LOAN_PREFIX):
+            item["uri"] = address("loan", item["id"][len(LOAN_PREFIX):])
     return body

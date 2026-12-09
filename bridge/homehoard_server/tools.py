@@ -363,11 +363,16 @@ def t_loans(ctx: Ctx, a: dict[str, Any]) -> dict[str, Any]:
                 "due": _day_arg(a, "due"), "contact": _arg(a, "contact", str, "") or None, "return_location": _item_path(_paths(ctx), item), "returns": [],
             })
             return {"loan": saved}
-        if action == "return":
+        if action in ("return", "reschedule"):
             rid = _arg(a, "loan", str, required=True)
             loan = ctx.store.get("item_loans", rid)
             if not loan or loan.get("deleted_at") is not None:
                 raise ToolError("not_found", "No se encuentra el préstamo.")
+            if action == "reschedule":
+                due = _day_arg(a, "due")
+                if due != loan.get("due"):
+                    loan = ctx.store.put("item_loans", {**loan, "due": due})
+                return {"loan": loan}
             returns = list(loan.get("returns") or [])
             operation = _arg(a, "operation", str, "") or str(uuid.uuid4())
             if any(row["id"] == operation for row in returns):
@@ -1575,9 +1580,9 @@ TOOLS: list[Tool] = [
                "room": S("Room (id, name or path)."), "place": S("Furniture or box in that room (name or path)."),
                "warranty_ref": S("The warranty paper: hoard://kafka/document/<id>.")}, ("name",)), False, t_item_add_from_purchase),
     Tool("home_loans", _d("Record loans and partial returns, or list open or returned inventory loans.",
-                           "Use lend with an item and borrower, return with a loan ID, or list with an optional item. Lending changes available stock without changing total stock.",
+                           "Use lend with an item and borrower, return or reschedule with a loan ID, or list with an optional item. Open loans with a due date appear in the family agenda.",
                            "préstamo, devolución, unidades prestadas, borrowed items"),
-         _obj({"action": S("Operation", enum=["list", "lend", "return", "availability"]), "item": ITEM,
+         _obj({"action": S("Operation", enum=["list", "lend", "return", "availability", "reschedule"]), "item": ITEM,
                "loan": S("Loan ID for a return or optional idempotency ID for a new loan"),
                "borrower": S("Borrower"), "contact": S("Optional linked contact ID"), "quantity": I("Units", minimum=1), "due": S("Optional due date, YYYY-MM-DD"),
                "history": B("Include closed loans"), "operation": S("Optional ID for a retried return")}), False, t_loans),

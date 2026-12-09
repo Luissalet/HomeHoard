@@ -5,7 +5,7 @@ Para localizar un objeto, usa `home_find_item` con su nombre o una descripción 
 ## Inventario y existencias
 
 - `home_move_item` traslada un objeto. `home_move_items` mueve varios objetos por sus identificadores a la misma habitación, mueble o caja y devuelve el destino y los identificadores que no se han movido. En la interfaz, el traslado múltiple parte de Buscar o de una ubicación.
-- `home_loans` registra un préstamo, lista los abiertos y registra devoluciones totales o parciales. Los préstamos conservan el lugar de devolución. La búsqueda y las listas de recogida distinguen las unidades disponibles de las prestadas.
+- `home_loans` registra un préstamo, lista los abiertos y registra devoluciones totales o parciales. Los préstamos conservan el lugar de devolución. La fecha prevista se puede cambiar o quitar desde el préstamo con la acción `reschedule`. Las devoluciones pendientes con fecha aparecen en la agenda familiar con un enlace directo. La búsqueda y las listas de recogida distinguen las unidades disponibles de las prestadas.
 - `home_restock` guarda un mínimo por objeto y lista lo que falta según las unidades disponibles. La pantalla Reposición lleva a las fichas afectadas.
 - `home_packing_progress` guarda y lista recogidas separadas por identificador, incluidas las combinaciones de kits. Cada una tiene una dirección de la familia y vuelve a comprobar las existencias al reanudarla desde Inicio. Conserva las marcas al margen de la definición reutilizable del kit y del inventario.
 

@@ -38,6 +38,8 @@ const copy = {
     publish: 'Crear compromiso de devolución', close: 'Marcar compromiso devuelto',
     contactWriteError: 'No se ha podido actualizar el compromiso. Puedes reintentarlo.',
     unavailable: 'Este préstamo ya no está.', all: 'Ver préstamos',
+    schedule: 'Cambiar fecha', addDate: 'Añadir fecha', saveDate: 'Guardar fecha', cancelDate: 'Cancelar',
+    agenda: 'En la agenda familiar', scheduleError: 'No se ha podido guardar la fecha.',
     available: 'Disponibles', outstanding: 'Por devolver', dueLabel: 'Hasta', destination: 'Guardar al volver',
   },
   en: {
@@ -51,6 +53,8 @@ const copy = {
     publish: 'Create return commitment', close: 'Close return commitment',
     contactWriteError: 'The commitment could not be updated. You can try again.',
     unavailable: 'This loan is no longer available.', all: 'View loans',
+    schedule: 'Change due date', addDate: 'Add due date', saveDate: 'Save due date', cancelDate: 'Cancel',
+    agenda: 'In the family agenda', scheduleError: 'The date could not be saved.',
     available: 'Available', outstanding: 'Still on loan', dueLabel: 'Due', destination: 'Return to',
   },
 };
@@ -170,6 +174,14 @@ function LoanRow({ loan, text, busy, arrival, open, onReturn }: {
     onSuccess: () => client.invalidateQueries({ queryKey: ['loans'] }),
   });
   const [quantity, setQuantity] = useState(String(loan.remaining));
+  const [dueEdit, setDueEdit] = useState<string | null>(null);
+  const schedule = useMutation({
+    mutationFn: (due: string) => uiCall('home_loans', { action: 'reschedule', loan: loan.id, due }),
+    onSuccess: async () => {
+      await client.invalidateQueries({ queryKey: ['loans'] });
+      setDueEdit(null);
+    },
+  });
   const units = Number(quantity);
   const valid = Number.isInteger(units) && units > 0 && units <= loan.remaining;
   return (
@@ -188,12 +200,31 @@ function LoanRow({ loan, text, busy, arrival, open, onReturn }: {
       ) : null}
       {link.isError || link.data?.ok === false ? <Text accessibilityRole="alert" style={styles.error}>{text.contactWriteError}</Text> : null}
       <Text style={styles.dim}>{loan.remaining ? text.outstanding + ' · ' + loan.remaining : text.returned}</Text>
-      {loan.due ? <Text style={styles.dim}>{text.dueLabel} · {loan.due}</Text> : null}
+      {loan.due ? (
+        <Text style={styles.dim}>{text.dueLabel} · {loan.due}{loan.remaining > 0 ? ' · ' + text.agenda : ''}</Text>
+      ) : null}
+      {loan.remaining > 0 && dueEdit === null ? (
+        <Button label={loan.due ? text.schedule : text.addDate} variant="ghost" disabled={busy}
+          onPress={() => setDueEdit(loan.due ?? '')} />
+      ) : null}
+      {loan.remaining > 0 && dueEdit !== null ? (
+        <>
+          <Input accessibilityLabel={text.due} placeholder={text.due} value={dueEdit} onChangeText={setDueEdit} />
+          <View style={styles.actions}>
+            <Button label={text.saveDate} disabled={busy || schedule.isPending} onPress={() => schedule.mutate(dueEdit)} />
+            <Button label={text.cancelDate} variant="ghost" disabled={schedule.isPending} onPress={() => {
+              schedule.reset();
+              setDueEdit(null);
+            }} />
+          </View>
+          {schedule.isError ? <Text accessibilityRole="alert" style={styles.error}>{text.scheduleError}</Text> : null}
+        </>
+      ) : null}
       {loan.return_location ? <Text style={styles.dim}>{text.destination} · {loan.return_location}</Text> : null}
       {loan.remaining > 0 ? (
         <>
           <Input accessibilityLabel={text.editing} value={quantity} onChangeText={setQuantity} keyboardType="number-pad" />
-          <Button label={text.back} variant="ghost" disabled={!valid || busy} onPress={() => onReturn(units)} />
+          <Button label={text.back} variant="ghost" disabled={!valid || busy || schedule.isPending} onPress={() => onReturn(units)} />
         </>
       ) : null}
     </View>
@@ -206,6 +237,7 @@ const styles = StyleSheet.create({
   title: { color: colors.text, fontSize: 28, fontFamily: fonts.serif, fontWeight: '700' },
   name: { color: colors.text, fontSize: 16, fontWeight: '600' },
   card: { backgroundColor: colors.surface, padding: space(4), gap: space(3) },
+  actions: { flexDirection: "row", flexWrap: "wrap", gap: space(2) },
   dim: { color: colors.textDim },
   error: { color: colors.danger },
   link: { color: colors.accent, fontSize: 16, fontWeight: '700' },

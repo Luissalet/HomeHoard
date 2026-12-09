@@ -1,7 +1,9 @@
 """Loans reserve available units until they are returned."""
+import json
 import unittest
+from urllib.request import Request, urlopen
 
-from helpers_test import make_app, sample_records, tempdir
+from helpers_test import Running, make_app, sample_records, tempdir
 from homehoard_server import tools
 
 
@@ -25,3 +27,27 @@ class LoansTest(unittest.TestCase):
             tools.call(app.ctx, "home_loans", {"action": "return", "loan": "loan-demo"})
             self.assertEqual(check()["items"][0]["available"], 3)
             self.assertEqual(tools.call(app.ctx, "home_loans", {})["loans"], [])
+
+    def test_family_agenda_follows_loan_due_date_and_full_return(self):
+        with tempdir() as tmp:
+            app, *_ = make_app(tmp, mirror=False)
+            app.store.merge(sample_records(), origin="app")
+            lend = {"action": "lend", "loan": "due-demo", "item": "torch", "borrower": "Demo", "due": "2026-10-06"}
+            tools.call(app.ctx, "home_loans", lend)
+            with Running(app) as base:
+                def entries():
+                    request = Request(base + "/api/family/agenda?from=2026-10-01&to=2026-10-31",
+                                      headers={"Authorization": f"Bearer {app.token}"})
+                    with urlopen(request) as response:
+                        return [row for row in json.load(response)["items"] if row["id"] == "homehoard:loan:due-demo"]
+
+                entry, = entries()
+                self.assertEqual((entry["start"], entry["uri"]), ("2026-10-06", "hoard://homehoard/loan/due-demo"))
+                self.assertTrue(entry["url"].endswith("/loans?loan=due-demo&from=hoard"))
+                tools.call(app.ctx, "home_loans", {"action": "reschedule", "loan": "due-demo", "due": "2026-10-07"})
+                self.assertEqual(entries()[0]["start"], "2026-10-07")
+                tools.call(app.ctx, "home_loans", {"action": "reschedule", "loan": "due-demo", "due": ""})
+                self.assertEqual(entries(), [])
+                tools.call(app.ctx, "home_loans", {"action": "reschedule", "loan": "due-demo", "due": "2026-10-08"})
+                tools.call(app.ctx, "home_loans", {"action": "return", "loan": "due-demo"})
+                self.assertEqual(entries(), [])
