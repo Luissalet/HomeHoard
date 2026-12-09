@@ -37,6 +37,8 @@ El servidor de HomeHoard (`python bridge/server.py`, solo en loopback, `127.0.0.
 
 **Recepciones**
 
+- **Enviar faltantes a seguimiento** crea un seguimiento de compra desde Reposición con los artículos elegidos. El pedido conserva los enlaces de ida y vuelta y se puede reintentar con las cantidades originales.
+
 - **Corregir cantidad** en un justificante aplica la diferencia a la ficha enlazada. El justificante muestra la cantidad original y la efectiva. Las respuestas a envíos anteriores conservan la cantidad recibida en ese momento.
 
 - **Publicar ubicación para entregas** hace que el nombre de una habitación o un mueble se pueda consultar en la memoria de la familia. Devuelve su dirección y revisión. `home_list_location` también devuelve la revisión nativa de la ubicación.

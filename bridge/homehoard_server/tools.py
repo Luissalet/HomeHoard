@@ -942,12 +942,72 @@ def t_restock(ctx: Ctx, a: dict[str, Any]) -> dict[str, Any]:
             if row:
                 available = _available(row.get("quantity", 1), loaned.get(rid, 0))
                 minimum = levels.get(rid, 0)
-                missing = max(0, minimum - available) if available is not None else None
+                missing = _stock_number(max(Decimal(0), Decimal(minimum) - Decimal(str(available)))) if available is not None else None
                 if item or missing:
-                    rows.append({"id": rid, "uri": address("item", rid), "name": row["name"], "minimum": minimum,
+                    rows.append({"id": rid, "uri": address("item", rid), "ref": _stock_ref("item", row),
+                                 "name": row["name"], "minimum": minimum, "unit": row.get("stock_unit"),
                                  "available": available, "missing": missing, "location": _item_path(paths, row)})
         rows.sort(key=lambda row: (-(row["missing"] or 0), MT.fold(row["name"])))
         return {"items": rows}
+
+
+def t_track_restock(ctx: Ctx, args: dict) -> dict:
+    operation = "track_purchase_lines"
+    request_id = _arg(args, "request_id", str, required=True)
+    key = hashlib.sha256(json.dumps([operation, request_id]).encode()).hexdigest()
+    with ctx.store.lock:
+        record = ctx.store.get("family_deliveries", key)
+        if record:
+            if set(args) != {"request_id"} and args != record["arguments"]:
+                return _handoff_failure(args, "request_mismatch")
+            if record["response"]["status"] == "done":
+                return record["response"]
+        else:
+            project = _handoff_ref(args.get("project"))
+            scope = _arg(args, "scope", dict, required=True)
+            _arg(scope, "sphere", str, required=True)
+            currency = _arg(args, "currency", str, required=True).upper()
+            label = _arg(args, "order_ref", str, required=True)
+            items = _arg(args, "items", list, required=True)
+            requested = {rid for rid in items if isinstance(rid, str)}
+            restock = [row for row in t_restock(ctx, {})["items"] if row["id"] in requested]
+            if not restock:
+                return _handoff_failure(args, "no_shortages")
+            origin = {"uri": address("restock", key), "revision": str(ctx.now_ms())}
+            rows = [{"line_id": row["id"], "item": row["ref"], "quantity": row["missing"], "unit": row["unit"] or "unit"}
+                    for row in restock]
+            payload = {"lines": rows, "currency": currency, "order_ref": label}
+            outgoing = {"v": 1, "request_id": request_id, "flow_id": request_id, "origin": origin,
+                        "scope": scope, "project": project, "payload": payload}
+            record = _handoff_record(ctx, key, operation, args, {"status": "pending", "request_id": request_id},
+                                     outgoing=outgoing, label=label, item_names={row["id"]: row["name"] for row in restock})
+            ctx.store.put("family_deliveries", record)
+    raw = (ctx.family_call or family.call)("hermes", operation, record["outgoing"], timeout=25)
+    response = raw.get("result") if raw.get("ok") else None
+    if not isinstance(response, dict):
+        response = _handoff_failure(args, "destination_unavailable", retryable=True)
+    elif response.get("request_id") != request_id or response.get("status") not in ("done", "failed", "pending"):
+        response = _handoff_failure(args, "invalid_destination_receipt", retryable=True)
+    elif response["status"] == "done":
+        try:
+            _handoff_ref(response.get("result"))
+        except ToolError:
+            response = _handoff_failure(args, "invalid_destination_receipt", retryable=True)
+    with ctx.store.lock:
+        current = ctx.store.get("family_deliveries", key)
+        if current["response"]["status"] == "done":
+            return current["response"]
+        ctx.store.put("family_deliveries", {**current, "response": response})
+    return response
+
+
+def t_restock_orders(ctx: Ctx, args: dict) -> dict:
+    order = _arg(args, "order", str, "")
+    rows = (row for row in ctx.store.alive("family_deliveries") if row["operation"] == "track_purchase_lines"
+            and (not order or row["id"] == order))
+    return {"orders": [{"id": row["id"], "label": row["label"], "ref": row["outgoing"]["origin"], "response": row["response"],
+                        "lines": [{**line, "name": row["item_names"][line["line_id"]]} for line in row["outgoing"]["payload"]["lines"]]}
+                       for row in sorted(rows, key=lambda row: row["updated_at"], reverse=True)]}
 
 
 def _paper_uri(doc_id: str) -> str:
@@ -2203,6 +2263,15 @@ TOOLS: list[Tool] = [
                "loan": S("Loan ID for a return or optional idempotency ID for a new loan"),
                "borrower": S("Borrower"), "contact": S("Optional linked contact ID"), "quantity": I("Units", minimum=1), "due": S("Optional due date, YYYY-MM-DD"),
                "history": B("Include closed loans"), "operation": S("Optional ID for a retried return")}), False, t_loans),
+    Tool("home_track_restock", _d("Send selected inventory shortages to a family purchase tracker.",
+         "Start with a project, selected item IDs, currency and label. Retry with only the original request ID.",
+         "seguir compra, enviar faltantes, pedido de reposición"), _obj({"request_id": S("Stable request ID"),
+             "items": {"type": "array", "items": S("Inventory item ID")}, "project": HREF,
+             "scope": {"type": "object"}, "currency": S("ISO 4217 currency"), "order_ref": S("Order label")}, ("request_id",)),
+         False, t_track_restock),
+    Tool("home_restock_orders", _d("List purchase tracking results for inventory replenishment.",
+         synonyms="pedidos de reposición, seguimiento de compra"), _obj({"order": S("Home replenishment order ID")}),
+         True, t_restock_orders),
     Tool("home_restock", _d("Find inventory shortages and set minimum available stock.",
                              "Use list for the household shortages, or set a minimum for an item. Zero turns off its reminder.",
                              "reponer, existencias mínimas, restock, reorder level"),

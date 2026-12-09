@@ -16,6 +16,38 @@ def handoff(request_id, origin, payload):
 
 
 class HouseholdWorkflowsTest(unittest.TestCase):
+    def test_track_selected_shortage_and_retry_the_same_frozen_lines(self):
+        with tempdir() as tmp:
+            app, *_ = make_app(tmp, mirror=False)
+            app.store.merge(sample_records())
+            tools.call(app.ctx, "home_restock", {"action": "set", "item": "torch", "minimum": 4})
+            tools.call(app.ctx, "home_restock", {"action": "set", "item": "washer", "minimum": 2})
+            calls = []
+            result = stock_ref("shipment", "demo-track", "12", app="hermes", locator="purchase-lines")
+
+            def destination(app_id, tool, forwarded, **kwargs):
+                calls.append((app_id, tool, forwarded))
+                return {"ok": False} if len(calls) == 1 else {"ok": True, "result": {
+                    "status": "done", "request_id": "restock-demo", "result": result, "outputs": [], "details": {}}}
+
+            app.ctx.family_call = destination
+            args = {"request_id": "restock-demo", "items": ["torch"], "project": stock_ref("project", "demo", app="atlas"),
+                    "scope": {"sphere": "personal"}, "currency": "EUR", "order_ref": "Demo restock"}
+            first = tools.call(app.ctx, "home_track_restock", args)
+            self.assertTrue(first["retryable"])
+            tools.call(app.ctx, "home_update_item", {"item": "torch", "quantity": 3})
+            second = tools.call(app.ctx, "home_track_restock", {"request_id": "restock-demo"})
+            self.assertEqual(second["result"], result)
+            self.assertEqual(calls[0], calls[1])
+            self.assertEqual(calls[0][:2], ("hermes", "track_purchase_lines"))
+            self.assertEqual(calls[0][2]["payload"]["lines"], [{"line_id": "torch", "item": stock_ref("item", "torch"),
+                                                               "quantity": 3, "unit": "unit"}])
+            self.assertEqual(tools.call(app.ctx, "home_track_restock", args), second)
+            self.assertEqual(len(calls), 2)
+            source = calls[0][2]["origin"]
+            record = tools.call(app.ctx, "home_restock_orders", {"order": source["uri"].rsplit("/", 1)[-1]})["orders"][0]
+            self.assertEqual((record["ref"], record["response"]), (source, second))
+
     def test_correct_received_quantity_without_changing_original_receipt(self):
         with tempdir() as tmp:
             app, *_ = make_app(tmp, mirror=False)

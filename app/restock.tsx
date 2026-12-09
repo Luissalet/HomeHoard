@@ -4,11 +4,11 @@ import React, { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSyncStatus } from '../src/db/useSync';
 import { flushLocal, uiCall } from '../src/features/serverApi';
+import { RestockOrders, type RestockRow } from '../src/features/RestockOrders';
 import { colors, fonts, space } from '../src/theme';
 import { Button, Input, NavRow } from '../src/ui/components';
 
-type Row = { id: string; name: string; minimum: number; available: number | null; missing: number | null; location: string };
-type Restock = { items: Row[] };
+type Restock = { items: RestockRow[] };
 
 const phrases = {
   es: { title: 'Reposición', back: 'Volver', minimum: 'Existencias mínimas', save: 'Guardar mínimo', saved: 'Mínimo guardado.',
@@ -22,14 +22,15 @@ const phrases = {
 };
 
 export default function RestockScreen() {
-  const { item } = useLocalSearchParams<{ item?: string }>();
+  const { item, order } = useLocalSearchParams<{ item?: string; order?: string }>();
   const router = useRouter();
   const client = useQueryClient();
   const online = useSyncStatus().mode === 'online';
-  const t = phrases[Intl.DateTimeFormat().resolvedOptions().locale.startsWith('en') ? 'en' : 'es'];
+  const language = Intl.DateTimeFormat().resolvedOptions().locale.startsWith('en') ? 'en' : 'es';
+  const t = phrases[language];
   const query = useQuery({
     queryKey: ['restock', item],
-    enabled: online,
+    enabled: online && !order,
     queryFn: () => uiCall<Restock>('home_restock', item ? { item } : {}),
   });
   const row = item ? query.data?.items[0] : undefined;
@@ -47,7 +48,7 @@ export default function RestockScreen() {
     <ScrollView contentContainerStyle={styles.content}>
       <Button label={t.back} variant="ghost" onPress={() => router.canGoBack() ? router.back() : router.replace('/')} />
       <Text accessibilityRole="header" style={styles.heading}>{t.title}</Text>
-      {!online ? <Text style={styles.dim}>{t.offline}</Text> : query.isPending ? (
+      {!online ? <Text style={styles.dim}>{t.offline}</Text> : order ? <RestockOrders rows={[]} order={order} language={language} /> : query.isPending ? (
         <Text style={styles.dim} accessibilityLiveRegion="polite">{t.loading}</Text>
       ) : query.isError ? (
         <View style={styles.panel}>
@@ -65,13 +66,16 @@ export default function RestockScreen() {
           {save.isError ? <Text accessibilityRole="alert" style={styles.error}>{t.error}</Text> : null}
           {save.isSuccess ? <Text accessibilityLiveRegion="polite" style={styles.dim}>{t.saved}</Text> : null}
         </View>
-      ) : query.data.items.length ? query.data.items.map(entry => (
+      ) : <>
+        <RestockOrders rows={query.data.items} language={language} />
+        {query.data.items.length ? query.data.items.map(entry => (
         <NavRow
           key={entry.id} icon="cube-outline" title={entry.name}
           subtitle={[t.missing + ' · ' + entry.missing, entry.location].filter(Boolean).join(' · ')}
           onPress={() => router.push({ pathname: '/item/[id]', params: { id: entry.id } })}
         />
-      )) : <Text style={styles.dim}>{t.empty}</Text>}
+        )) : <Text style={styles.dim}>{t.empty}</Text>}
+      </>}
     </ScrollView>
   );
 }
