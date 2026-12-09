@@ -17,6 +17,8 @@ const text = {
     retry: 'Reintentar', error: 'No se ha podido cargar la información.', offline: 'Abre HomeHoard en el ordenador para conciliar la compra.',
     send: 'Conciliar con el movimiento', sending: 'Enviando…', history: 'Compras conciliadas', matched: 'Conciliado', remaining: 'Pendiente',
     paid: 'Importe pagado en unidades menores', paidHint: 'Equivale a', amount: 'Cantidad recibida', unit: 'Unidad', empty: 'Aún no hay compras conciliadas para este objeto.',
+    batch: 'Conciliar bulto', batchHint: 'Indica el importe de cada línea pagada. Deja en blanco las demás.',
+    batchMissing: 'No se encuentra el justificante.', batchEmpty: 'Este bulto aún no tiene compras conciliadas.',
     optionalDoc: 'Añadir documento', doc: 'Dirección del documento', revision: 'Revisión del documento',
     failed: 'No se ha podido conciliar la compra. Puedes volver a intentarlo.', pending: 'La conciliación sigue pendiente. Vuelve a consultar enviando la misma solicitud.',
     unsupported: 'El destino aún no ofrece la operación de conciliación.', missing: 'No se encuentra la ficha de inventario.' },
@@ -25,6 +27,8 @@ const text = {
     retry: 'Retry', error: 'Could not load the information.', offline: 'Open HomeHoard on the computer to reconcile the purchase.',
     send: 'Reconcile against transaction', sending: 'Sending…', history: 'Purchase reconciliations', matched: 'Matched', remaining: 'Remaining',
     paid: 'Amount paid in minor units', paidHint: 'Equals', amount: 'Quantity received', unit: 'Unit', empty: 'This item has no reconciled purchases yet.',
+    batch: 'Reconcile delivery', batchHint: 'Enter the amount for each paid line. Leave the other lines blank.',
+    batchMissing: 'The delivery receipt could not be found.', batchEmpty: 'This delivery has no reconciled purchases yet.',
     optionalDoc: 'Add document', doc: 'Document address', revision: 'Document revision',
     failed: 'Could not reconcile the purchase. You can try again.', pending: 'Reconciliation is pending. Check again by sending the same request.',
     unsupported: 'The destination does not offer reconciliation yet.', missing: 'The stock item could not be found.' },
@@ -39,7 +43,9 @@ const minorLabel = (amount: number, currency: string) => money(currency).format(
 export default function PurchaseReconciliationScreen() {
   const { item, receipt } = useLocalSearchParams<{ item?: string; receipt?: string }>();
   const english = Intl.DateTimeFormat().resolvedOptions().locale.startsWith('en');
-  const t = text[english ? 'en' : 'es'];
+  const language = english ? 'en' : 'es';
+  const t = text[language];
+  const batch = !!receipt && !item;
   const router = useRouter(), client = useQueryClient(), data = useData();
   const online = useSyncStatus().mode === 'online';
   const [kind, setKind] = useState<ChoiceKind | null>(null);
@@ -50,42 +56,57 @@ export default function PurchaseReconciliationScreen() {
   const [quantity, setQuantity] = useState('1');
   const [unit, setUnit] = useState(english ? 'unit' : 'ud');
   const [paid, setPaid] = useState('');
+  const [payments, setPayments] = useState<Record<number, string>>({});
   const [withDoc, setWithDoc] = useState(false);
   const [doc, setDoc] = useState('');
   const [revision, setRevision] = useState('');
   const [openError, setOpenError] = useState(false);
   const attempt = useRef<{ key: string; id: string } | null>(null);
   const stock = useQuery({ queryKey: ['purchase-source', item], enabled: !!item, queryFn: () => item ? data.getItem(item) : null });
-  const prior = useQuery({ queryKey: ['purchase-reconciliations', item], enabled: online && !!item, queryFn: () => purchaseReceipts(item!) });
-  const delivery = useQuery({ queryKey: ['purchase-delivery', receipt, item], enabled: online && !!receipt && !!item,
+  const prior = useQuery({ queryKey: ['purchase-reconciliations', item, batch ? receipt : undefined], enabled: online && (!!item || batch),
+    queryFn: () => purchaseReceipts(item, batch ? receipt : undefined) });
+  const delivery = useQuery({ queryKey: ['purchase-delivery', receipt, item], enabled: online && !!receipt,
     queryFn: () => stockDeliveries({ receipt, item }) });
   const choices = useQuery({ queryKey: ['purchase-choices', kind, appliedSearch], enabled: online && !!kind,
     queryFn: () => uiCall<{ choices: Choice[] }>('home_purchase_choices', { kind, query: appliedSearch }) });
-  const deliveredLine = delivery.data?.deliveries[0]?.response.details.applied.find(line => stockRefId(line.item) === item);
+  const parcel = delivery.data?.deliveries[0];
+  const received = parcel?.response.details.applied ?? [];
+  const deliveredIndex = received.findIndex(line => stockRefId(line.item) === item);
+  const deliveredLine = received[deliveredIndex];
+  const deliveredAmount = parcel?.adjustments?.[deliveredIndex] ?? deliveredLine?.quantity;
+  const parcelLines = received.map((line, index) => ({ index, line_id: line.line_id, item: line.item, unit: line.unit,
+    received: parcel?.adjustments?.[index] ?? line.quantity, name: parcel?.item_names[stockRefId(line.item)] || stockRefId(line.item),
+  })).filter(line => line.received > 0);
+  const selectedLines = parcelLines.filter(line => payments[line.index]?.trim());
+  const isPaid = (value: string) => /^\d+$/.test(value) && Number.isSafeInteger(Number(value)) && Number(value) > 0;
   useEffect(() => {
-    if (deliveredLine) { setQuantity(String(deliveredLine.quantity)); setUnit(deliveredLine.unit); }
+    if (deliveredLine && deliveredAmount !== undefined) { setQuantity(String(deliveredAmount)); setUnit(deliveredLine.unit); }
     else if (stock.data?.stock_unit) setUnit(stock.data.stock_unit);
-  }, [deliveredLine, stock.data?.stock_unit]);
+  }, [deliveredAmount, deliveredLine, stock.data?.stock_unit]);
 
   const send = useMutation({
     mutationFn: async () => {
-      if (!stock.data || !project || !movement) return;
+      if (!project || !movement) return;
+      const origin: StockRef | undefined = batch ? parcel?.ref : stock.data ? {
+        uri: itemUri(stock.data.id), revision: String(stock.data.updated_at), ...(receipt ? { locator: `delivery:${receipt}` } : {}),
+      } : undefined;
+      if (!origin) return;
       await flushLocal();
-      const origin: StockRef = { uri: itemUri(stock.data.id), revision: String(stock.data.updated_at),
-        ...(receipt ? { locator: `delivery:${receipt}` } : {}) };
-      const fields = { movement: movement.ref, currency: movement.currency, received: Number(quantity.replace(',', '.')),
-        unit: unit.trim(), paid_minor: Number(paid), document: withDoc && doc.trim() ? { uri: doc.trim(), revision: revision.trim() } : undefined };
+      const lines = batch ? selectedLines.map(({ index, line_id, item, unit, received }) => ({ line_id, item, unit, received,
+        paid_minor: Number(payments[index]),
+      })) : [{ line_id: deliveredLine?.line_id ?? item, item: deliveredLine?.item ?? origin,
+        received: Number(quantity.replace(',', '.')), unit: unit.trim(), paid_minor: Number(paid) }];
+      const fields = { movement: movement.ref, currency: movement.currency, lines,
+        document: withDoc && doc.trim() ? { uri: doc.trim(), revision: revision.trim() } : undefined };
       const key = JSON.stringify([origin, project.ref, fields]);
       if (attempt.current?.key !== key) attempt.current = { key, id: newId() };
       const id = attempt.current.id;
       return uiCall<HandoffResult<PurchaseResult>>('home_reconcile_purchase', { v: 1, request_id: id, flow_id: id, origin,
         scope: { sphere: project.sphere, project: stockRefId(project.ref) }, project: project.ref,
-        payload: { movement: fields.movement, currency: fields.currency, document: fields.document,
-          lines: [{ line_id: deliveredLine?.line_id ?? stock.data.id, item: deliveredLine?.item ?? origin,
-            received: fields.received, unit: fields.unit, paid_minor: fields.paid_minor }] } });
+        payload: fields });
     },
     onSuccess: result => {
-      if (result?.status === 'done') void client.invalidateQueries({ queryKey: ['purchase-reconciliations', item] });
+      if (result?.status === 'done') void client.invalidateQueries({ queryKey: ['purchase-reconciliations'] });
     },
   });
   const select = (choice: Choice) => {
@@ -100,13 +121,16 @@ export default function PurchaseReconciliationScreen() {
   };
   const showPicker = (picker: ChoiceKind) => { setKind(picker); setSearch(''); setAppliedSearch(''); };
   const amount = Number(quantity.replace(',', '.'));
-  const valid = !!project?.sphere && !!movement?.currency && Number.isFinite(amount) && amount > 0 && !!unit.trim() &&
-    /^\d+$/.test(paid) && Number.isSafeInteger(Number(paid)) && Number(paid) > 0 &&
+  const paidLines = batch ? selectedLines.length > 0 && selectedLines.every(line => isPaid(payments[line.index].trim()))
+    : Number.isFinite(amount) && amount > 0 && !!unit.trim() && isPaid(paid);
+  const valid = !!project?.sphere && !!movement?.currency && paidLines &&
     (!withDoc || !doc.trim() || (isFamilyRef(doc.trim()) && !!revision.trim()));
   const status = send.data?.status;
+  const source = batch ? delivery : stock;
+  const sourceName = batch ? parcel?.label : stock.data?.name;
   return <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
     <Button label={t.back} variant="ghost" onPress={() => kind ? setKind(null) : router.canGoBack() ? router.back() : router.replace('/')} />
-    <Text accessibilityRole="header" style={styles.heading}>{kind === 'project' ? t.project : kind === 'movement' ? t.movement : t.title}</Text>
+    <Text accessibilityRole="header" style={styles.heading}>{kind === 'project' ? t.project : kind === 'movement' ? t.movement : batch ? t.batch : t.title}</Text>
     {!online ? <Text style={styles.detail}>{t.offline}</Text> : kind ? <>
       <Input accessibilityLabel={t.filter} placeholder={t.filter} value={search} onChangeText={setSearch} onSubmitEditing={() => setAppliedSearch(search.trim())} />
       <Button label={english ? 'Search' : 'Buscar'} variant="ghost" onPress={() => setAppliedSearch(search.trim())} />
@@ -115,12 +139,22 @@ export default function PurchaseReconciliationScreen() {
       </> : choices.data.choices.length ? choices.data.choices.map(choice => <NavRow key={choice.ref.uri} title={choice.title}
         subtitle={[choice.date, choice.account, choice.currency && choice.total_cents !== undefined ? money(choice.currency).format(choice.total_cents / 100) : choice.sphere].filter(Boolean).join(' · ')}
         onPress={() => select(choice)} />) : <Text style={styles.detail}>{t.noChoices}</Text>}
-    </> : stock.isPending ? <Text style={styles.detail}>{t.loading}</Text> : stock.isError ? <>
-      <Text style={styles.error}>{t.error}</Text><Button label={t.retry} onPress={() => void stock.refetch()} />
-    </> : !stock.data ? <Text style={styles.error}>{t.missing}</Text> : <>
-      <Text style={styles.name}>{stock.data.name}</Text>
+    </> : source.isPending && !!(item || receipt) ? <Text style={styles.detail}>{t.loading}</Text> : source.isError ? <>
+      <Text style={styles.error}>{t.error}</Text><Button label={t.retry} onPress={() => void source.refetch()} />
+    </> : !sourceName ? <Text style={styles.error}>{batch ? t.batchMissing : t.missing}</Text> : <>
+      <Text style={styles.name}>{sourceName}</Text>
       <NavRow title={t.project} subtitle={project?.title} icon="folder-outline" onPress={() => showPicker('project')} />
       <NavRow title={t.movement} subtitle={movement?.title} icon="card-outline" onPress={() => showPicker('movement')} />
+      {batch ? <>
+        <Text style={styles.detail}>{t.batchHint}</Text>
+        {parcelLines.map(line => <View key={line.index} style={styles.receiptLine}>
+          <Text style={styles.name}>{line.name}</Text>
+          <Text style={styles.detail}>{t.amount} · {line.received.toLocaleString(language, { maximumFractionDigits: 12 })} {line.unit}</Text>
+          <Input accessibilityLabel={`${t.paid} · ${line.name}`} placeholder={movement?.currency || t.paid}
+            value={payments[line.index] ?? ''} keyboardType="number-pad" editable={!send.isPending}
+            onChangeText={value => setPayments(previous => ({ ...previous, [line.index]: value }))} />
+        </View>)}
+      </> : <>
       <View style={styles.fields}>
         <View style={styles.field}><Text style={styles.detail}>{t.amount}</Text><Input accessibilityLabel={t.amount} keyboardType="decimal-pad" value={quantity} onChangeText={setQuantity} /></View>
         <View style={styles.field}><Text style={styles.detail}>{t.unit}</Text><Input accessibilityLabel={t.unit} value={unit} onChangeText={setUnit} /></View>
@@ -130,6 +164,7 @@ export default function PurchaseReconciliationScreen() {
       {paid && movement?.currency && Number.isSafeInteger(Number(paid)) ? <Text style={styles.detail}>
         {t.paidHint} {minorLabel(Number(paid), movement.currency)}
       </Text> : null}
+      </>}
       {withDoc ? <>
         <Input accessibilityLabel={t.doc} placeholder={t.doc} value={doc} onChangeText={setDoc} />
         <Input accessibilityLabel={t.revision} placeholder={t.revision} value={revision} onChangeText={setRevision} />
@@ -147,7 +182,7 @@ export default function PurchaseReconciliationScreen() {
           setOpenError(false);
           void openFamilyReference(entry.response.result.uri, entry.response.result.locator)
             .then(result => setOpenError(!result.ok)).catch(() => setOpenError(true));
-        }} />) : <Text style={styles.detail}>{t.empty}</Text>}
+        }} />) : <Text style={styles.detail}>{batch ? t.batchEmpty : t.empty}</Text>}
       {openError ? <Text accessibilityRole="alert" style={styles.error}>{t.error}</Text> : null}
     </>}
   </ScrollView>;
@@ -159,6 +194,7 @@ const styles = StyleSheet.create({
   name: { color: colors.text, fontSize: 16, fontWeight: '700' },
   detail: { color: colors.textDim, fontSize: 14 },
   error: { color: colors.danger, fontSize: 14 },
+  receiptLine: { gap: space(2), padding: space(3), borderWidth: 1, borderColor: colors.border, borderRadius: space(3) },
   fields: { flexDirection: 'row', gap: space(2) },
   field: { flex: 1, minWidth: 0, gap: space(1) },
 });

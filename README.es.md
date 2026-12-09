@@ -55,6 +55,8 @@ El servidor de HomeHoard (`python bridge/server.py`, solo en loopback, `127.0.0.
 
 **Conciliación de compras**
 
+- **Conciliar bulto** prepara varias líneas de un justificante contra un mismo movimiento. La conciliación confirmada se puede abrir desde el justificante y cada ficha incluida.
+
 - Abre **Conciliar compra** desde una ficha. Elige el proyecto y el movimiento contable e indica la cantidad recibida y el importe pagado en unidades menores de esa moneda. Cuando el destino confirma la conciliación, la ficha conserva el enlace al movimiento y muestra los importes conciliado y pendiente. La acción usa `reconcile_purchase` en el destino.
 
 **Listas de equipaje y kits**

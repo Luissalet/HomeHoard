@@ -16,6 +16,37 @@ def handoff(request_id, origin, payload):
 
 
 class HouseholdWorkflowsTest(unittest.TestCase):
+    def test_reconcile_multiple_delivery_lines_and_link_only_paid_items(self):
+        with tempdir() as tmp:
+            app, *_ = make_app(tmp, mirror=False)
+            app.store.merge(sample_records())
+            shipment = stock_ref("shipment", "batch", app="hermes")
+            request = handoff("purchase-batch", shipment, {"shipment": shipment, "received_at": "2026-01-02T03:04:05Z",
+                "place": stock_ref("room", "kitchen"), "lines": [{"line_id": item, "item": stock_ref("item", item),
+                "quantity": quantity, "unit": "ud"} for item, quantity in (("torch", 2.5), ("washer", 1), ("boiler", 1))]})
+            received = tools.call(app.ctx, "receive_delivery_lines", request)
+            receipt = received["result"]["locator"].split(":", 1)[1]
+            entry = tools.call(app.ctx, "home_deliveries", {"receipt": receipt})["deliveries"][0]
+            lines = [{"line_id": line["line_id"], "item": line["item"], "received": line["quantity"], "unit": line["unit"], "paid_minor": amount}
+                     for line, amount in zip(received["details"]["applied"], (225, 125))]
+            movement = stock_ref("tx", "demo", app="ledger")
+            payment = handoff("batch-confirmed", entry["ref"], {"movement": movement, "currency": "EUR", "lines": lines})
+            confirmed = {"status": "done", "request_id": "batch-confirmed", "result": movement, "outputs": [movement],
+                         "details": {"matched_minor": 350, "remaining_minor": 50}}
+            calls = []
+
+            def ledger(app_id, tool, args, **options):
+                calls.append((app_id, tool, args))
+                return {"ok": True, "result": confirmed}
+
+            app.ctx.family_call = ledger
+            self.assertEqual(tools.call(app.ctx, "home_reconcile_purchase", payment), confirmed)
+            self.assertEqual(tools.call(app.ctx, "home_reconcile_purchase", payment), confirmed)
+            self.assertEqual(calls, [("ledger", "reconcile_purchase", payment)])
+            for params in ({"receipt": receipt}, *({"item": line["item"]["uri"].rsplit("/", 1)[-1]} for line in lines)):
+                self.assertEqual(tools.call(app.ctx, "home_purchase_reconciliations", params)["reconciliations"][0]["response"], confirmed)
+            self.assertFalse(tools.call(app.ctx, "home_purchase_reconciliations", {"item": "boiler"})["reconciliations"])
+
     def test_record_partial_pick_and_keep_it_after_refreshing_reservation(self):
         with tempdir() as tmp:
             app, *_ = make_app(tmp, mirror=False)

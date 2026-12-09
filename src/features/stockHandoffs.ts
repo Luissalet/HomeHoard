@@ -7,6 +7,7 @@ export type HandoffResult<T> = HandoffDone<T> | { status: 'failed'; request_id: 
   | { status: 'pending'; request_id: string };
 export type Delivery = {
   id: string;
+  ref: StockRef;
   shipment: StockRef;
   place: StockRef;
   place_name: string;
@@ -21,7 +22,8 @@ export const stockRefId = (ref: StockRef) => decodeURIComponent(ref.uri.split('/
 export const stockRefLink = (ref: StockRef) => `${ref.uri}${ref.locator ? '#' + encodeURIComponent(ref.locator) : ''}`;
 export type PurchaseResult = { matched_minor: number; remaining_minor: number };
 export type PurchaseReceipt = { currency: string; response: HandoffDone<PurchaseResult> };
-export const purchaseReceipts = (item: string) => uiCall<{ reconciliations: PurchaseReceipt[] }>('home_purchase_reconciliations', { item });
+export const purchaseReceipts = (item?: string, receipt?: string) =>
+  uiCall<{ reconciliations: PurchaseReceipt[] }>('home_purchase_reconciliations', { item, receipt });
 
 export const stockDeliveries = (args: { receipt?: string; item?: string; location?: string; q?: string; offset?: number; limit?: number }) =>
   uiCall<{ deliveries: Delivery[]; total: number; has_more: boolean }>('home_deliveries', args);

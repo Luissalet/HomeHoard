@@ -55,6 +55,8 @@ The HomeHoard server (`python bridge/server.py`, loopback only, `127.0.0.1:5196`
 
 **Purchase reconciliation**
 
+- **Reconcile delivery** prepares several lines from a receipt against a single transaction. The confirmed reconciliation can be opened from the receipt and each included item.
+
 - Open **Reconcile purchase** from an item. Pick the shared project and the ledger transaction, then enter the quantity received and the amount paid in minor units. When the destination confirms the reconciliation, the item keeps a link to the movement with the matched and remaining amounts. This action uses the destination's `reconcile_purchase` tool.
 
 **Packing lists and kits**

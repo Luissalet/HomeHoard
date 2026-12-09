@@ -693,9 +693,11 @@ def t_reconcile_purchase(ctx: Ctx, args: dict) -> dict:
             if saved is not None:
                 return saved
             item_id = _home_ref_id(args["origin"], "item")
+            delivery_id = _home_ref_id(args["origin"], "delivery")
             item = ctx.store.get("items", item_id) if item_id else None
-            if not item or item.get("deleted_at") is not None:
-                raise ToolError("not_found", "La ficha de inventario ya no existe.")
+            delivery = ctx.store.get("family_deliveries", delivery_id) if delivery_id else None
+            if not ((item and item.get("deleted_at") is None) or (delivery and delivery["operation"] == "receive_delivery_lines")):
+                raise ToolError("not_found", "La ficha de inventario o el justificante ya no está disponible.")
             payload = _arg(args, "payload", dict, required=True)
             _handoff_ref(payload.get("movement"))
             currency = _arg(payload, "currency", str, required=True)
@@ -724,9 +726,20 @@ def t_reconcile_purchase(ctx: Ctx, args: dict) -> dict:
 
 
 def t_purchase_reconciliations(ctx: Ctx, args: dict) -> dict:
-    item = _arg(args, "item", str, required=True)
-    rows = (row for row in ctx.store.alive("family_deliveries") if row["operation"] == "reconcile_purchase"
-            and row["arguments"]["origin"]["uri"] == address("item", item))
+    item = _arg(args, "item", str, "")
+    receipt = _arg(args, "receipt", str, "")
+    rows = []
+    for row in ctx.store.alive("family_deliveries"):
+        if row["operation"] != "reconcile_purchase":
+            continue
+        outgoing = row["arguments"]
+        origin = outgoing["origin"]
+        if receipt and origin["uri"] != address("delivery", receipt) and origin.get("locator") != f"delivery:{receipt}":
+            continue
+        if item and origin["uri"] != address("item", item) and not any(
+                line.get("item", {}).get("uri") == address("item", item) for line in outgoing["payload"].get("lines", [])):
+            continue
+        rows.append(row)
     return {"reconciliations": [{"currency": row["currency"], "response": row["response"]}
                                 for row in sorted(rows, key=lambda row: row["updated_at"], reverse=True)]}
 
@@ -812,7 +825,8 @@ def t_deliveries(ctx: Ctx, args: dict) -> dict:
     rows.sort(key=lambda row: (row["received_at"], row["id"]), reverse=True)
     page = rows[offset:offset + max(1, limit)] if limit is not None else rows[offset:]
     fields = ("id", "shipment", "place", "place_name", "received_at", "item_names", "label", "response")
-    return {"deliveries": [{**{field: row[field] for field in fields}, "adjustments": row.get("adjustments", {})} for row in page],
+    return {"deliveries": [{**{field: row[field] for field in fields}, "adjustments": row.get("adjustments", {}),
+                            "ref": _stock_ref("delivery", row)} for row in page],
             "total": len(rows), "has_more": offset + len(page) < len(rows)}
 
 
@@ -2295,12 +2309,12 @@ TOOLS: list[Tool] = [
     Tool("home_purchase_choices", _d("Find a ledger movement or shared project for purchase reconciliation.",
          synonyms="buscar movimiento, elegir proyecto"), _obj({"kind": S("Choice type", enum=["movement", "project"]),
          "query": S("Search text")}, ("kind",)), True, t_purchase_choices),
-    Tool("home_reconcile_purchase", _d("Send a purchase from a stock item and save the ledger's receipt.",
+    Tool("home_reconcile_purchase", _d("Send a purchase from a stock item or a delivery and save the ledger receipt.",
          synonyms="conciliar compra, asociar pago"), _handoff_schema(_obj({
              "lines": {"type": "array", "items": PURCHASE_LINE}, "document": HREF, "movement": HREF,
              "currency": S("ISO 4217 currency")}, ("lines", "movement", "currency"))), False, t_reconcile_purchase),
-    Tool("home_purchase_reconciliations", _d("Read reconciliation receipts and movement links for a stock item.",
-         synonyms="compras conciliadas, abrir movimiento"), _obj({"item": S("Home item ID")}, ("item",)),
+    Tool("home_purchase_reconciliations", _d("Read reconciliation receipts and movement links for a stock item or delivery.",
+         synonyms="compras conciliadas, abrir movimiento"), _obj({"item": S("Home item ID"), "receipt": S("Delivery receipt ID")}),
          True, t_purchase_reconciliations),
     Tool("family_delivery_get", _d("Look up the committed receipt for a family request.",
          synonyms="justificante, entrega anterior"), _obj({"request_id": S("Family request ID")}, ("request_id",)),
