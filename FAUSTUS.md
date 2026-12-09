@@ -1,7 +1,19 @@
-﻿# HomeHoard en Faustus
+# HomeHoard en Faustus
 
 Para localizar un objeto, usa `home_find_item` con su nombre o una descripción breve. Para saber qué hay en una ubicación, usa `home_list_location`. Cita el camino devuelto por la herramienta y abre la ficha por su dirección de la familia cuando esté disponible.
 
-Para trasladar un objeto por MCP, usa `home_move_item` con el objeto y la habitación o el contenedor de destino. Desde **Buscar → Mover varios objetos**, la interfaz permite elegir varios, indicar un destino una vez y abrir el destino al terminar. Las operaciones que no se completan quedan seleccionadas para poder reintentarlas. En la web conectada, la interfaz usa la operación de lote que también expone MCP como `home_move_items`. Indica los identificadores de los objetos y el destino.
+## Inventario y existencias
 
-El [README en castellano](README.es.md) describe la sincronización, las fichas, el mantenimiento y las demás conexiones disponibles. La [referencia HTTP](docs/API.md) documenta las rutas y el catálogo de herramientas.
+- `home_move_item` traslada un objeto. `home_move_items` mueve varios objetos por sus identificadores a la misma habitación, mueble o caja y devuelve el destino y los identificadores que no se han movido. En la interfaz, el traslado múltiple parte de Buscar o de una ubicación.
+- `home_loans` registra un préstamo, lista los abiertos y registra devoluciones totales o parciales. Los préstamos conservan el lugar de devolución. La búsqueda y las listas de recogida distinguen las unidades disponibles de las prestadas.
+- `home_restock` guarda un mínimo por objeto y lista lo que falta según las unidades disponibles. La pantalla Reposición lleva a las fichas afectadas.
+- `home_packing_progress` guarda la recogida activa y vuelve a comprobar las existencias al reanudarla desde Inicio. Conserva las marcas al margen de la definición reutilizable del kit y del inventario.
+
+## Aplicaciones de la familia
+
+- `home_publish_appliance` publica el aparato en la memoria central por su dirección estable. Envía el nombre y la marca y el modelo registrados, y enlaza las referencias a documentos que ya figuran en la ficha.
+- `home_memory_documents` consulta documentos de la memoria central y los vincula por su dirección al inventario. La búsqueda y el alta del documento de garantía también están en Papeles.
+- `home_loan_contact` busca contactos y crea un compromiso de devolución desde el préstamo. Al devolver todas las unidades se puede cerrar el compromiso vinculado. La ficha permite abrirlo en Contactos.
+- `item_add_from_purchase` archiva una compra procedente de otra aplicación y devuelve la dirección de la ficha. Las direcciones de objetos, ubicaciones, tareas, kits y préstamos abren el elemento correspondiente.
+
+El [README en castellano](README.es.md) describe la sincronización y el arranque. La [referencia HTTP](docs/API.md) documenta las rutas y el catálogo de herramientas.
