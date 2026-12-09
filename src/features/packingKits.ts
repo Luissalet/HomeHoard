@@ -46,3 +46,13 @@ export async function checkKits(kits: string[]) {
   await flushLocal();
   return uiCall<PackingCheck>('home_check_list', {kits});
 }
+
+export interface PackingProgress {
+  name: string;
+  collected: Record<string, number>;
+  availability: Record<string, number | null>;
+}
+
+export interface SavedCollection { progress: PackingProgress | null; check: PackingCheck | null }
+
+export const packingProgress = (args: Record<string, unknown> = {}) => uiCall<SavedCollection>('home_packing_progress', args);

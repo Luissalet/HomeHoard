@@ -403,6 +403,32 @@ def _kit(ctx: Ctx, ref: str, *, deleted: bool = False, exact: bool = False) -> d
     raise ToolError("not_found", f"No existe el kit «{ref}».")
 
 
+def t_packing_progress(ctx: Ctx, a: dict[str, Any]) -> dict[str, Any]:
+    action = _arg(a, "action", str, "get")
+    with ctx.store.lock:
+        current = ctx.store.get("packing_progress", "active")
+        if action == "get":
+            if not current or current.get("deleted_at") is not None:
+                return {"progress": None, "check": None}
+            return {"progress": current, "check": t_check_list(ctx, {"requests": current["requests"]})}
+        if action == "clear":
+            if current and current.get("deleted_at") is None:
+                ctx.store.put("packing_progress", {**current, "deleted_at": ctx.now_ms()})
+            return {"progress": None, "check": None}
+        if action == "save":
+            requests = _arg(a, "requests", list, required=True)
+            required = _kit_requirements(requests)
+            collected = _arg(a, "collected", dict, {})
+            if any(type(units) is not int or not 0 <= units <= required.get(rid, 0) for rid, units in collected.items()):
+                raise ToolError("invalid", "Indica las unidades recogidas de cada objeto de la lista.")
+            check = t_check_list(ctx, {"requests": requests})
+            record = ctx.store.put("packing_progress", {"id": "active", "name": _arg(a, "name", str, ""),
+                "requests": requests, "collected": collected, "availability": {row["item_id"]: row["available"] for row in check["items"]},
+                "deleted_at": None})
+            return {"progress": record, "check": check}
+    raise ToolError("invalid", "Acción de recogida desconocida.")
+
+
 def t_kits(ctx: Ctx, a: dict[str, Any]) -> dict[str, Any]:
     action = _arg(a, "action", str, "list")
     with ctx.store.lock:
@@ -1402,6 +1428,12 @@ TOOLS: list[Tool] = [
                "requests": {"type": "array", "minItems": 1, "maxItems": 100,
                             "items": _obj({"item_id": S("Inventory object ID"), "quantity": I("Required units", minimum=1)}, ("item_id", "quantity"))}}),
          False, t_kits),
+    Tool("home_packing_progress", _d("Save and resume the current packing checklist.",
+                                      "Saves the requested and collected quantities and checks current stock whenever the collection is resumed.",
+                                      "reanudar recogida, packing progress, checklist"),
+         _obj({"action": S("Operation", enum=["get", "save", "clear"]), "name": S("Checklist name"),
+               "requests": {"type": "array", "items": _obj({"item_id": S("Item ID"), "quantity": I("Requested units")}, ("item_id", "quantity"))},
+               "collected": {"type": "object", "additionalProperties": I("Collected units")}}), False, t_packing_progress),
     Tool("home_add_item", _d("Add an object to a room or furniture (path, name or id), with quantity and tags. Guardar objeto nuevo.",
                              "Returns the new object with its full path. If the place is ambiguous nothing is written.",
                              "apunta que tengo, guarda en, añade al inventario, he metido en"),

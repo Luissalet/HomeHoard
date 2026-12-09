@@ -17,3 +17,15 @@ class HouseholdWorkflowsTest(unittest.TestCase):
             for rid in change["moved"]:
                 item = app.store.get("items", rid)
                 self.assertEqual((item["room_id"], item["container_id"], item["quantity"]), ("kitchen", "drawer", 1))
+
+    def test_packing_progress_resumes_with_current_inventory_and_keeps_collected_units(self):
+        with tempdir() as tmp:
+            app, *_ = make_app(tmp, mirror=False)
+            app.store.merge(sample_records(), origin="app")
+            progress = {"action": "save", "requests": [{"item_id": "torch", "quantity": 2}], "collected": {"torch": 1}}
+            tools.call(app.ctx, "home_packing_progress", progress)
+            tools.call(app.ctx, "home_update_item", {"item": "torch", "quantity": 3})
+            resumed = tools.call(app.ctx, "home_packing_progress", {"action": "get"})
+            self.assertEqual(resumed["progress"]["collected"], {"torch": 1})
+            self.assertEqual(resumed["progress"]["availability"], {"torch": 1})
+            self.assertEqual(resumed["check"]["items"][0]["available"], 3)
