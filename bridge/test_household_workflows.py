@@ -107,3 +107,17 @@ class HouseholdWorkflowsTest(unittest.TestCase):
             tools.call(app.ctx, "home_packing_progress", {"action": "clear", "collection": "combined"})
             self.assertIsNone(tools.call(app.ctx, "home_packing_progress", {"collection": "combined"})["progress"])
             self.assertEqual(tools.call(app.ctx, "home_packing_progress", {})["progress"]["id"], "active")
+
+    def test_purchase_inbox_keeps_its_address_and_clears_after_moving_items(self):
+        with tempdir() as tmp:
+            app, *_ = make_app(tmp, mirror=False)
+            app.store.merge(sample_records(), origin="app")
+            self.assertIsNone(tools.call(app.ctx, "home_purchase_inbox", {})["room"])
+            purchase = tools.call(app.ctx, "item_add_from_purchase", {"name": "Demo purchase"})
+            received = tools.call(app.ctx, "home_purchase_inbox", {})
+            self.assertEqual(received["items"], [{"id": purchase["item_id"], "name": "Demo purchase", "uri": purchase["uri"]}])
+            room = app.store.get("rooms", received["room"]["id"])
+            app.store.put("rooms", {**room, "name": "Intake shelf"})
+            self.assertEqual(tools.call(app.ctx, "home_purchase_inbox", {})["room"]["uri"], received["room"]["uri"])
+            tools.call(app.ctx, "home_move_items", {"items": [purchase["item_id"]], "location": "drawer"})
+            self.assertEqual(tools.call(app.ctx, "home_purchase_inbox", {})["count"], 0)

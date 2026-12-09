@@ -22,14 +22,14 @@ class ToolsTest(unittest.TestCase):
         for name in ("home_find_item", "home_inventory_status", "home_list_location",
                      "home_3d_scene", "home_3d_locate", "home_3d_export", "home_plan_openings"):
             self.assertIn(name, names)
-        self.assertEqual(len(names), 34)
+        self.assertEqual(len(names), 35)
         for t in T.catalog():
             first = t["description"].splitlines()[0]
             self.assertLessEqual(len(first), 110, t["name"])
             self.assertIn("Sinónimos:", t["description"], t["name"])
             self.assertEqual(t["inputSchema"]["type"], "object")
         read_only = {t["name"] for t in T.catalog() if t["annotations"]["readOnlyHint"]}
-        self.assertEqual(read_only, {"home_warranties", "home_find_item", "home_inventory_status", "home_list_location", "home_check_list", "home_item_papers", "home_manual_search",
+        self.assertEqual(read_only, {"home_purchase_inbox", "home_warranties", "home_find_item", "home_inventory_status", "home_list_location", "home_check_list", "home_item_papers", "home_manual_search",
                                      "maintenance_list", "maintenance_templates", "home_3d_scene", "home_3d_locate",
                                      "ha_list_entities", "ha_get_state"})
 

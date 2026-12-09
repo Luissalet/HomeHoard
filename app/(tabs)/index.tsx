@@ -4,6 +4,7 @@ import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { listPackingProgress } from '../../src/features/packingKits';
+import { uiCall } from '../../src/features/serverApi';
 import { useData } from '../../src/db/provider';
 import { hasExampleItems, onlyExampleItems } from '../../src/db/demo';
 import { seedInitialHome } from '../../src/db/seed';
@@ -26,6 +27,13 @@ export default function InicioScreen() {
   const restockLabel = english ? 'Restock' : 'Reposición';
   const resumeLabel = english ? 'Resume saved packing list' : 'Reanudar recogida guardada';
   const collectionsLabel = english ? 'Saved packing lists' : 'Recogidas guardadas';
+  const inboxLabel = english ? 'To put away' : 'Por colocar';
+  const inbox = useQuery({
+    queryKey: ['purchaseInbox', sync.version],
+    enabled: sync.mode === 'online',
+    queryFn: () => uiCall<{ room: { id: string } | null; count: number }>('home_purchase_inbox', {}),
+  });
+  const intake = inbox.data;
   const savedCollection = useQuery({ queryKey: ['packingProgress'], enabled: sync.mode === 'online', queryFn: listPackingProgress });
   const collections = savedCollection.data?.collections ?? [];
   const where = sync.base === null ? 'En este dispositivo' : sync.mode === 'online' ? 'Sincronizado con el ordenador' : sync.mode === 'demo' ? 'Casa de ejemplo: solo en este navegador' : sync.mode === 'connecting' ? 'Conectando con el ordenador…' : 'Sin conexión con el ordenador';
@@ -94,6 +102,14 @@ export default function InicioScreen() {
           </View>
           <View style={[styles.main, width >= 850 && styles.mainWide]}>
             <View style={styles.primaryColumn}>
+              {intake?.room && intake.count > 0 ? (
+                <Pressable accessibilityRole="button" accessibilityLabel={inboxLabel} style={styles.addAction}
+                  onPress={() => router.push({ pathname: '/(tabs)/search', params: { scope: intake.room!.id, kind: 'room' } })}>
+                  <Ionicons name="file-tray-outline" size={23} color={colors.accent} />
+                  <Text style={styles.addText}>{inboxLabel + ' (' + intake.count + ')'}</Text>
+                  <Ionicons name="arrow-forward" size={17} color={colors.textDim} />
+                </Pressable>
+              ) : null}
               <View style={styles.sectionTop}><Text style={styles.sectionTitle}>Tus espacios</Text><Pressable onPress={() => router.push('/(tabs)/plan')}><Text style={styles.link}>Ver plano →</Text></Pressable></View>
               {rooms.length ? <View style={styles.rooms}>{rooms.slice(0, 8).map(({ room, label }) => <Pressable key={room.id} accessibilityRole="button" style={styles.roomRow} onPress={() => router.push(`/room/${room.id}`)}><View style={styles.roomIcon}><Ionicons name="grid-outline" size={20} color={colors.accent} /></View><View style={{ flex: 1 }}><Text style={styles.roomName}>{room.name}</Text>{label !== room.name ? <Text style={styles.roomLocation}>{label}</Text> : null}</View><Ionicons name="chevron-forward" size={17} color={colors.textDim} /></Pressable>)}</View> : <Text style={styles.hint}>Aún no hay habitaciones. Añade una desde el plano.</Text>}
               <Pressable accessibilityRole="button" style={styles.addAction} onPress={() => router.push('/add')}><Ionicons name="add-circle" size={23} color={colors.accent} /><Text style={styles.addText}>Guardar un objeto</Text><Ionicons name="arrow-forward" size={17} color={colors.accent} /></Pressable>

@@ -1173,13 +1173,34 @@ def t_maint_templates(ctx: Ctx, a: dict[str, Any]) -> dict[str, Any]:
 
 
 # ====================================================================== purchases
+def _find_purchase_inbox(ctx: Ctx) -> Optional[dict[str, Any]]:
+    rooms = ctx.store.alive("rooms")
+    return next((room for room in rooms if room.get("purchase_inbox")), None) or next(
+        (room for room in rooms if MT.fold(room.get("name")) == MT.fold(INBOX_ROOM)), None
+    )
+
+
+def t_purchase_inbox(ctx: Ctx, a: dict[str, Any]) -> dict[str, Any]:
+    with ctx.store.lock:
+        room = _find_purchase_inbox(ctx)
+        if room is None:
+            return {"room": None, "count": 0, "items": []}
+        items = [{"id": item["id"], "name": item["name"], "uri": address("item", item["id"])}
+                 for item in ctx.store.alive("items") if item.get("room_id") == room["id"]]
+        items.sort(key=lambda item: (MT.fold(item["name"]), item["id"]))
+        return {"room": {"id": room["id"], "name": room["name"], "uri": address("room", room["id"])},
+                "count": len(items), "items": items}
+
+
 def _inbox_room(ctx: Ctx) -> str:
     """The «Por colocar» room: where a bought thing waits until the user decides its place. Made on first use, to the right of the
     other rooms of the first floor of the first home."""
-    rooms = ctx.store.alive("rooms")
-    found = next((r for r in rooms if MT.fold(r.get("name")) == MT.fold(INBOX_ROOM)), None)
+    found = _find_purchase_inbox(ctx)
     if found:
+        if not found.get("purchase_inbox"):
+            ctx.store.put("rooms", {**found, "purchase_inbox": True})
         return found["id"]
+    rooms = ctx.store.alive("rooms")
     homes = sorted(ctx.store.alive("homes"), key=lambda r: r.get("created_at") or 0)
     floors = [f for f in ctx.store.alive("floors") if homes and f.get("home_id") == homes[0]["id"]]
     if not floors:
@@ -1188,7 +1209,7 @@ def _inbox_room(ctx: Ctx) -> str:
     floor = sorted(floors, key=lambda f: (f.get("level_index") or 0, f.get("created_at") or 0))[0]
     right = max([int((r.get("x_cm") or 0) + (r.get("width_cm") or 0)) for r in rooms if r.get("floor_id") == floor["id"]] or [-50])
     room = ctx.store.put("rooms", {"id": str(uuid.uuid4()), "floor_id": floor["id"], "name": INBOX_ROOM, "kind": None, "color": None, "shape": "rect",
-                                   "x_cm": right + 50, "y_cm": 0, "width_cm": 200, "height_cm": 150, "rotation": 0, "points_json": None,
+                                   "x_cm": right + 50, "y_cm": 0, "width_cm": 200, "height_cm": 150, "rotation": 0, "points_json": None, "purchase_inbox": True,
                                    "created_at": ctx.now_ms()})
     return room["id"]
 
@@ -1205,7 +1226,8 @@ def _purchase_place(ctx: Ctx, room: str, place: str) -> tuple[dict[str, Any], st
             if exc.code not in ("not_found", "ambiguous"):
                 raise
             warning = f"{exc.message} {exc.hint}".strip()
-    return {"room_id": _inbox_room(ctx), "container_id": None}, "inbox", warning
+    with ctx.store.lock:
+        return {"room_id": _inbox_room(ctx), "container_id": None}, "inbox", warning
 
 
 def _purchase_existing(ctx: Ctx, source_ref: str, name: str) -> Optional[dict[str, Any]]:
@@ -1571,6 +1593,10 @@ TOOLS: list[Tool] = [
          _obj({"name": S("Object name."), "location": LOCATION, "quantity": I("Units (default 1).", minimum=0), "note": S("Free text."),
                "tags": {"type": "array", "items": {"type": "string"}, "description": "Tag names; new ones are created."}, "favorite": B("Mark as favorite.")},
               ("name", "location")), False, t_add_item),
+    Tool("home_purchase_inbox", _d("List items waiting to be put away after purchase.",
+                                    "Returns the intake room and item addresses. Move items by ID with home_move_items.",
+                                    "compras por colocar, objetos pendientes de guardar, purchase inbox"),
+         _obj({}), True, t_purchase_inbox),
     Tool("item_add_from_purchase", _d("File something that was bought: name, price, shop, date, warranty paper, origin. Registrar una compra.",
                                       "Called by the other Hoards when a purchase arrives. Without room/place it goes to the «Por colocar» room; a place that "
                                       "does not resolve does too (see warning). Idempotent by source_ref and name. Returns the object id and its link.",
