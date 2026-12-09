@@ -13,7 +13,7 @@ import type { PackingKit } from '../src/db/types';
 import { useData } from '../src/db/provider';
 import { normalizeText, rankSearch } from '../src/db/searchUtil';
 import { useSyncStatus } from '../src/db/useSync';
-import { checkKits, checkPacking, deleteKit, getKit, listKits, listPackingProgress, packingProgress, saveKit, type KitSummary, type PackingCheck, type StockReservation } from '../src/features/packingKits';
+import { checkKits, checkPacking, deleteKit, getKit, listKits, listPackingProgress, packingProgress, refreshPackingReservation, saveKit, type KitSummary, type PackingCheck, type StockReservation } from '../src/features/packingKits';
 import { reconcileKitSelection } from '../src/features/kitSelection';
 import { colors, fonts, radius, space } from '../src/theme';
 import { Input, NavRow } from '../src/ui/components';
@@ -175,6 +175,13 @@ export default function KitsScreen() {
       void resume(addressCollection);
     }
   }, [connected, addressCollection]);
+  const refreshReservation = () => run(async () => {
+    if (!collectionId) return;
+    const result = await refreshPackingReservation(collectionId);
+    setReservation(result.progress.reservation ?? null);
+    await saved.refetch();
+    toast(english ? 'Reservation updated' : 'Reserva actualizada');
+  });
   const finishCollection = () => run(async () => {
     if (!collectionId) return;
     await packingProgress({ action: 'clear', collection: collectionId });
@@ -250,7 +257,10 @@ export default function KitsScreen() {
         {line.allocations.map(({item, name: itemName, quantity}) => <NavRow key={item.uri} title={itemName} icon="cube-outline"
           subtitle={`${quantity} ${line.unit}`} onPress={() => router.push({ pathname: '/item/[id]', params: { id: stockRefId(item) } })} />)}
       </View>)}
-      <Action label={english ? 'Finish and release stock' : 'Terminar y liberar existencias'} primary disabled={busy} onPress={finishCollection} />
+      <View style={styles.actions}>
+        <Action label={english ? 'Update reservation' : 'Actualizar reserva'} primary disabled={busy} onPress={refreshReservation} />
+        <Action label={english ? 'Finish and release stock' : 'Terminar y liberar existencias'} disabled={busy} onPress={finishCollection} />
+      </View>
     </View> : null}
     <View style={[styles.columns, width >= 850 && styles.wide]}>
       <View style={[styles.saved, width >= 850 && {width: 245}]}>

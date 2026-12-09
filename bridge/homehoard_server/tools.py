@@ -453,9 +453,11 @@ def t_receive_delivery(ctx: Ctx, args: dict) -> dict:
     return response
 
 
-def _reserved_stock(ctx: Ctx) -> dict[str, Decimal]:
+def _reserved_stock(ctx: Ctx, *, exclude: Optional[str] = None) -> dict[str, Decimal]:
     reserved: dict[str, Decimal] = {}
     for collection in ctx.store.alive("packing_progress"):
+        if collection["id"] == exclude:
+            continue
         for item, amount in collection.get("reservations", {}).items():
             reserved[item] = reserved.get(item, Decimal(0)) + Decimal(str(amount))
     return reserved
@@ -532,6 +534,50 @@ def t_transfer_stock(ctx: Ctx, args: dict) -> dict:
         return response
 
 
+def _reserve_parts(ctx: Ctx, parts: list, location: dict, *, exclude: Optional[str] = None) -> tuple[list, dict, list]:
+    rows = inventory.list_location(location["id"], limit=None)["items"]
+    prior = _reserved_stock(ctx, exclude=exclude)
+    loaned = _loaned_quantities(ctx)
+    stock, remaining = {}, {}
+    for row in rows:
+        item = ctx.store.get("items", row["id"])
+        iid = item["id"]
+        remaining[iid] = _movable_stock(item, loaned, prior) or Decimal(0)
+        identities = {_stock_identity(item), address("item", iid)}
+        card_origin = (ctx.store.get("item_details", iid) or {}).get("source_ref")
+        if card_origin:
+            identities.add(card_origin)
+        for identity in identities:
+            stock.setdefault((identity, _stock_unit(item.get("stock_unit") or "unit")), []).append(item)
+    display, booked, outputs = [], {}, {}
+    for part in parts:
+        source = _handoff_ref(part.get("part_ref") if isinstance(part, dict) else None)
+        line_id = _arg(part, "line_id", str, required=True)
+        unit = _arg(part, "unit", str, required=True)
+        quantity = missing = _positive_quantity(part.get("quantity"))
+        exact = _home_ref_id(source, "item")
+        native = ctx.store.get("items", exact) if exact else None
+        identity = _stock_identity(native) if native else source["uri"]
+        candidates = stock.get((identity, _stock_unit(unit)), [])
+        allocations = []
+        for item in sorted(candidates, key=lambda row: row["id"] != exact):
+            iid = item["id"]
+            take = min(remaining[iid], missing)
+            if not take:
+                continue
+            remaining[iid] -= take
+            missing -= take
+            booked[iid] = booked.get(iid, Decimal(0)) + take
+            outputs[iid] = ref = _stock_ref("item", item)
+            allocations.append({"item": ref, "name": item["name"], "quantity": _stock_number(take)})
+            if not missing:
+                break
+        label = (native or (candidates[0] if candidates else {})).get("name") or unquote(urlsplit(source["uri"]).path.rsplit("/", 1)[-1])
+        display.append({"line_id": line_id, "unit": unit, "reserved": _stock_number(quantity - missing), "missing": _stock_number(missing),
+                        "name": label or line_id, "allocations": allocations})
+    return display, {iid: _stock_number(amount) for iid, amount in booked.items()}, list(outputs.values())
+
+
 def t_reserve_inventory(ctx: Ctx, args: dict) -> dict:
     operation = "reserve_inventory"
     try:
@@ -541,62 +587,37 @@ def t_reserve_inventory(ctx: Ctx, args: dict) -> dict:
                 return saved
             payload = _arg(args, "payload", dict, required=True)
             plan = _handoff_ref(payload.get("plan"))
-            place = _handoff_ref(payload.get("location"))
-            location = _handoff_place(ctx, place)
-            parts = _arg(payload, "parts", list, required=True)
-            rows = inventory.list_location(location["id"], limit=None)["items"]
-            prior = _reserved_stock(ctx)
-            loaned = _loaned_quantities(ctx)
-            stock, remaining = {}, {}
-            for row in rows:
-                item = ctx.store.get("items", row["id"])
-                iid = item["id"]
-                available = _available(row["quantity"], loaned.get(iid, 0))
-                remaining[iid] = max(Decimal(0), Decimal(str(available or 0)) - prior.get(iid, Decimal(0)))
-                identities = {_stock_identity(item), address("item", iid)}
-                card_origin = (ctx.store.get("item_details", iid) or {}).get("source_ref")
-                if card_origin:
-                    identities.add(card_origin)
-                for identity in identities:
-                    stock.setdefault((identity, _stock_unit(item.get("stock_unit") or "unit")), []).append(item)
-            response_lines, display, booked, outputs = [], [], {}, {}
-            for part in parts:
-                source = _handoff_ref(part.get("part_ref") if isinstance(part, dict) else None)
-                line_id = _arg(part, "line_id", str, required=True)
-                unit = _arg(part, "unit", str, required=True)
-                quantity = missing = _positive_quantity(part.get("quantity"))
-                exact = _home_ref_id(source, "item")
-                native = ctx.store.get("items", exact) if exact else None
-                identity = _stock_identity(native) if native else source["uri"]
-                candidates = stock.get((identity, _stock_unit(unit)), [])
-                allocations = []
-                for item in sorted(candidates, key=lambda row: row["id"] != exact):
-                    iid = item["id"]
-                    take = min(remaining[iid], missing)
-                    if not take:
-                        continue
-                    remaining[iid] -= take
-                    missing -= take
-                    booked[iid] = booked.get(iid, Decimal(0)) + take
-                    outputs[iid] = ref = _stock_ref("item", item)
-                    allocations.append({"item": ref, "name": item["name"], "quantity": _stock_number(take)})
-                    if not missing:
-                        break
-                line = {"line_id": line_id, "unit": unit, "reserved": _stock_number(quantity - missing), "missing": _stock_number(missing)}
-                response_lines.append(line)
-                name = (native or (candidates[0] if candidates else {})).get("name") or unquote(urlsplit(source["uri"]).path.rsplit("/", 1)[-1])
-                display.append({**line, "name": name or line_id, "allocations": allocations})
+            location = _handoff_place(ctx, _handoff_ref(payload.get("location")))
+            lines, booked, outputs = _reserve_parts(ctx, _arg(payload, "parts", list, required=True), location)
             collection = {"id": key, "name": payload.get("label") or unquote(urlsplit(plan["uri"]).path.rsplit("/", 1)[-1]),
                           "created_at": ctx.now_ms(), "updated_at": ctx.now_ms(),
-                          "reservation": {"plan": plan, "place": place, "place_name": location["path"], "lines": display},
-                          "reservations": {iid: _stock_number(amount) for iid, amount in booked.items()}}
+                          "reservation": {"plan": plan, "place": _location_ref(ctx, location), "place_name": location["path"], "lines": lines},
+                          "reservations": booked}
             response = {"status": "done", "request_id": args["request_id"], "result": _stock_ref("collection", collection),
-                        "outputs": list(outputs.values()), "details": {"lines": response_lines}}
+                        "outputs": outputs, "details": {"lines": [{k: line[k] for k in ("line_id", "reserved", "missing", "unit")}
+                                                                  for line in lines]}}
             receipt = _handoff_record(ctx, key, operation, args, response)
             ctx.store.merge({"packing_progress": [collection], "family_deliveries": [receipt]}, origin="tool")
     except ToolError as exc:
         return _handoff_failure(args, exc.code)
     return response
+
+
+def t_refresh_reservation(ctx: Ctx, args: dict) -> dict:
+    collection_id = _arg(args, "collection", str, required=True)
+    with ctx.store.lock:
+        progress = ctx.store.get("packing_progress", collection_id)
+        receipt = ctx.store.get("family_deliveries", collection_id)
+        if (not progress or progress.get("deleted_at") is not None or not progress.get("reservation")
+                or not receipt or receipt["operation"] != "reserve_inventory"):
+            raise ToolError("not_found", "La reserva ya no está disponible.")
+        original = receipt["arguments"]["payload"]
+        location = _handoff_place(ctx, original["location"])
+        lines, booked, _ = _reserve_parts(ctx, original["parts"], location, exclude=collection_id)
+        reservation = {**progress["reservation"], "place": _location_ref(ctx, location), "place_name": location["path"], "lines": lines}
+        if reservation != progress["reservation"] or booked != progress["reservations"]:
+            progress = ctx.store.put("packing_progress", {**progress, "reservation": reservation, "reservations": booked})
+        return {"progress": progress, "result": _stock_ref("collection", progress)}
 
 
 def _purchase_call(ctx: Ctx, app: str, tool: str, args: dict) -> dict:
@@ -2172,6 +2193,9 @@ TOOLS: list[Tool] = [
          _handoff_schema(_obj({"shipment": HREF, "lines": {"type": "array", "items": DELIVERY_LINE},
              "received_at": S("Reception time in ISO 8601"), "place": HREF, "label": S("Package name")},
              ("shipment", "lines", "received_at", "place"))), False, t_receive_delivery),
+    Tool("home_refresh_reservation", _d("Recheck an open reservation and allocates stock received since it was created.",
+         "Keep the original handoff receipt and update the open packing list.", "actualizar reserva, comprobar material pendiente"),
+         _obj({"collection": S("Open reservation collection ID")}, ("collection",)), False, t_refresh_reservation),
     Tool("reserve_inventory", _d("Reserve available stock for a plan and report shortages by line.",
          "Opens as a saved packing list, and releases booked stock when finished.", "reservar material, faltantes"),
          _handoff_schema(_obj({"plan": HREF, "parts": {"type": "array", "items": RESERVATION_PART},

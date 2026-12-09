@@ -55,6 +55,8 @@ El servidor de HomeHoard (`python bridge/server.py`, solo en loopback, `127.0.0.
 
 **Listas de equipaje y kits**
 
+- **Actualizar reserva** vuelve a comprobar una recogida abierta y asigna las existencias que han quedado disponibles. Las cantidades reservadas en otras recogidas siguen asignadas a ellas.
+
 - Un plan recibido con `reserve_inventory` abre una recogida guardada con la cantidad reservada, el material que falta y los enlaces a las fichas. Al terminar la recogida se liberan las existencias reservadas.
 - Compara las cantidades pedidas con las existencias registradas (`home_check_list`): los ids repetidos se suman y las faltas se muestran con sus ubicaciones completas. La comprobación lee una instantánea y no cambia nada.
 - Kits reutilizables guardados (`home_kits`), con búsqueda por nombre y notas, que se pueden combinar. Abre **Preparar un kit** (`/kits`) en la web conectada para editarlos y comprobar las existencias. Las marcas temporales de recogida dejan las existencias intactas. Véanse las [listas de equipaje](docs/PACKING_LISTS.md) y la [búsqueda de kits](docs/kits-search.md).

@@ -16,6 +16,29 @@ def handoff(request_id, origin, payload):
 
 
 class HouseholdWorkflowsTest(unittest.TestCase):
+    def test_refresh_reservation_after_a_delivery_preserves_original_response(self):
+        with tempdir() as tmp:
+            app, *_ = make_app(tmp, mirror=False)
+            app.store.merge(sample_records())
+            plan = stock_ref("plan", "demo", app="dantzig")
+            payload = {"plan": plan, "location": stock_ref("container", "redbox"), "parts": [
+                {"line_id": "torch", "part_ref": stock_ref("item", "torch"), "quantity": 4, "unit": "ud"}]}
+            original = handoff("kit-demo", plan, payload)
+            result = tools.call(app.ctx, "reserve_inventory", original)
+            self.assertEqual(result["details"]["lines"][0]["missing"], 3)
+            shipment = stock_ref("shipment", "demo", app="hermes")
+            tools.call(app.ctx, "receive_delivery_lines", handoff("parcel-demo", shipment, {"shipment": shipment,
+                "place": payload["location"], "received_at": "2026-01-02T03:04:05Z", "lines": [
+                    {"line_id": "torch", "item": stock_ref("item", "torch"), "quantity": 2.5, "unit": "ud"}]}))
+            tools.call(app.ctx, "reserve_inventory", handoff("other-plan", plan, {**payload, "parts": [{**payload["parts"][0], "quantity": 1}]}))
+            collection = result["result"]["uri"].rsplit("/", 1)[-1]
+            refresh = tools.call(app.ctx, "home_refresh_reservation", {"collection": collection})
+            line = refresh["progress"]["reservation"]["lines"][0]
+            self.assertEqual((line["reserved"], line["missing"]), (2.5, 1.5))
+            self.assertNotEqual(refresh["result"]["revision"], result["result"]["revision"])
+            self.assertEqual(tools.call(app.ctx, "home_refresh_reservation", {"collection": collection}), refresh)
+            self.assertEqual(tools.call(app.ctx, "reserve_inventory", original), result)
+
     def test_home_overview_links_to_latest_receipt_and_pending_order(self):
         with tempdir() as tmp:
             app, *_ = make_app(tmp, mirror=False)

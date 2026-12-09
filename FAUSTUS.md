@@ -4,6 +4,8 @@ Para localizar un objeto, usa `home_find_item` con su nombre o una descripción 
 
 ## Inventario y existencias
 
+- `home_refresh_reservation` recalcula las cantidades reservadas y pendientes de una recogida abierta a partir del plan original. Devuelve la nueva revisión de la recogida y conserva el justificante original del plan.
+
 - `home_stock_overview` reúne el número de artículos por reponer, el último justificante y los envíos de compra pendientes que muestra Inicio.
 
 - `home_correct_delivery_quantity` aplica la diferencia de una línea del justificante a su ficha de existencias. `home_deliveries` muestra el ajuste y conserva la respuesta original para `family_delivery_get`.

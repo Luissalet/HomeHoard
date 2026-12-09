@@ -66,6 +66,11 @@ export interface PackingProgress {
 
 export interface SavedCollection { progress: PackingProgress | null; check: PackingCheck | null }
 
+export async function refreshPackingReservation(collection: string) {
+  await flushLocal();
+  return uiCall<{ progress: PackingProgress }>('home_refresh_reservation', { collection });
+}
+
 export const packingProgress = (args: Record<string, unknown> = {}) => uiCall<SavedCollection>('home_packing_progress', args);
 
 export interface PackingCollection {
