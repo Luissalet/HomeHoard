@@ -22,7 +22,7 @@ class ToolsTest(unittest.TestCase):
         for name in ("home_find_item", "home_inventory_status", "home_list_location",
                      "home_3d_scene", "home_3d_locate", "home_3d_export", "home_plan_openings"):
             self.assertIn(name, names)
-        self.assertEqual(len(names), 52)
+        self.assertEqual(len(names), 53)
         for t in T.catalog():
             first = t["description"].splitlines()[0]
             self.assertLessEqual(len(first), 110, t["name"])

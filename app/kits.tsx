@@ -5,6 +5,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { FamilyArrival } from '../src/features/FamilyArrival';
 import { FamilyRef } from '../src/features/FamilyRelated';
+import { ReservationPick } from '../src/features/ReservationPick';
 import { stockRefId, stockRefLink } from '../src/features/stockHandoffs';
 import { FamilyDetailState } from '../src/features/FamilyDetailState';
 import { ServerError } from '../src/features/serverApi';
@@ -13,7 +14,7 @@ import type { PackingKit } from '../src/db/types';
 import { useData } from '../src/db/provider';
 import { normalizeText, rankSearch } from '../src/db/searchUtil';
 import { useSyncStatus } from '../src/db/useSync';
-import { checkKits, checkPacking, deleteKit, getKit, listKits, listPackingProgress, packingProgress, refreshPackingReservation, saveKit, type KitSummary, type PackingCheck, type StockReservation } from '../src/features/packingKits';
+import { checkKits, checkPacking, deleteKit, getKit, listKits, listPackingProgress, packingProgress, recordReservationPick, refreshPackingReservation, saveKit, type KitSummary, type PackingCheck, type StockReservation } from '../src/features/packingKits';
 import { reconcileKitSelection } from '../src/features/kitSelection';
 import { colors, fonts, radius, space } from '../src/theme';
 import { Input, NavRow } from '../src/ui/components';
@@ -92,10 +93,10 @@ export default function KitsScreen() {
   };
 
   async function run(work: () => Promise<void>) {
-    if (busy) return;
+    if (busy) return false;
     setBusy(true); setError('');
-    try { await work(); }
-    catch (e) { setError(e instanceof Error ? e.message : 'No se pudo completar la operación.'); }
+    try { await work(); return true; }
+    catch (e) { setError(e instanceof Error ? e.message : 'No se pudo completar la operación.'); return false; }
     finally { setBusy(false); }
   }
   function clearAddress() {
@@ -175,6 +176,13 @@ export default function KitsScreen() {
       void resume(addressCollection);
     }
   }, [connected, addressCollection]);
+  const recordPick = async (index: number, item: string, quantity: number) => {
+    if (!collectionId) return false;
+    return run(async () => {
+      const result = await recordReservationPick(collectionId, index, item, quantity);
+      setReservation(result.progress.reservation ?? null);
+    });
+  };
   const refreshReservation = () => run(async () => {
     if (!collectionId) return;
     const result = await refreshPackingReservation(collectionId);
@@ -251,12 +259,17 @@ export default function KitsScreen() {
         router.push(reservation.place.uri.includes('/container/') ? `/container/${id}` : `/room/${id}`);
       }} />
       <FamilyRef value={stockRefLink(reservation.plan)} style={styles.help} />
-      {reservation.lines.map((line, index) => <View key={`${line.line_id}-${index}`} style={styles.saved}>
-        <Text style={styles.itemName}>{line.name}</Text>
-        <Text style={styles.help}>{english ? 'Reserved' : 'Reservado'} · {line.reserved} {line.unit} · {english ? 'Missing' : 'Falta'} · {line.missing} {line.unit}</Text>
-        {line.allocations.map(({item, name: itemName, quantity}) => <NavRow key={item.uri} title={itemName} icon="cube-outline"
-          subtitle={`${quantity} ${line.unit}`} onPress={() => router.push({ pathname: '/item/[id]', params: { id: stockRefId(item) } })} />)}
-      </View>)}
+      {reservation.lines.map((line, index) => {
+        const picked = reservation.picks?.[index] ?? {};
+        const assigned = new Map(line.allocations.map(slot => [stockRefId(slot.item), slot]));
+        const slotIds = new Set([...assigned.keys(), ...Object.keys(picked)]);
+        return <View key={`${line.line_id}-${index}`} style={styles.saved}>
+          <Text style={styles.itemName}>{line.name}</Text>
+          <Text style={styles.help}>{english ? 'Reserved' : 'Reservado'} · {line.reserved} {line.unit} · {english ? 'Missing' : 'Falta'} · {line.missing} {line.unit}</Text>
+          {[...slotIds].map(id => <ReservationPick key={id} slot={assigned.get(id) ?? picked[id]} unit={line.unit} english={english} busy={busy}
+            allocated={assigned.get(id)?.quantity ?? 0} picked={picked[id]?.quantity ?? 0} onPick={quantity => recordPick(index, id, quantity)} />)}
+        </View>;
+      })}
       <View style={styles.actions}>
         <Action label={english ? 'Update reservation' : 'Actualizar reserva'} primary disabled={busy} onPress={refreshReservation} />
         <Action label={english ? 'Finish and release stock' : 'Terminar y liberar existencias'} disabled={busy} onPress={finishCollection} />

@@ -536,6 +536,7 @@ def t_transfer_stock(ctx: Ctx, args: dict) -> dict:
 
 def _reserve_parts(ctx: Ctx, parts: list, location: dict, *, exclude: Optional[str] = None) -> tuple[list, dict, list]:
     rows = inventory.list_location(location["id"], limit=None)["items"]
+    paths = {row["id"]: row["location"] for row in rows}
     prior = _reserved_stock(ctx, exclude=exclude)
     loaned = _loaned_quantities(ctx)
     stock, remaining = {}, {}
@@ -569,7 +570,7 @@ def _reserve_parts(ctx: Ctx, parts: list, location: dict, *, exclude: Optional[s
             missing -= take
             booked[iid] = booked.get(iid, Decimal(0)) + take
             outputs[iid] = ref = _stock_ref("item", item)
-            allocations.append({"item": ref, "name": item["name"], "quantity": _stock_number(take)})
+            allocations.append({"item": ref, "name": item["name"], "quantity": _stock_number(take), "location": paths[iid]})
             if not missing:
                 break
         label = (native or (candidates[0] if candidates else {})).get("name") or unquote(urlsplit(source["uri"]).path.rsplit("/", 1)[-1])
@@ -603,14 +604,51 @@ def t_reserve_inventory(ctx: Ctx, args: dict) -> dict:
     return response
 
 
+def _open_reservation(ctx: Ctx, collection_id: str) -> dict:
+    progress = ctx.store.get("packing_progress", collection_id)
+    if not progress or progress.get("deleted_at") is not None or not progress.get("reservation"):
+        raise ToolError("not_found", "La reserva ya no está disponible.")
+    return progress
+
+
+def t_pick_reservation(ctx: Ctx, args: dict) -> dict:
+    collection_id = _arg(args, "collection", str, required=True)
+    index = _arg(args, "line_index", int, required=True)
+    item = _arg(args, "item", str, required=True)
+    quantity = args.get("quantity")
+    if not _amount(quantity) or quantity < 0:
+        raise ToolError("invalid", "Indica una cantidad recogida de cero o más.")
+    with ctx.store.lock:
+        progress = _open_reservation(ctx, collection_id)
+        reservation = progress["reservation"]
+        if not 0 <= index < len(reservation["lines"]):
+            raise ToolError("not_found", "La línea de la reserva ya no está disponible.")
+        picks = reservation.get("picks", {})
+        picked = picks.get(str(index), {})
+        allocation = next((entry for entry in reservation["lines"][index]["allocations"]
+                           if _home_ref_id(entry["item"], "item") == item), None)
+        previous = picked.get(item)
+        source = allocation or previous
+        if source is None or quantity > max((allocation or {}).get("quantity", 0), (previous or {}).get("quantity", 0)):
+            raise ToolError("invalid", "La cantidad supera lo asignado en esa ficha.")
+        if quantity == (previous or {}).get("quantity", 0):
+            return {"progress": progress, "result": _stock_ref("collection", progress)}
+        picked = dict(picked)
+        if quantity:
+            picked[item] = {**source, "quantity": quantity}
+        else:
+            picked.pop(item, None)
+        progress = ctx.store.put("packing_progress", {**progress, "reservation": {**reservation, "picks": {**picks, str(index): picked}}})
+        return {"progress": progress, "result": _stock_ref("collection", progress)}
+
+
 def t_refresh_reservation(ctx: Ctx, args: dict) -> dict:
     collection_id = _arg(args, "collection", str, required=True)
     with ctx.store.lock:
-        progress = ctx.store.get("packing_progress", collection_id)
+        progress = _open_reservation(ctx, collection_id)
         receipt = ctx.store.get("family_deliveries", collection_id)
-        if (not progress or progress.get("deleted_at") is not None or not progress.get("reservation")
-                or not receipt or receipt["operation"] != "reserve_inventory"):
-            raise ToolError("not_found", "La reserva ya no está disponible.")
+        if not receipt or receipt["operation"] != "reserve_inventory":
+            raise ToolError("not_found", "No se encuentra el plan original de la reserva.")
         original = receipt["arguments"]["payload"]
         location = _handoff_place(ctx, original["location"])
         lines, booked, _ = _reserve_parts(ctx, original["parts"], location, exclude=collection_id)
@@ -2242,6 +2280,11 @@ TOOLS: list[Tool] = [
          _handoff_schema(_obj({"shipment": HREF, "lines": {"type": "array", "items": DELIVERY_LINE},
              "received_at": S("Reception time in ISO 8601"), "place": HREF, "label": S("Package name")},
              ("shipment", "lines", "received_at", "place"))), False, t_receive_delivery),
+    Tool("home_pick_reservation", _d("Record the quantity picked from one stock allocation in a reservation.",
+         "Sets the picked total for the stock item and reservation line.", "anotar material recogido, recoger reserva"),
+         _obj({"collection": S("Open reservation collection ID"), "line_index": I("Zero-based line index", minimum=0),
+               "item": S("Allocated stock item ID"), "quantity": {"type": "number", "minimum": 0}},
+              ("collection", "line_index", "item", "quantity")), False, t_pick_reservation),
     Tool("home_refresh_reservation", _d("Recheck an open reservation and allocates stock received since it was created.",
          "Keep the original handoff receipt and update the open packing list.", "actualizar reserva, comprobar material pendiente"),
          _obj({"collection": S("Open reservation collection ID")}, ("collection",)), False, t_refresh_reservation),

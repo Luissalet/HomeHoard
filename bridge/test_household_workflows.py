@@ -16,6 +16,26 @@ def handoff(request_id, origin, payload):
 
 
 class HouseholdWorkflowsTest(unittest.TestCase):
+    def test_record_partial_pick_and_keep_it_after_refreshing_reservation(self):
+        with tempdir() as tmp:
+            app, *_ = make_app(tmp, mirror=False)
+            app.store.merge(sample_records())
+            plan = stock_ref("plan", "demo", app="dantzig")
+            location = stock_ref("container", "redbox")
+            original = handoff("pick-demo", plan, {"plan": plan, "location": location, "parts": [
+                {"line_id": "torch", "part_ref": stock_ref("item", "torch"), "quantity": 3, "unit": "ud"}]})
+            reserved = tools.call(app.ctx, "reserve_inventory", original)
+            collection = reserved["result"]["uri"].rsplit("/", 1)[-1]
+            args = {"collection": collection, "line_index": 0, "item": "torch", "quantity": 0.5}
+            picked = tools.call(app.ctx, "home_pick_reservation", args)
+            self.assertEqual(picked["progress"]["reservation"]["picks"]["0"]["torch"]["quantity"], 0.5)
+            self.assertEqual(tools.call(app.ctx, "home_pick_reservation", args), picked)
+            tools.call(app.ctx, "home_update_item", {"item": "torch", "quantity": 3})
+            refresh = tools.call(app.ctx, "home_refresh_reservation", {"collection": collection})["progress"]
+            self.assertEqual(refresh["reservation"]["picks"], picked["progress"]["reservation"]["picks"])
+            self.assertEqual(refresh["reservation"]["lines"][0]["reserved"], 3)
+            self.assertEqual(tools.call(app.ctx, "reserve_inventory", original), reserved)
+
     def test_delivery_history_search_preserves_scope_and_pages_matches(self):
         with tempdir() as tmp:
             app, *_ = make_app(tmp, mirror=False)

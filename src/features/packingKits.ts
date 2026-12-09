@@ -48,12 +48,14 @@ export async function checkKits(kits: string[]) {
   return uiCall<PackingCheck>('home_check_list', {kits});
 }
 
+export type ReservationAllocation = { item: StockRef; name: string; quantity: number; location?: string };
 export interface StockReservation {
+  picks?: Record<string, Record<string, ReservationAllocation>>;
   plan: StockRef;
   place: StockRef;
   place_name: string;
   lines: {line_id: string; name: string; unit: string; reserved: number; missing: number;
-    allocations: {item: StockRef; name: string; quantity: number}[]}[];
+    allocations: ReservationAllocation[]}[];
 }
 
 export interface PackingProgress {
@@ -65,6 +67,9 @@ export interface PackingProgress {
 }
 
 export interface SavedCollection { progress: PackingProgress | null; check: PackingCheck | null }
+
+export const recordReservationPick = (collection: string, line_index: number, item: string, quantity: number) =>
+  uiCall<{ progress: PackingProgress }>('home_pick_reservation', { collection, line_index, item, quantity });
 
 export async function refreshPackingReservation(collection: string) {
   await flushLocal();
