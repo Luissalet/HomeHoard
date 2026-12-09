@@ -5,6 +5,7 @@ import React, { useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { listPackingProgress } from '../../src/features/packingKits';
 import { uiCall } from '../../src/features/serverApi';
+import { listSavedSearches } from '../../src/features/savedSearches';
 import { useData } from '../../src/db/provider';
 import { hasExampleItems, onlyExampleItems } from '../../src/db/demo';
 import { seedInitialHome } from '../../src/db/seed';
@@ -34,6 +35,8 @@ export default function InicioScreen() {
     queryFn: () => uiCall<{ room: { id: string } | null; count: number }>('home_purchase_inbox', {}),
   });
   const intake = inbox.data;
+  const savedSearches = useQuery({ queryKey: ['savedSearches', sync.version], enabled: sync.mode === 'online',
+    queryFn: listSavedSearches, placeholderData: previous => previous });
   const savedCollection = useQuery({ queryKey: ['packingProgress', sync.version], placeholderData: previous => previous, enabled: sync.mode === 'online', queryFn: listPackingProgress });
   const collections = savedCollection.data?.collections ?? [];
   const where = sync.base === null ? 'En este dispositivo' : sync.mode === 'online' ? 'Sincronizado con el ordenador' : sync.mode === 'demo' ? 'Casa de ejemplo: solo en este navegador' : sync.mode === 'connecting' ? 'Conectando con el ordenador…' : 'Sin conexión con el ordenador';
@@ -102,6 +105,19 @@ export default function InicioScreen() {
           </View>
           <View style={[styles.main, width >= 850 && styles.mainWide]}>
             <View style={styles.primaryColumn}>
+              {savedSearches.data?.searches.length ? (
+                <View style={{ gap: space(2) }}>
+                  <Text style={styles.sectionTitle}>{english ? 'Saved searches' : 'Búsquedas guardadas'}</Text>
+                  {savedSearches.data.searches.slice(0, 3).map(search => (
+                    <Pressable key={search.id} accessibilityRole="button" accessibilityLabel={search.name} style={styles.addAction}
+                      onPress={() => router.push({ pathname: '/(tabs)/search', params: { saved: search.id } })}>
+                      <Ionicons name="bookmark-outline" size={22} color={colors.accent} />
+                      <Text style={styles.addText}>{search.name}</Text>
+                      <Ionicons name="arrow-forward" size={17} color={colors.textDim} />
+                    </Pressable>
+                  ))}
+                </View>
+              ) : null}
               {intake?.room && intake.count > 0 ? (
                 <Pressable accessibilityRole="button" accessibilityLabel={inboxLabel} style={styles.addAction}
                   onPress={() => router.push({ pathname: '/(tabs)/search', params: { scope: intake.room!.id, kind: 'room' } })}>

@@ -30,6 +30,7 @@ CASES = [
     ("hoard://homehoard/kit/weekend%20pack", "/kits?kit=weekend%20pack&from=hoard"),
     ("hoard://homehoard/loan/l1", "/loans?loan=l1&from=hoard"),
     ("hoard://homehoard/collection/s1", "/kits?collection=s1&from=hoard"),
+    ("hoard://homehoard/search/s1", "/search?saved=s1&from=hoard"),
 ]
 NOT_LINKED = ["hoard://homehoard/warranty/w1"]
 

@@ -145,3 +145,17 @@ class HouseholdWorkflowsTest(unittest.TestCase):
             self.assertEqual(papers["documents"][0]["uri"], "hoard://kafka/document/d_manual")
             self.assertEqual((hits["results"][0]["uri"], hits["results"][0]["locator"]),
                              (papers["documents"][0]["uri"], "page:2"))
+
+    def test_saved_search_keeps_filters_and_a_direct_address(self):
+        with tempdir() as tmp:
+            app, *_ = make_app(tmp, mirror=False)
+            app.store.merge(sample_records(), origin="app")
+            filters = {"action": "save", "search": "tools-demo", "name": "Tools", "query": "torch",
+                       "tags": ["electric"], "scope": "redbox"}
+            saved = tools.call(app.ctx, "home_saved_searches", filters)["search"]
+            self.assertEqual(saved["uri"], "hoard://homehoard/search/tools-demo")
+            self.assertEqual((saved["query"], saved["tags"], saved["scope"], saved["kind"]),
+                             ("torch", ["electric"], "redbox", "container"))
+            self.assertEqual(tools.call(app.ctx, "home_saved_searches", {"action": "get", "search": "tools-demo"})["search"], saved)
+            tools.call(app.ctx, "home_saved_searches", {"action": "remove", "search": "tools-demo"})
+            self.assertEqual(tools.call(app.ctx, "home_saved_searches", {})["searches"], [])

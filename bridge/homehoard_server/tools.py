@@ -345,6 +345,37 @@ def t_stocktake(ctx: Ctx, a: dict[str, Any]) -> dict[str, Any]:
                 "updated": [row["id"] for row in changes], "missing": [rid for rid in counts if rid not in rows]}
 
 
+def t_saved_searches(ctx: Ctx, a: dict[str, Any]) -> dict[str, Any]:
+    action = _arg(a, "action", str, "list")
+    with ctx.store.lock:
+        if action == "list":
+            rows = sorted(ctx.store.alive("saved_searches"), key=lambda row: (-row["updated_at"], row["id"]))
+            return {"searches": [{**row, "uri": address("search", row["id"])} for row in rows]}
+
+        rid = _arg(a, "search", str, "")
+        if action == "save":
+            tags = _arg(a, "tags", list, [])
+            if any(not isinstance(tag, str) for tag in tags):
+                raise ToolError("invalid", "Indica los identificadores de las etiquetas.")
+            scope = _arg(a, "scope", str, "")
+            place = _resolve_location(ctx, scope) if scope else None
+            row = ctx.store.put("saved_searches", {"id": rid or str(uuid.uuid4()),
+                "name": _arg(a, "name", str, required=True), "query": _arg(a, "query", str, ""),
+                "tags": list(dict.fromkeys(tags)), "scope": place["id"] if place else None,
+                "kind": place["kind"] if place else None, "deleted_at": None})
+            return {"search": {**row, "uri": address("search", row["id"])}}
+
+        current = ctx.store.get("saved_searches", rid)
+        current = current if current and current.get("deleted_at") is None else None
+        if action == "get":
+            return {"search": {**current, "uri": address("search", rid)} if current else None}
+        if action == "remove":
+            if current:
+                ctx.store.put("saved_searches", {**current, "deleted_at": ctx.now_ms()})
+            return {"removed": bool(current)}
+    raise ToolError("invalid", "Acción de búsqueda guardada desconocida.")
+
+
 def _loaned_quantities(ctx: Ctx) -> dict[str, int]:
     totals: dict[str, int] = {}
     for loan in ctx.store.alive("item_loans"):
@@ -1676,6 +1707,12 @@ TOOLS: list[Tool] = [
                               "recuento de existencias, revisar inventario, count stock"),
          _obj({"location": LOCATION, "counts": {"type": "object", "additionalProperties": I("Physically counted units", minimum=0)}},
               ("location",)), False, t_stocktake),
+    Tool("home_saved_searches", _d("Keep reusable inventory searches and their direct addresses.",
+                                   "Save a search by name with its text, tag IDs and optional location. List, get or remove saved searches by ID.",
+                                   "búsquedas guardadas, filtros, saved inventory searches"),
+         _obj({"action": S("Operation", enum=["list", "get", "save", "remove"]), "search": S("Saved search ID"),
+               "name": S("Search name"), "query": S("Search text"), "scope": LOCATION,
+               "tags": {"type": "array", "items": S("Tag ID")}}), False, t_saved_searches),
     Tool("home_update_item", _d("Change an object: name, quantity, note, place, tags, favorite. Editar un objeto del inventario.",
                                 "Only the fields given change; tags replace the object's tags. Returns the new state.",
                                 "cambia el nombre, ahora tengo 3, quita la etiqueta, marca como favorito"),

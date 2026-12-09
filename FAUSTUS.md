@@ -1,6 +1,6 @@
 # HomeHoard en Faustus
 
-Para localizar un objeto, usa `home_find_item` con su nombre o una descripción breve. Para saber qué hay en una ubicación, usa `home_list_location`. Cita el camino devuelto por la herramienta y abre la ficha por su dirección de la familia cuando esté disponible.
+Para localizar un objeto, usa `home_find_item` con su nombre o una descripción breve. Para saber qué hay en una ubicación, usa `home_list_location`. Cita el camino devuelto por la herramienta y abre la ficha por su dirección de la familia cuando esté disponible. `home_saved_searches` guarda búsquedas con texto, etiquetas y ubicación opcional. Se pueden abrir por su dirección desde Buscar e Inicio.
 
 ## Inventario y existencias
 
