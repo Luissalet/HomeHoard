@@ -55,3 +55,20 @@ class HouseholdWorkflowsTest(unittest.TestCase):
             item = remember.call_args.args[0]
             self.assertEqual(item["meta"], {"brand": "Example", "model": "D4"})
             self.assertEqual(relate.call_args.args[:2], (item["uri"], "hoard://kafka/document/manual-demo"))
+
+    def test_attach_a_document_found_in_memory_as_an_item_warranty(self):
+        with tempdir() as tmp:
+            app, *_ = make_app(tmp, mirror=False)
+            app.store.merge(sample_records(), origin="app")
+            uri = "hoard://kafka/document/paper-demo"
+            answer = {"ok": True, "result": {"hits": [{"uri": uri, "title": "Synthetic warranty"}]}}
+            with patch.object(tools.fam_know, "recall", return_value=answer) as recall:
+                found = tools.call(app.ctx, "home_memory_documents", {"item": "washer"})
+            self.assertEqual(found["documents"], [{"uri": uri, "title": "Synthetic warranty"}])
+            self.assertEqual(recall.call_args.kwargs["source_app"], "kafka")
+            args = {"item": "washer", "action": "attach", "uri": uri, "warranty": True}
+            tools.call(app.ctx, "home_memory_documents", args)
+            tools.call(app.ctx, "home_memory_documents", args)
+            detail = tools.details_of(app.ctx, "washer")
+            self.assertEqual(detail["kafka_doc_ids"], ["paper-demo"])
+            self.assertEqual(detail["warranty_ref"], uri)

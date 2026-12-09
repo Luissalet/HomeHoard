@@ -14,6 +14,7 @@ import { Badge, Segmented } from '../ui/form';
 import { useToast } from '../ui/ToastProvider';
 import { SheetShell } from './CreateSheets';
 import { formatDay } from './dates';
+import { MemoryPapers } from './MemoryPapers';
 import { warrantyLine } from './ItemCardSection';
 import {
   flushLocal, itemPapers, kafkaDocUrl, kafkaSearch, kafkaUpload, manualSearch, OFFLINE_MESSAGE, pickFileBase64, refreshFromServer,
@@ -148,6 +149,7 @@ export function PapersSection({ itemId, itemName }: { itemId: ID; itemName: stri
             <Button label={busy ? 'Subiendo…' : 'Subir factura / manual'} onPress={() => { if (!busy) void upload(); }} />
           </View>
 
+          <MemoryPapers itemId={itemId} itemName={itemName} />
           <View style={styles.sep} />
           <View style={styles.head}>
             <Ionicons name="book-outline" size={18} color={colors.accent} />

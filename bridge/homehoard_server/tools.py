@@ -428,6 +428,37 @@ def t_publish_appliance(ctx: Ctx, a: dict[str, Any]) -> dict[str, Any]:
     return {"ok": True, "uri": uri, "unlinked": failed}
 
 
+def t_memory_documents(ctx: Ctx, a: dict[str, Any]) -> dict[str, Any]:
+    action = _arg(a, "action", str, "search")
+    item = _resolve_item(ctx, _arg(a, "item", str, required=True))
+    if action == "search":
+        query = _arg(a, "query", str, "") or item["name"]
+        answer = fam_know.recall(query, scope={"sphere": "personal"}, kinds=["document"], source_app="kafka",
+                                 match="all", limit=12, timeout_s=10)
+        if not answer.get("ok"):
+            return {"ok": False, "reason": answer.get("kind"), "documents": []}
+        documents = {}
+        for hit in (answer.get("result") or {}).get("hits", []):
+            uri = hit.get("uri") or ""
+            if KAFKA_DOC_REF.fullmatch(uri) and uri not in documents:
+                documents[uri] = {"uri": uri, "title": hit.get("title") or uri}
+        return {"ok": True, "documents": list(documents.values())}
+    if action == "attach":
+        uri = _arg(a, "uri", str, required=True)
+        doc = KAFKA_DOC_REF.fullmatch(uri)
+        if not doc:
+            raise ToolError("invalid", "Indica la dirección de un documento de la familia.")
+        with ctx.store.lock:
+            current = details_of(ctx, item["id"])
+            ids = list(dict.fromkeys([*current["kafka_doc_ids"], doc[1]]))
+            changes: dict[str, Any] = {"kafka_doc_ids": ids}
+            if _arg(a, "warranty", bool, False):
+                changes["warranty_ref"] = uri
+            save_details(ctx, item["id"], changes)
+        return {"ok": True, "item_uri": address("item", item["id"]), "document_uri": uri}
+    raise ToolError("invalid", "Acción desconocida para los documentos de la memoria.")
+
+
 def _kit_requirements(requests: list[Any]) -> dict[str, int]:
     if not 1 <= len(requests) <= 100:
         raise ToolError("invalid", "requests debe contener entre 1 y 100 objetos {item_id, quantity}.")
@@ -1515,6 +1546,11 @@ TOOLS: list[Tool] = [
                                       "Uses the current name, brand and model plus the linked documents. Can be run again after an edit.",
                                       "publicar aparato, memoria central, appliance memory"),
          _obj({"item": ITEM}, ("item",)), False, t_publish_appliance),
+    Tool("home_memory_documents", _d("Find papers in central memory and attach them to an inventory item.",
+                                       "Search by item name or your own query. Attach a result by URI, optionally as the warranty paper.",
+                                       "vincular manual, documento, memoria central, warranty paper"),
+         _obj({"action": S("Operation", enum=["search", "attach"]), "item": ITEM, "query": S("Search text"),
+               "uri": S("Document URI"), "warranty": B("Use as the warranty paper")}, ("item",)), False, t_memory_documents),
     Tool("home_update_item", _d("Change an object: name, quantity, note, place, tags, favorite. Editar un objeto del inventario.",
                                 "Only the fields given change; tags replace the object's tags. Returns the new state.",
                                 "cambia el nombre, ahora tengo 3, quita la etiqueta, marca como favorito"),
