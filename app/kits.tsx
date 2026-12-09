@@ -35,7 +35,7 @@ export default function KitsScreen() {
   const sync = useSyncStatus(), {width} = useWindowDimensions();
   const connected = sync.mode === 'online';
   const english = Intl.DateTimeFormat().resolvedOptions().locale.startsWith('en');
-  const saved = useQuery({ queryKey: ['packingProgress'], enabled: connected, queryFn: listPackingProgress });
+  const saved = useQuery({ queryKey: ['packingProgress', sync.version], placeholderData: previous => previous, enabled: connected, queryFn: listPackingProgress });
   const { kit: addressId, collection, from, resume: resumeParam } =
     useLocalSearchParams<{ kit?: string; collection?: string; from?: string; resume?: string }>();
   const addressCollection = collection || (resumeParam === '1' ? 'active' : undefined);
@@ -81,6 +81,7 @@ export default function KitsScreen() {
     setCheck(null);
     setCollected({});
     setStockChanged(false);
+    setMissingCollection(false);
     setCollectionName(null);
     setCollectionId(null);
     draftCollection.current = null;
@@ -198,6 +199,14 @@ export default function KitsScreen() {
         <Text style={styles.help}>Guarda una lista para un viaje, una reparación o una actividad y encuentra cada objeto antes de salir.</Text></View>
       <Action label="Nuevo kit" onPress={startNew} disabled={busy}/>
     </View>
+    {saved.isError ? (
+      <View style={styles.saved}>
+        <Text accessibilityRole="alert" style={styles.error}>
+          {english ? 'Saved packing lists could not be loaded.' : 'No se han podido cargar las recogidas guardadas.'}
+        </Text>
+        <Action label={english ? 'Retry' : 'Reintentar'} disabled={saved.isFetching} onPress={() => { void saved.refetch(); }} />
+      </View>
+    ) : null}
     {saved.data?.collections.length ? (
       <View style={styles.saved}>
         <Text accessibilityRole="header" style={styles.section}>{english ? 'Saved packing lists' : 'Recogidas guardadas'}</Text>
@@ -300,10 +309,9 @@ export default function KitsScreen() {
         title={collectionName || unnamed}>
         <Text accessibilityRole="header" style={styles.section}>{english ? 'Packing list' : 'Lista de recogida'}</Text>
       </FamilyArrival>
-      {collectionName ? <Text style={styles.itemName}>{collectionName}</Text> : null}
       {check.kits && <Text style={styles.help}>Conjunto de {check.kits.length} {check.kits.length === 1 ? 'kit' : 'kits'}: {check.kits.map(kit => kit.name).join(' · ')}</Text>}
       <Text style={[styles.verdict, {color: check.ready ? colors.good : colors.warn}]}>
-        {!check.totals_complete ? 'El inventario no permite confirmar todas las cantidades.' : check.ready ? `Hay existencias suficientes para ${check.kits ? 'la selección' : 'el kit'}.` : `Falta${check.missing_total === 1 ? '' : 'n'} ${check.missing_total} unidad${check.missing_total === 1 ? '' : 'es'} para completar ${check.kits ? 'la selección' : 'el kit'}.`}
+        {!check.totals_complete ? 'El inventario no permite confirmar todas las cantidades.' : check.ready ? `Hay existencias suficientes para ${collectionId ? 'la recogida' : check.kits ? 'la selección' : 'el kit'}.` : `Falta${check.missing_total === 1 ? '' : 'n'} ${check.missing_total} unidad${check.missing_total === 1 ? '' : 'es'} para completar ${collectionId ? 'la recogida' : check.kits ? 'la selección' : 'el kit'}.`}
       </Text>
       <Text style={styles.help}>Comprobación del inventario · versión {check.inventory_version}. Las marcas de recogida no cambian el inventario.</Text>
       {stockChanged ? <Text style={styles.help}>{english ? 'Stock changed since this list was saved.' : 'Las existencias han cambiado desde que guardaste la lista.'}</Text> : null}

@@ -34,7 +34,7 @@ export default function InicioScreen() {
     queryFn: () => uiCall<{ room: { id: string } | null; count: number }>('home_purchase_inbox', {}),
   });
   const intake = inbox.data;
-  const savedCollection = useQuery({ queryKey: ['packingProgress'], enabled: sync.mode === 'online', queryFn: listPackingProgress });
+  const savedCollection = useQuery({ queryKey: ['packingProgress', sync.version], placeholderData: previous => previous, enabled: sync.mode === 'online', queryFn: listPackingProgress });
   const collections = savedCollection.data?.collections ?? [];
   const where = sync.base === null ? 'En este dispositivo' : sync.mode === 'online' ? 'Sincronizado con el ordenador' : sync.mode === 'demo' ? 'Casa de ejemplo: solo en este navegador' : sync.mode === 'connecting' ? 'Conectando con el ordenador…' : 'Sin conexión con el ordenador';
   const [confirmDemoReset, setConfirmDemoReset] = useState(false);
