@@ -16,6 +16,21 @@ def handoff(request_id, origin, payload):
 
 
 class HouseholdWorkflowsTest(unittest.TestCase):
+    def test_delivery_line_links_distinguish_two_lines_for_the_same_item(self):
+        with tempdir() as tmp:
+            app, *_ = make_app(tmp, mirror=False)
+            app.store.merge(sample_records())
+            shipment = stock_ref("shipment", "same-item", app="hermes")
+            request = handoff("same-item-lines", shipment, {"shipment": shipment, "received_at": "2026-01-02T03:04:05Z",
+                "place": stock_ref("container", "redbox"), "lines": [{"line_id": str(i), "item": stock_ref("item", "torch"),
+                                                                          "quantity": quantity, "unit": "ud"}
+                                                                         for i, quantity in enumerate((1, 2))]})
+            original = tools.call(app.ctx, "receive_delivery_lines", request)
+            receipt = original["result"]["locator"].split(":", 1)[1]
+            entry = tools.call(app.ctx, "home_deliveries", {"receipt": receipt})["deliveries"][0]
+            self.assertEqual(entry["line_refs"], [{**original["result"], "locator": f"delivery:{receipt}:line:{i}"} for i in range(2)])
+            self.assertEqual(tools.call(app.ctx, "receive_delivery_lines", request), original)
+
     def test_reconcile_multiple_delivery_lines_and_link_only_paid_items(self):
         with tempdir() as tmp:
             app, *_ = make_app(tmp, mirror=False)

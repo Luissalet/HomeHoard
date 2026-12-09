@@ -8,6 +8,7 @@ export type HandoffResult<T> = HandoffDone<T> | { status: 'failed'; request_id: 
 export type Delivery = {
   id: string;
   ref: StockRef;
+  line_refs: StockRef[];
   shipment: StockRef;
   place: StockRef;
   place_name: string;
@@ -17,6 +18,10 @@ export type Delivery = {
   adjustments: Record<string, number>;
   response: HandoffDone<{ applied: QuantityLine[] }>;
 };
+
+export function receiptLineIndex(value?: string): number | undefined {
+  return value !== undefined && /^\d+$/.test(value) ? Number(value) : undefined;
+}
 
 export const stockRefId = (ref: StockRef) => decodeURIComponent(ref.uri.split('/').at(-1) ?? '');
 export const stockRefLink = (ref: StockRef) => `${ref.uri}${ref.locator ? '#' + encodeURIComponent(ref.locator) : ''}`;

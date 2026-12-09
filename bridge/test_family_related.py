@@ -24,6 +24,7 @@ SECRETS = ["SN-99887766", "99887766", "1.299", "1299", "Tienda Demo", "Bosch", "
 
 CASES = [
     ("hoard://homehoard/item/torch", "/item/torch?from=hoard"),
+    ("hoard://homehoard/item/torch#delivery:demo:line:1", "/item/torch?delivery=demo&line=1&from=hoard"),
     ("hoard://homehoard/item/torch#delivery:demo", "/item/torch?delivery=demo&from=hoard"),
     ("hoard://homehoard/restock/demo", "/restock?order=demo&from=hoard"),
     ("hoard://homehoard/delivery/demo", "/deliveries?receipt=demo&from=hoard"),

@@ -19,8 +19,8 @@ const messages = {
 
 type Correction = { status: 'done' | 'item_missing' | 'unknown_stock' | 'failed' } | { status: 'insufficient'; movable: number };
 
-export function DeliveryReceiptLine({ receipt, index, line, name, effective, language }: {
-  receipt: string; index: number; line: QuantityLine; name: string; effective?: number; language: 'es' | 'en';
+export function DeliveryReceiptLine({ receipt, index, line, name, effective, focused, language }: {
+  receipt: string; index: number; line: QuantityLine; name: string; effective?: number; focused?: boolean; language: 'es' | 'en';
 }) {
   const t = messages[language];
   const [value, setValue] = useState<string | null>(null);
@@ -50,9 +50,9 @@ export function DeliveryReceiptLine({ receipt, index, line, name, effective, lan
   const result = save.data;
   const problem = result?.status === 'insufficient' ? `${t.insufficient} · ${measure(result.movable)}`
     : result?.status === 'item_missing' ? t.missing : save.isError || (result && result.status !== 'done') ? t.error : null;
-  return <View style={styles.line}>
+  return <View style={[styles.line, focused && styles.focused]}>
     <NavRow icon="cube-outline" title={name} subtitle={corrected ? `${t.adjusted} · ${measure(received)}` : measure(received)}
-      onPress={() => router.push({ pathname: '/item/[id]', params: { id: item, delivery: receipt } })} />
+      onPress={() => router.push({ pathname: '/item/[id]', params: { id: item, delivery: receipt, line: String(index) } })} />
     {corrected ? <Text style={styles.detail}>{t.original} · {measure(line.quantity)}</Text> : null}
     {value === null ? <Button label={t.correct} variant="ghost" onPress={() => { save.reset(); setValue(String(received)); }} /> : <>
       <Text style={styles.detail}>{t.quantity} · {line.unit}</Text>
@@ -67,6 +67,7 @@ export function DeliveryReceiptLine({ receipt, index, line, name, effective, lan
 
 const styles = StyleSheet.create({
   line: { gap: space(2), paddingBottom: space(3), borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
+  focused: { borderWidth: 1, borderColor: colors.accent, borderRadius: space(3), padding: space(2) },
   detail: { color: colors.textDim, fontSize: 14 },
   error: { color: colors.danger, fontSize: 14 },
 });

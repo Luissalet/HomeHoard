@@ -94,6 +94,7 @@
       {"v": 1, "tool": "receive_delivery_lines", "accepts": ["hermes/shipment"], "result_kind": "homehoard/item"}
     ],
     "open": [
+      {"uri": "hoard://homehoard/item/{id}", "locator": "delivery:{receipt}:line:{line}", "path": "/item/{id}?delivery={receipt}&line={line}&from=hoard"},
       {"uri": "hoard://homehoard/item/{id}", "locator": "delivery:{receipt}", "path": "/item/{id}?delivery={receipt}&from=hoard"},
       {"uri": "hoard://homehoard/item/{id}", "path": "/item/{id}?from=hoard"},
       {"uri": "hoard://homehoard/restock/{id}", "path": "/restock?order={id}&from=hoard"},

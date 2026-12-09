@@ -10,7 +10,7 @@ import { DeliveryReceiptLine } from '../src/features/DeliveryReceiptLine';
 import { itemUri } from '../src/features/familyUri';
 import { LocationPicker, type LocationValue } from '../src/features/LocationPicker';
 import { flushLocal, refreshFromServer, uiCall } from '../src/features/serverApi';
-import { stockDeliveries, stockRefId, stockRefLink, type HandoffResult, type QuantityLine } from '../src/features/stockHandoffs';
+import { receiptLineIndex, stockDeliveries, stockRefId, stockRefLink, type HandoffResult, type QuantityLine } from '../src/features/stockHandoffs';
 import { colors, fonts, space } from '../src/theme';
 import { Button, Input, NavRow } from '../src/ui/components';
 
@@ -38,7 +38,8 @@ type ItemChoice = { id: string; name: string; updated_at: number; location?: str
 const toAmount = (value: string) => Number(value.replace(',', '.'));
 
 export default function DeliveriesScreen() {
-  const { item, receipt, receive, location } = useLocalSearchParams<{ item?: string; receipt?: string; receive?: string; location?: string }>();
+  const { item, receipt, receive, location, line } = useLocalSearchParams<{ item?: string; receipt?: string; receive?: string; location?: string; line?: string }>();
+  const focusedLine = receiptLineIndex(line);
   const language = Intl.DateTimeFormat().resolvedOptions().locale.startsWith('en') ? 'en' : 'es';
   const t = text[language];
   const router = useRouter();
@@ -185,11 +186,12 @@ export default function DeliveriesScreen() {
           }} />
           {!selected.shipment.uri.startsWith('hoard://homehoard/receiving/') ? <FamilyRef value={stockRefLink(selected.shipment)} style={styles.detail} /> : null}
           <Button label={t.reconcile} variant="ghost" onPress={() => router.push({ pathname: '/purchase-reconciliation', params: { receipt: selected.id } })} />
-          {selected.response.details.applied.map((line, index) => {
-            const id = stockRefId(line.item);
-            return <DeliveryReceiptLine key={`${selected.id}-${index}`} line={line} index={index} receipt={selected.id}
-              name={selected.item_names[id] || id} effective={selected.adjustments?.[index]} language={language} />;
-          })}
+          {selected.response.details.applied.map((line, index) => ({ line, index }))
+            .sort((a, b) => Number(b.index === focusedLine) - Number(a.index === focusedLine)).map(({ line, index }) => {
+              const id = stockRefId(line.item);
+              return <DeliveryReceiptLine key={`${selected.id}-${index}`} line={line} index={index} receipt={selected.id}
+                name={selected.item_names[id] || id} effective={selected.adjustments?.[index]} focused={index === focusedLine} language={language} />;
+            })}
         </View> : visible.length ? <>
           <Text style={styles.name}>{t.history}</Text>
           {visible.map(entry => <NavRow key={entry.id} title={entry.label || t.received} subtitle={entry.place_name} icon="cube-outline"

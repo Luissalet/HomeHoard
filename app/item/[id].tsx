@@ -18,9 +18,10 @@ import { colors, space } from '../../src/theme';
 import { Button } from '../../src/ui/components';
 import { useToast } from '../../src/ui/ToastProvider';
 import { purchaseReceipts } from '../../src/features/stockHandoffs';
+import { ItemDeliveryContext } from '../../src/features/ItemDeliveryContext';
 
 export default function ItemScreen() {
-  const { id, from, delivery } = useLocalSearchParams<{ id: string; from?: string; delivery?: string }>();
+  const { id, from, delivery, line } = useLocalSearchParams<{ id: string; from?: string; delivery?: string; line?: string }>();
   const english = Intl.DateTimeFormat().resolvedOptions().locale.startsWith('en');
   const data = useData();
   const router = useRouter();
@@ -122,8 +123,7 @@ export default function ItemScreen() {
         <FamilyRelatedJump count={relatedCount} />
       </FamilyArrival>
 
-      {delivery ? <Button label={english ? 'Open the delivery receipt' : 'Abrir el justificante de recepción'} variant="ghost"
-        onPress={() => router.push({ pathname: '/deliveries', params: { receipt: delivery } })} /> : null}
+      {delivery ? <ItemDeliveryContext item={id} receipt={delivery} line={line} english={english} /> : null}
       {item.stock_unit ? <Text style={{ color: colors.textDim, marginBottom: space(2) }}>
         {english ? 'Stock recorded in' : 'Existencias registradas en'} {item.stock_unit}
       </Text> : null}
@@ -157,7 +157,7 @@ export default function ItemScreen() {
           onPress={() => router.push({ pathname: '/deliveries', params: { item: id, receive: '1' } })} />
         <Button label={reconciliations.data?.reconciliations.length
           ? (english ? 'Purchase reconciliations' : 'Compras conciliadas') : (english ? 'Reconcile purchase' : 'Conciliar compra')} variant="ghost"
-          onPress={() => router.push({ pathname: '/purchase-reconciliation', params: { item: id, receipt: delivery } })} />
+          onPress={() => router.push({ pathname: '/purchase-reconciliation', params: { item: id, receipt: delivery, line } })} />
         <ItemCardSection itemId={id} />
         <PapersSection itemId={id} itemName={item.name} />
         <PublishAppliance itemId={id} />

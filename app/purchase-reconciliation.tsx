@@ -7,7 +7,7 @@ import { useData } from '../src/db/provider';
 import { useSyncStatus } from '../src/db/useSync';
 import { itemUri, isFamilyRef } from '../src/features/familyUri';
 import { flushLocal, openFamilyPaper as openFamilyReference, uiCall } from '../src/features/serverApi';
-import { purchaseReceipts, stockDeliveries, stockRefId, type HandoffResult, type PurchaseResult, type StockRef } from '../src/features/stockHandoffs';
+import { purchaseReceipts, receiptLineIndex, stockDeliveries, stockRefId, type HandoffResult, type PurchaseResult, type StockRef } from '../src/features/stockHandoffs';
 import { colors, fonts, space } from '../src/theme';
 import { Button, Input, NavRow } from '../src/ui/components';
 
@@ -41,7 +41,7 @@ const currencyScale = (currency: string) => 10 ** (money(currency).resolvedOptio
 const minorLabel = (amount: number, currency: string) => money(currency).format(amount / currencyScale(currency));
 
 export default function PurchaseReconciliationScreen() {
-  const { item, receipt } = useLocalSearchParams<{ item?: string; receipt?: string }>();
+  const { item, receipt, line } = useLocalSearchParams<{ item?: string; receipt?: string; line?: string }>();
   const english = Intl.DateTimeFormat().resolvedOptions().locale.startsWith('en');
   const language = english ? 'en' : 'es';
   const t = text[language];
@@ -71,7 +71,9 @@ export default function PurchaseReconciliationScreen() {
     queryFn: () => uiCall<{ choices: Choice[] }>('home_purchase_choices', { kind, query: appliedSearch }) });
   const parcel = delivery.data?.deliveries[0];
   const received = parcel?.response.details.applied ?? [];
-  const deliveredIndex = received.findIndex(line => stockRefId(line.item) === item);
+  const selectedIndex = receiptLineIndex(line);
+  const deliveredIndex = selectedIndex !== undefined && received[selectedIndex] && stockRefId(received[selectedIndex].item) === item
+    ? selectedIndex : received.findIndex(line => stockRefId(line.item) === item);
   const deliveredLine = received[deliveredIndex];
   const deliveredAmount = parcel?.adjustments?.[deliveredIndex] ?? deliveredLine?.quantity;
   const parcelLines = received.map((line, index) => ({ index, line_id: line.line_id, item: line.item, unit: line.unit,

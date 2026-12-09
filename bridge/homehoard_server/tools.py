@@ -825,9 +825,13 @@ def t_deliveries(ctx: Ctx, args: dict) -> dict:
     rows.sort(key=lambda row: (row["received_at"], row["id"]), reverse=True)
     page = rows[offset:offset + max(1, limit)] if limit is not None else rows[offset:]
     fields = ("id", "shipment", "place", "place_name", "received_at", "item_names", "label", "response")
-    return {"deliveries": [{**{field: row[field] for field in fields}, "adjustments": row.get("adjustments", {}),
-                            "ref": _stock_ref("delivery", row)} for row in page],
-            "total": len(rows), "has_more": offset + len(page) < len(rows)}
+    values = []
+    for row in page:
+        lines = row["response"]["details"]["applied"]
+        links = [{**line["item"], "locator": f"delivery:{row['id']}:line:{i}"} for i, line in enumerate(lines)]
+        values.append({**{field: row[field] for field in fields}, "adjustments": row.get("adjustments", {}),
+                       "ref": _stock_ref("delivery", row), "line_refs": links})
+    return {"deliveries": values, "total": len(rows), "has_more": offset + len(page) < len(rows)}
 
 
 # ====================================================================== inventory
