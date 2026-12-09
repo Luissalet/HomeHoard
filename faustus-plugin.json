@@ -95,7 +95,8 @@
       {"uri": "hoard://homehoard/container/{id}", "path": "/container/{id}?from=hoard"},
       {"uri": "hoard://homehoard/task/{id}", "path": "/maintenance?task={id}&from=hoard"},
       {"uri": "hoard://homehoard/kit/{id}", "path": "/kits?kit={id}&from=hoard"},
-      {"uri": "hoard://homehoard/loan/{id}", "path": "/loans?loan={id}&from=hoard"}
+      {"uri": "hoard://homehoard/loan/{id}", "path": "/loans?loan={id}&from=hoard"},
+      {"uri": "hoard://homehoard/collection/{id}", "path": "/kits?collection={id}&from=hoard"}
     ],
     "copilot": {
       "provider": "faustus",

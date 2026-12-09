@@ -497,8 +497,8 @@ def t_loan_contact(ctx: Ctx, a: dict[str, Any]) -> dict[str, Any]:
     return {"ok": True, "uri": f"hoard://people/commitment/{quote(commitment_id, safe='')}"}
 
 
-def _kit_requirements(requests: list[Any]) -> dict[str, int]:
-    if not 1 <= len(requests) <= 100:
+def _kit_requirements(requests: list[Any], *, combined: bool = False) -> dict[str, int]:
+    if not requests or (not combined and len(requests) > 100):
         raise ToolError("invalid", "requests debe contener entre 1 y 100 objetos {item_id, quantity}.")
     required: dict[str, int] = {}
     for request in requests:
@@ -526,24 +526,29 @@ def _kit(ctx: Ctx, ref: str, *, deleted: bool = False, exact: bool = False) -> d
 
 def t_packing_progress(ctx: Ctx, a: dict[str, Any]) -> dict[str, Any]:
     action = _arg(a, "action", str, "get")
+    collection = _arg(a, "collection", str, "") or "active"
     with ctx.store.lock:
-        current = ctx.store.get("packing_progress", "active")
+        if action == "list":
+            rows = sorted(ctx.store.alive("packing_progress"), key=lambda row: (-row["updated_at"], row["id"]))
+            return {"collections": [{"id": row["id"], "name": row["name"], "uri": address("collection", row["id"])}
+                                    for row in rows]}
+        current = ctx.store.get("packing_progress", collection)
         if action == "get":
             if not current or current.get("deleted_at") is not None:
                 return {"progress": None, "check": None}
-            return {"progress": current, "check": t_check_list(ctx, {"requests": current["requests"]})}
+            return {"progress": current, "check": t_check_list(ctx, {"requests": current["requests"]}, combined_snapshot=True)}
         if action == "clear":
             if current and current.get("deleted_at") is None:
                 ctx.store.put("packing_progress", {**current, "deleted_at": ctx.now_ms()})
             return {"progress": None, "check": None}
         if action == "save":
             requests = _arg(a, "requests", list, required=True)
-            required = _kit_requirements(requests)
+            required = _kit_requirements(requests, combined=True)
             collected = _arg(a, "collected", dict, {})
             if any(type(units) is not int or not 0 <= units <= required.get(rid, 0) for rid, units in collected.items()):
                 raise ToolError("invalid", "Indica las unidades recogidas de cada objeto de la lista.")
-            check = t_check_list(ctx, {"requests": requests})
-            record = ctx.store.put("packing_progress", {"id": "active", "name": _arg(a, "name", str, ""),
+            check = t_check_list(ctx, {"requests": requests}, combined_snapshot=True)
+            record = ctx.store.put("packing_progress", {"id": collection, "name": _arg(a, "name", str, ""),
                 "requests": requests, "collected": collected, "availability": {row["item_id"]: row["available"] for row in check["items"]},
                 "deleted_at": None})
             return {"progress": record, "check": check}
@@ -603,7 +608,7 @@ def t_kits(ctx: Ctx, a: dict[str, Any]) -> dict[str, Any]:
         return {"status": "updated" if old else "created", "kit": saved, "uri": address("kit", saved["id"]), "inventory_version": ctx.store.info()["version"]}
 
 
-def t_check_list(ctx: Ctx, a: dict[str, Any]) -> dict[str, Any]:
+def t_check_list(ctx: Ctx, a: dict[str, Any], *, combined_snapshot: bool = False) -> dict[str, Any]:
     if sum(a.get(key) is not None for key in ("kit", "kits", "requests")) != 1:
         raise ToolError("invalid", "Indica requests, kit o kits, exactamente uno de los tres.")
     kit = None
@@ -632,7 +637,7 @@ def t_check_list(ctx: Ctx, a: dict[str, Any]) -> dict[str, Any]:
                 requests = kit["requests"]
             else:
                 requests = _arg(a, "requests", list, required=True)
-            required = _kit_requirements(requests)
+            required = _kit_requirements(requests, combined=combined_snapshot)
         paths = _paths(ctx)
         version = ctx.store.info()["version"]
         loaned = _loaned_quantities(ctx)
@@ -1549,10 +1554,10 @@ TOOLS: list[Tool] = [
                "requests": {"type": "array", "minItems": 1, "maxItems": 100,
                             "items": _obj({"item_id": S("Inventory object ID"), "quantity": I("Required units", minimum=1)}, ("item_id", "quantity"))}}),
          False, t_kits),
-    Tool("home_packing_progress", _d("Save and resume the current packing checklist.",
-                                      "Saves the requested and collected quantities and checks current stock whenever the collection is resumed.",
+    Tool("home_packing_progress", _d("Save, list and resume independent packing checklists.",
+                                      "Each collection keeps its requested and collected quantities and checks current stock on resume. Omitting collection uses the original active checklist.",
                                       "reanudar recogida, packing progress, checklist"),
-         _obj({"action": S("Operation", enum=["get", "save", "clear"]), "name": S("Checklist name"),
+         _obj({"action": S("Operation", enum=["list", "get", "save", "clear"]), "collection": S("Collection ID"), "name": S("Checklist name"),
                "requests": {"type": "array", "items": _obj({"item_id": S("Item ID"), "quantity": I("Requested units")}, ("item_id", "quantity"))},
                "collected": {"type": "object", "additionalProperties": I("Collected units")}}), False, t_packing_progress),
     Tool("home_add_item", _d("Add an object to a room or furniture (path, name or id), with quantity and tags. Guardar objeto nuevo.",

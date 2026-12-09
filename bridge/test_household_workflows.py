@@ -91,3 +91,19 @@ class HouseholdWorkflowsTest(unittest.TestCase):
                 self.assertEqual(remote.call_args.args[1], "commitment_done")
             self.assertEqual(sent["uri"], "hoard://people/commitment/commitment-demo")
             self.assertTrue(app.store.get("item_loans", "l1")["commitment_closed"])
+
+    def test_packing_collections_keep_combined_snapshots_and_finish_independently(self):
+        with tempdir() as tmp:
+            app, *_ = make_app(tmp, mirror=False)
+            app.store.merge(sample_records(), origin="app")
+            requests = [{"item_id": f"demo-{index}", "quantity": 1} for index in range(101)]
+            progress = {"action": "save", "name": "Demo", "requests": requests}
+            tools.call(app.ctx, "home_packing_progress", {**progress, "collection": "combined", "collected": {"demo-0": 1}})
+            tools.call(app.ctx, "home_packing_progress", {**progress, "requests": requests[:1]})
+            listed = tools.call(app.ctx, "home_packing_progress", {"action": "list"})["collections"]
+            self.assertEqual({entry["uri"] for entry in listed}, {"hoard://homehoard/collection/active", "hoard://homehoard/collection/combined"})
+            resumed = tools.call(app.ctx, "home_packing_progress", {"collection": "combined"})
+            self.assertEqual((len(resumed["check"]["items"]), resumed["progress"]["collected"]), (101, {"demo-0": 1}))
+            tools.call(app.ctx, "home_packing_progress", {"action": "clear", "collection": "combined"})
+            self.assertIsNone(tools.call(app.ctx, "home_packing_progress", {"collection": "combined"})["progress"])
+            self.assertEqual(tools.call(app.ctx, "home_packing_progress", {})["progress"]["id"], "active")

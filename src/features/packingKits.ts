@@ -48,6 +48,7 @@ export async function checkKits(kits: string[]) {
 }
 
 export interface PackingProgress {
+  id: string;
   name: string;
   collected: Record<string, number>;
   availability: Record<string, number | null>;
@@ -56,3 +57,11 @@ export interface PackingProgress {
 export interface SavedCollection { progress: PackingProgress | null; check: PackingCheck | null }
 
 export const packingProgress = (args: Record<string, unknown> = {}) => uiCall<SavedCollection>('home_packing_progress', args);
+
+export interface PackingCollection {
+  id: string;
+  name: string;
+  uri: string;
+}
+
+export const listPackingProgress = () => uiCall<{ collections: PackingCollection[] }>('home_packing_progress', { action: 'list' });

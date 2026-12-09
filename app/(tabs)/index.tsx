@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
-import { packingProgress } from '../../src/features/packingKits';
+import { listPackingProgress } from '../../src/features/packingKits';
 import { useData } from '../../src/db/provider';
 import { hasExampleItems, onlyExampleItems } from '../../src/db/demo';
 import { seedInitialHome } from '../../src/db/seed';
@@ -25,7 +25,9 @@ export default function InicioScreen() {
   const loansLabel = english ? 'Loans' : 'Préstamos';
   const restockLabel = english ? 'Restock' : 'Reposición';
   const resumeLabel = english ? 'Resume saved packing list' : 'Reanudar recogida guardada';
-  const savedCollection = useQuery({ queryKey: ['packingProgress'], enabled: sync.mode === 'online', queryFn: () => packingProgress() });
+  const collectionsLabel = english ? 'Saved packing lists' : 'Recogidas guardadas';
+  const savedCollection = useQuery({ queryKey: ['packingProgress'], enabled: sync.mode === 'online', queryFn: listPackingProgress });
+  const collections = savedCollection.data?.collections ?? [];
   const where = sync.base === null ? 'En este dispositivo' : sync.mode === 'online' ? 'Sincronizado con el ordenador' : sync.mode === 'demo' ? 'Casa de ejemplo: solo en este navegador' : sync.mode === 'connecting' ? 'Conectando con el ordenador…' : 'Sin conexión con el ordenador';
   const [confirmDemoReset, setConfirmDemoReset] = useState(false);
   const homesQ = useQuery({ queryKey: ['homes'], queryFn: () => data.listHomes() });
@@ -96,10 +98,12 @@ export default function InicioScreen() {
               {rooms.length ? <View style={styles.rooms}>{rooms.slice(0, 8).map(({ room, label }) => <Pressable key={room.id} accessibilityRole="button" style={styles.roomRow} onPress={() => router.push(`/room/${room.id}`)}><View style={styles.roomIcon}><Ionicons name="grid-outline" size={20} color={colors.accent} /></View><View style={{ flex: 1 }}><Text style={styles.roomName}>{room.name}</Text>{label !== room.name ? <Text style={styles.roomLocation}>{label}</Text> : null}</View><Ionicons name="chevron-forward" size={17} color={colors.textDim} /></Pressable>)}</View> : <Text style={styles.hint}>Aún no hay habitaciones. Añade una desde el plano.</Text>}
               <Pressable accessibilityRole="button" style={styles.addAction} onPress={() => router.push('/add')}><Ionicons name="add-circle" size={23} color={colors.accent} /><Text style={styles.addText}>Guardar un objeto</Text><Ionicons name="arrow-forward" size={17} color={colors.accent} /></Pressable>
               <Pressable accessibilityRole="button" style={styles.addAction} onPress={() => router.push('/kits')}><Ionicons name="bag-handle-outline" size={23} color={colors.accent} /><Text style={styles.addText}>Preparar un kit</Text><Ionicons name="arrow-forward" size={17} color={colors.accent} /></Pressable>
-              {savedCollection.data?.progress ? (
-                <Pressable accessibilityRole="button" accessibilityLabel={resumeLabel} style={styles.addAction} onPress={() => router.push({ pathname: '/kits', params: { resume: '1' } })}>
+              {collections.length ? (
+                <Pressable accessibilityRole="button" accessibilityLabel={collections.length === 1 ? resumeLabel : collectionsLabel}
+                  style={styles.addAction} onPress={() => router.push(collections.length === 1
+                    ? { pathname: '/kits', params: { collection: collections[0].id } } : '/kits')}>
                   <Ionicons name="checkbox-outline" size={23} color={colors.accent} />
-                  <Text style={styles.addText}>{resumeLabel}</Text>
+                  <Text style={styles.addText}>{collections.length === 1 ? resumeLabel : collectionsLabel + ' (' + collections.length + ')'}</Text>
                   <Ionicons name="arrow-forward" size={17} color={colors.textDim} />
                 </Pressable>
               ) : null}
