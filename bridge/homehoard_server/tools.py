@@ -376,6 +376,37 @@ def t_loans(ctx: Ctx, a: dict[str, Any]) -> dict[str, Any]:
     raise ToolError("invalid", "Acción de préstamo desconocida.")
 
 
+def t_restock(ctx: Ctx, a: dict[str, Any]) -> dict[str, Any]:
+    action = _arg(a, "action", str, "list")
+    with ctx.store.lock:
+        item_ref = _arg(a, "item", str, "")
+        item = _resolve_item(ctx, item_ref) if item_ref else None
+        if action == "set":
+            if not item:
+                raise ToolError("invalid", "Indica el objeto que quieres reponer.")
+            minimum = _arg(a, "minimum", int, required=True)
+            if minimum < 0:
+                raise ToolError("invalid", "El mínimo debe ser cero o un número positivo.")
+            ctx.store.put("reorder_levels", {"id": item["id"], "minimum": minimum})
+        elif action != "list":
+            raise ToolError("invalid", "Acción de reposición desconocida.")
+        paths = _paths(ctx)
+        levels = {row["id"]: row["minimum"] for row in ctx.store.alive("reorder_levels")}
+        loaned = _loaned_quantities(ctx)
+        rows = []
+        for rid in ([item["id"]] if item else levels):
+            row = paths["items"].get(rid)
+            if row:
+                available = _available(row.get("quantity", 1), loaned.get(rid, 0))
+                minimum = levels.get(rid, 0)
+                missing = max(0, minimum - available) if available is not None else None
+                if item or missing:
+                    rows.append({"id": rid, "uri": address("item", rid), "name": row["name"], "minimum": minimum,
+                                 "available": available, "missing": missing, "location": _item_path(paths, row)})
+        rows.sort(key=lambda row: (-(row["missing"] or 0), MT.fold(row["name"])))
+        return {"items": rows}
+
+
 def _kit_requirements(requests: list[Any]) -> dict[str, int]:
     if not 1 <= len(requests) <= 100:
         raise ToolError("invalid", "requests debe contener entre 1 y 100 objetos {item_id, quantity}.")
@@ -1455,6 +1486,10 @@ TOOLS: list[Tool] = [
                "loan": S("Loan ID for a return or optional idempotency ID for a new loan"),
                "borrower": S("Borrower"), "quantity": I("Units", minimum=1), "due": S("Optional due date, YYYY-MM-DD"),
                "history": B("Include closed loans"), "operation": S("Optional ID for a retried return")}), False, t_loans),
+    Tool("home_restock", _d("Find inventory shortages and set minimum available stock.",
+                             "Use list for the household shortages, or set a minimum for an item. Zero turns off its reminder.",
+                             "reponer, existencias mínimas, restock, reorder level"),
+         _obj({"action": S("Operation", enum=["list", "set"]), "item": ITEM, "minimum": I("Minimum units", minimum=0)}), False, t_restock),
     Tool("home_update_item", _d("Change an object: name, quantity, note, place, tags, favorite. Editar un objeto del inventario.",
                                 "Only the fields given change; tags replace the object's tags. Returns the new state.",
                                 "cambia el nombre, ahora tengo 3, quita la etiqueta, marca como favorito"),

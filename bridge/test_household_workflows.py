@@ -29,3 +29,14 @@ class HouseholdWorkflowsTest(unittest.TestCase):
             self.assertEqual(resumed["progress"]["collected"], {"torch": 1})
             self.assertEqual(resumed["progress"]["availability"], {"torch": 1})
             self.assertEqual(resumed["check"]["items"][0]["available"], 3)
+
+    def test_restock_only_lists_shortages_and_uses_available_units(self):
+        with tempdir() as tmp:
+            app, *_ = make_app(tmp, mirror=False)
+            app.store.merge(sample_records(), origin="app")
+            tools.call(app.ctx, "home_restock", {"action": "set", "item": "torch", "minimum": 1})
+            self.assertEqual(tools.call(app.ctx, "home_restock", {})["items"], [])
+            tools.call(app.ctx, "home_loans", {"action": "lend", "item": "torch", "borrower": "Demo"})
+            shortage = tools.call(app.ctx, "home_restock", {})["items"][0]
+            self.assertEqual((shortage["available"], shortage["missing"]), (0, 1))
+            self.assertEqual(shortage["uri"], "hoard://homehoard/item/torch")

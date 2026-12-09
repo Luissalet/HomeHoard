@@ -145,6 +145,11 @@ export default function ItemScreen() {
           variant="ghost"
           onPress={() => router.push({ pathname: '/loans', params: { item: id } })}
         />
+        <Button
+          label={Intl.DateTimeFormat().resolvedOptions().locale.startsWith('en') ? 'Minimum stock' : 'Existencias mínimas'}
+          variant="ghost"
+          onPress={() => router.push({ pathname: '/restock', params: { item: id } })}
+        />
         <MaintenanceBlock target={{ kind: 'item', id, name: item.name }} />
       </View>
 
