@@ -28,7 +28,7 @@ Para localizar un objeto, usa `home_find_item` con su nombre o una descripción 
 
 ## Aplicaciones de la familia
 
-- `home_track_restock` envía los faltantes elegidos a `track_purchase_lines`, con su proyecto y moneda. Se puede reintentar con el mismo `request_id`. `home_restock_orders` recupera las líneas enviadas, el estado y la referencia del seguimiento. Para cada línea devuelve lo recibido en el inventario, lo pendiente y los justificantes que aportaron cantidades efectivas.
+- `home_track_restock` envía los faltantes elegidos a `track_purchase_lines`, con su proyecto y moneda. Se puede reintentar con el mismo `request_id`. `home_restock_orders` recupera las líneas enviadas, el estado y la referencia del seguimiento. Para cada línea devuelve lo recibido en el inventario, lo pendiente y los justificantes que aportaron cantidades efectivas. `home_restock` devuelve `missing`, `on_order` y `to_order`. Envía `uncovered_only` para pedir únicamente la cantidad sin cubrir.
 
 - `home_publish_delivery_location` publica el nombre y la ruta de una habitación o mueble en la memoria. Devuelve una referencia con revisión utilizable en `receive_delivery_lines` y `reserve_inventory`. En `home_list_location` cada ubicación lleva su propia revisión.
 

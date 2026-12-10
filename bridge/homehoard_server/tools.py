@@ -1032,7 +1032,20 @@ def t_loans(ctx: Ctx, a: dict[str, Any]) -> dict[str, Any]:
     raise ToolError("invalid", "Acción de préstamo desconocida.")
 
 
-def t_restock(ctx: Ctx, a: dict[str, Any]) -> dict[str, Any]:
+def _restock_coverage(ctx: Ctx) -> dict[tuple[str, str], Decimal]:
+    totals = {}
+    for order in t_restock_orders(ctx, {})["orders"]:
+        if order["response"]["status"] != "done":
+            continue
+        for line in order["lines"]:
+            item = _home_ref_id(line["item"], "item")
+            if item:
+                key = item, _stock_unit(line["unit"])
+                totals[key] = totals.get(key, Decimal(0)) + Decimal(str(line["pending_quantity"]))
+    return totals
+
+
+def t_restock(ctx: Ctx, a: dict[str, Any], *, with_coverage: bool = True) -> dict[str, Any]:
     action = _arg(a, "action", str, "list")
     with ctx.store.lock:
         item_ref = _arg(a, "item", str, "")
@@ -1048,6 +1061,7 @@ def t_restock(ctx: Ctx, a: dict[str, Any]) -> dict[str, Any]:
             raise ToolError("invalid", "Acción de reposición desconocida.")
         paths = _paths(ctx)
         levels = {row["id"]: row["minimum"] for row in ctx.store.alive("reorder_levels")}
+        coverage = _restock_coverage(ctx) if with_coverage and (item or levels) else {}
         loaned = _loaned_quantities(ctx)
         rows = []
         for rid in ([item["id"]] if item else levels):
@@ -1057,9 +1071,13 @@ def t_restock(ctx: Ctx, a: dict[str, Any]) -> dict[str, Any]:
                 minimum = levels.get(rid, 0)
                 missing = _stock_number(max(Decimal(0), Decimal(minimum) - Decimal(str(available)))) if available is not None else None
                 if item or missing:
+                    unit = row.get("stock_unit")
+                    on_order = coverage.get((rid, _stock_unit(unit or "unit")), Decimal(0))
+                    uncovered = max(Decimal(0), Decimal(str(missing)) - on_order) if missing is not None else None
                     rows.append({"id": rid, "uri": address("item", rid), "ref": _stock_ref("item", row),
-                                 "name": row["name"], "minimum": minimum, "unit": row.get("stock_unit"),
-                                 "available": available, "missing": missing, "location": _item_path(paths, row)})
+                                 "name": row["name"], "minimum": minimum, "unit": unit,
+                                 "available": available, "missing": missing, "on_order": _stock_number(on_order),
+                                 "to_order": _stock_number(uncovered) if uncovered is not None else None, "location": _item_path(paths, row)})
         rows.sort(key=lambda row: (-(row["missing"] or 0), MT.fold(row["name"])))
         return {"items": rows}
 
@@ -1083,11 +1101,13 @@ def t_track_restock(ctx: Ctx, args: dict) -> dict:
             label = _arg(args, "order_ref", str, required=True)
             items = _arg(args, "items", list, required=True)
             requested = {rid for rid in items if isinstance(rid, str)}
-            restock = [row for row in t_restock(ctx, {})["items"] if row["id"] in requested]
+            amount_key = "to_order" if _arg(args, "uncovered_only", bool, False) else "missing"
+            restock = [row for row in t_restock(ctx, {}, with_coverage=amount_key == "to_order")["items"]
+                       if row["id"] in requested and row[amount_key]]
             if not restock:
                 return _handoff_failure(args, "no_shortages")
             origin = {"uri": address("restock", key), "revision": str(ctx.now_ms())}
-            rows = [{"line_id": row["id"], "item": row["ref"], "quantity": row["missing"], "unit": row["unit"] or "unit"}
+            rows = [{"line_id": row["id"], "item": row["ref"], "quantity": row[amount_key], "unit": row["unit"] or "unit"}
                     for row in restock]
             payload = {"lines": rows, "currency": currency, "order_ref": label}
             outgoing = {"v": 1, "request_id": request_id, "flow_id": request_id, "origin": origin,
@@ -1160,7 +1180,7 @@ def t_restock_orders(ctx: Ctx, args: dict) -> dict:
 
 def t_stock_overview(ctx: Ctx, args: dict) -> dict:
     with ctx.store.lock:
-        count = len(t_restock(ctx, {})["items"])
+        count = len(t_restock(ctx, {}, with_coverage=False)["items"])
         deliveries, pending = [], []
         for row in ctx.store.alive("family_deliveries"):
             if row["operation"] == "receive_delivery_lines":
@@ -2446,7 +2466,8 @@ TOOLS: list[Tool] = [
          "Start with a project, selected item IDs, currency and label. Retry with only the original request ID.",
          "seguir compra, enviar faltantes, pedido de reposición"), _obj({"request_id": S("Stable request ID"),
              "items": {"type": "array", "items": S("Inventory item ID")}, "project": HREF,
-             "scope": {"type": "object"}, "currency": S("ISO 4217 currency"), "order_ref": S("Order label")}, ("request_id",)),
+             "scope": {"type": "object"}, "currency": S("ISO 4217 currency"), "order_ref": S("Order label"),
+             "uncovered_only": B("Send only shortages without confirmed order coverage")}, ("request_id",)),
          False, t_track_restock),
     Tool("home_restock_orders", _d("List purchase tracking results and local receipt totals for each replenishment line.",
          synonyms="pedidos de reposición, seguimiento de compra"), _obj({"order": S("Home replenishment order ID")}),

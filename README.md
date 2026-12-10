@@ -45,6 +45,8 @@ The HomeHoard server (`python bridge/server.py`, loopback only, `127.0.0.1:5196`
 
 - Replenishment orders show each line’s received and outstanding quantities with direct links to the receipts. Quantity corrections update those totals.
 
+- Restock shows the stock shortfall, quantities incoming on confirmed orders, and quantities still to order. The form proposes the uncovered quantity and can include quantities already ordered.
+
 - **Send shortages to purchase tracking** creates a tracking order for selected items in Restock. The order keeps links in both directions. Retries reuse the original quantities.
 
 - **Correct quantity** on a receipt applies the difference to the linked stock record. The receipt shows both the original and the effective amount. An earlier delivery request still returns its original receipt.

@@ -4,7 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSyncStatus } from '../src/db/useSync';
 import { flushLocal, uiCall } from '../src/features/serverApi';
-import { RestockOrders, type RestockRow } from '../src/features/RestockOrders';
+import { formatRestockAmount, RestockOrders, type RestockRow } from '../src/features/RestockOrders';
 import { colors, fonts, space } from '../src/theme';
 import { Button, Input, NavRow } from '../src/ui/components';
 
@@ -12,11 +12,11 @@ type Restock = { items: RestockRow[] };
 
 const phrases = {
   es: { title: 'Reposición', back: 'Volver', minimum: 'Existencias mínimas', save: 'Guardar mínimo', saved: 'Mínimo guardado.',
-    hint: 'Con cero, este objeto deja de aparecer en Reposición.', amount: 'Disponibles', missing: 'Por reponer', unknown: 'Sin dato',
+    hint: 'Con cero, este objeto deja de aparecer en Reposición.', amount: 'Disponibles', missing: 'Por reponer', incoming: 'En camino', toOrder: 'Por pedir', unknown: 'Sin dato',
     loading: 'Comprobando existencias…', empty: 'No hay objetos por reponer.', retry: 'Reintentar',
     offline: 'Abre HomeHoard en el ordenador para comprobar las existencias.', error: 'No se ha podido completar la operación.' },
   en: { title: 'Restock', back: 'Back', minimum: 'Minimum stock', save: 'Save minimum', saved: 'Minimum saved.',
-    hint: 'Set zero to remove this item from Restock.', amount: 'Available', missing: 'To restock', unknown: 'Unknown',
+    hint: 'Set zero to remove this item from Restock.', amount: 'Available', missing: 'To restock', incoming: 'Incoming', toOrder: 'To order', unknown: 'Unknown',
     loading: 'Checking stock…', empty: 'There are no items to restock.', retry: 'Retry',
     offline: 'Open HomeHoard on the computer to check stock.', error: 'The operation could not be completed.' },
 };
@@ -25,15 +25,19 @@ export default function RestockScreen() {
   const { item, order } = useLocalSearchParams<{ item?: string; order?: string }>();
   const router = useRouter();
   const client = useQueryClient();
-  const online = useSyncStatus().mode === 'online';
+  const sync = useSyncStatus();
+  const online = sync.mode === 'online';
   const language = Intl.DateTimeFormat().resolvedOptions().locale.startsWith('en') ? 'en' : 'es';
   const t = phrases[language];
   const query = useQuery({
-    queryKey: ['restock', item],
+    queryKey: ['restock', item, sync.version],
+    placeholderData: previous => previous,
     enabled: online && !order,
     queryFn: () => uiCall<Restock>('home_restock', item ? { item } : {}),
   });
   const row = item ? query.data?.items[0] : undefined;
+  const measure = (value: number | null | undefined, unit?: string) => value === undefined || value === null ? t.unknown
+    : formatRestockAmount(value, unit, language);
   const [minimum, setMinimum] = useState('');
   useEffect(() => { if (row) setMinimum(String(row.minimum)); }, [row?.id, row?.minimum]);
 
@@ -58,7 +62,8 @@ export default function RestockScreen() {
       ) : row ? (
         <View style={styles.panel}>
           <Text style={styles.item}>{row.name}</Text>
-          <Text style={styles.dim}>{t.amount} · {row.available ?? t.unknown}</Text>
+          <Text style={styles.dim}>{t.amount} · {measure(row.available, row.unit)}</Text>
+          {row.on_order ? <Text style={styles.dim}>{t.incoming} · {measure(row.on_order, row.unit)} · {t.toOrder} · {measure(row.to_order, row.unit)}</Text> : null}
           <Text style={styles.dim}>{t.minimum}</Text>
           <Input accessibilityLabel={t.minimum} value={minimum} onChangeText={value => { setMinimum(value); save.reset(); }} keyboardType="number-pad" />
           <Text style={styles.dim}>{t.hint}</Text>
@@ -71,7 +76,9 @@ export default function RestockScreen() {
         {query.data.items.length ? query.data.items.map(entry => (
         <NavRow
           key={entry.id} icon="cube-outline" title={entry.name}
-          subtitle={[t.missing + ' · ' + entry.missing, entry.location].filter(Boolean).join(' · ')}
+          subtitle={[`${t.missing} · ${measure(entry.missing, entry.unit)}`,
+            entry.on_order ? `${t.incoming} · ${measure(entry.on_order, entry.unit)}` : '',
+            entry.on_order ? `${t.toOrder} · ${measure(entry.to_order, entry.unit)}` : '', entry.location].filter(Boolean).join('  ·  ')}
           onPress={() => router.push({ pathname: '/item/[id]', params: { id: entry.id } })}
         />
         )) : <Text style={styles.dim}>{t.empty}</Text>}

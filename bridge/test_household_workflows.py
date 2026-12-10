@@ -16,6 +16,37 @@ def handoff(request_id, origin, payload):
 
 
 class HouseholdWorkflowsTest(unittest.TestCase):
+    def test_restock_exposes_confirmed_coverage_and_orders_only_the_uncovered_amount(self):
+        with tempdir() as tmp:
+            app, *_ = make_app(tmp, mirror=False)
+            app.store.merge(sample_records())
+            tools.call(app.ctx, "home_restock", {"action": "set", "item": "torch", "minimum": 6})
+            calls = []
+
+            def tracker(app_id, tool, args, **options):
+                calls.append(args)
+                target = stock_ref("shipment", args["request_id"], app="hermes")
+                return {"ok": True, "result": {"status": "done", "request_id": args["request_id"], "result": target,
+                                                "outputs": [target], "details": {}}}
+
+            app.ctx.family_call = tracker
+            args = {"request_id": "ordered", "items": ["torch"], "scope": {"sphere": "personal"}, "currency": "EUR",
+                    "order_ref": "Demo order", "project": stock_ref("project", "sample", app="atlas"), "uncovered_only": True}
+            first = tools.call(app.ctx, "home_track_restock", args)
+            self.assertEqual(calls[0]["payload"]["lines"][0]["quantity"], 5)
+            shipment = first["result"]
+            package = handoff("partial-covered", shipment, {"shipment": shipment, "received_at": "2026-01-02T03:04:05Z",
+                "place": stock_ref("container", "redbox"), "lines": [{"line_id": "torch", "item": stock_ref("item", "torch"),
+                                                                      "quantity": 2, "unit": "ud"}]})
+            tools.call(app.ctx, "receive_delivery_lines", package)
+            row = tools.call(app.ctx, "home_restock", {"item": "torch"})["items"][0]
+            self.assertEqual((row["missing"], row["on_order"], row["to_order"]), (3, 3, 0))
+            tools.call(app.ctx, "home_restock", {"action": "set", "item": "torch", "minimum": 8})
+            row = tools.call(app.ctx, "home_restock", {"item": "torch"})["items"][0]
+            self.assertEqual((row["missing"], row["on_order"], row["to_order"]), (5, 3, 2))
+            tools.call(app.ctx, "home_track_restock", {**args, "request_id": "uncovered"})
+            self.assertEqual(calls[1]["payload"]["lines"][0]["quantity"], 2)
+
     def test_finished_reservation_retains_picks_and_releases_stock(self):
         with tempdir() as tmp:
             app, *_ = make_app(tmp, mirror=False)
