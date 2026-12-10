@@ -74,6 +74,45 @@ class HouseholdWorkflowsTest(unittest.TestCase):
             finished = next(row for row in orders if row["state"] == "received")
             self.assertEqual(tools.call(app.ctx, "home_restock_orders", {"order": finished["id"]})["orders"], [finished])
 
+    def test_reservation_orders_only_uncovered_shortages_with_the_original_plan_context(self):
+        with tempdir() as tmp:
+            app, *_ = make_app(tmp, mirror=False)
+            app.store.merge(sample_records())
+            plan = stock_ref("plan", "demo", app="dantzig")
+            part = stock_ref("part", "remote", app="dantzig")
+            request = handoff("reservation", plan, {
+                "plan": plan, "location": stock_ref("room", "storage"),
+                "parts": [{"line_id": "torch", "part_ref": stock_ref("item", "torch"), "unit": "ud", "quantity": 3},
+                          {"line_id": "other", "part_ref": part, "unit": "m", "quantity": 1.5}],
+            })
+            reserved = tools.call(app.ctx, "reserve_inventory", request)
+            collection = reserved["result"]["uri"]
+            preview = tools.call(app.ctx, "home_reservation_restock", {"collection": collection})
+            self.assertEqual([(line["id"], line["to_order"]) for line in preview["items"]], [("0", 2), ("1", 1.5)])
+            calls = []
+
+            def tracker(app_id, tool, args, **options):
+                self.assertEqual((app_id, tool), ("hermes", "track_purchase_lines"))
+                calls.append(args)
+                pending = tools.call(app.ctx, "home_reservation_restock", {"collection": collection})
+                self.assertTrue(all(line["to_order"] == 0 for line in pending["items"]))
+                return {"ok": True, "result": {"status": "done", "request_id": args["request_id"],
+                                                 "result": stock_ref("shipment", "incoming-demo", app="hermes")}}
+
+            app.ctx.family_call = tracker
+            args = {"request_id": "order", "collection": collection, "items": ["0", "1"], "currency": "EUR", "order_ref": "Demo order"}
+            first = tools.call(app.ctx, "home_track_restock", args)
+            self.assertEqual(first, tools.call(app.ctx, "home_track_restock", {"request_id": "order"}))
+            self.assertEqual(len(calls), 1)
+            sent = calls[0]
+            self.assertEqual({key: sent[key] for key in ("flow_id", "scope", "project")},
+                             {key: request[key] for key in ("flow_id", "scope", "project")})
+            self.assertEqual(sent["payload"]["lines"][1], {"line_id": "1", "item": part, "quantity": 1.5, "unit": "m"})
+            fresh = tools.call(app.ctx, "home_reservation_restock", {"collection": collection})
+            self.assertEqual([(line["missing"], line["on_order"], line["to_order"]) for line in fresh["items"]], [(2, 2, 0), (1.5, 1.5, 0)])
+            self.assertEqual(fresh["orders"], tools.call(app.ctx, "home_restock_orders", {"collection": collection})["orders"])
+            self.assertEqual(tools.call(app.ctx, "home_track_restock", {**args, "request_id": "another"})["code"], "no_shortages")
+
     def test_restock_imports_an_existing_package_without_recording_it_again(self):
         with tempdir() as tmp:
             app, *_ = make_app(tmp, mirror=False)

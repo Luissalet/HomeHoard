@@ -10,6 +10,7 @@ Para localizar un objeto, usa `home_find_item` con su nombre o una descripción 
 - `home_pick_reserved_stock` anota como recogidas todas las cantidades asignadas de una reserva. Conserva las cantidades ya recogidas que superen la asignación vigente y no libera la reserva.
 
 - `home_refresh_reservation` recalcula las cantidades reservadas y pendientes de una recogida abierta a partir del plan original. Devuelve la nueva revisión de la recogida y conserva el justificante original del plan.
+- `home_reservation_restock` muestra los faltantes, las cantidades pendientes de llegar y los pedidos de la reserva. Pasa `collection` y los identificadores de línea como `items` a `home_track_restock` para pedir material con el ámbito y proyecto del plan.
 - `home_reopen_reservation` recupera una reserva terminada por su identificador o dirección. Conserva lo recogido y recalcula la asignación del plan según las existencias disponibles.
 
 - `home_stock_overview` reúne el número de artículos por reponer, el último justificante y los envíos de compra pendientes que muestra Inicio.

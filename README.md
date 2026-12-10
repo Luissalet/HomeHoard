@@ -75,6 +75,7 @@ The HomeHoard server (`python bridge/server.py`, loopback only, `127.0.0.1:5196`
 - **Mark all reserved stock as picked** records all current allocations in one action. The list still shows shortages and stays open until you finish it.
 
 - **Update reservation** rechecks an open collection and allocates newly available stock. Existing allocations on other collections stay assigned to them.
+- **Order missing materials** starts a purchase tracker from a reservation using its original project. It shows what is already incoming and links to the orders created for the reservation.
 - **Reopen reservation** restores a finished list under the same address, keeps its picked quantities and reserves the stock available now.
 
 - A plan sent through `reserve_inventory` opens as a saved packing list with the reserved quantity, shortages and links to the stock items. Finishing the list releases its reservation.

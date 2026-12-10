@@ -230,6 +230,11 @@ export function RestockOrders({ rows, order, language }: { rows: RestockRow[]; o
     if (attempt.current?.key !== key) attempt.current = { key, id: newId() };
     send.mutate({ ...request, request_id: attempt.current.id });
   };
+  const openReference = (rowId: string, ref: StockRef) => {
+    setOpenError('');
+    void openFamilyReference(ref.uri, ref.locator)
+      .then(result => { if (!result.ok) setOpenError(rowId); }).catch(() => setOpenError(rowId));
+  };
   const measure = (quantity: number, unit?: string) => formatRestockAmount(quantity, unit, language);
   const orders = prior.data?.orders ?? [];
   const visible = order || orderFilter === 'all' ? orders : orders.filter(row => row.state === orderFilter);
@@ -303,7 +308,9 @@ export function RestockOrders({ rows, order, language }: { rows: RestockRow[]; o
             `${t.ordered} · ${measure(line.quantity, line.unit)}`, `${t.received} · ${measure(line.received_quantity, line.unit)}`,
             `${t.left} · ${measure(line.pending_quantity, line.unit)}`,
           ].join('  ·  ') : measure(line.quantity, line.unit)}
-            onPress={() => router.push({ pathname: '/item/[id]', params: { id: stockRefId(line.item) } })} />
+            onPress={() => line.item.uri.startsWith('hoard://homehoard/item/')
+              ? router.push({ pathname: '/item/[id]', params: { id: stockRefId(line.item) } })
+              : openReference(row.id, line.item)} />
           {line.receipts.flatMap(receipt => (receipt.lines ?? [{ index: undefined, quantity: receipt.quantity }]).map(entry =>
             <NavRow key={`${receipt.id}:${entry.index ?? ''}`} icon="document-text-outline" title={`${t.receipt} · ${receipt.label}`}
               subtitle={measure(entry.quantity, line.unit)} onPress={() => router.push({ pathname: '/deliveries',
@@ -311,10 +318,7 @@ export function RestockOrders({ rows, order, language }: { rows: RestockRow[]; o
         </View>)}
         {row.response.status === 'done' ? <>
           <Button label={t.open} variant="ghost" onPress={() => {
-            if (row.response.status !== 'done') return;
-            setOpenError('');
-            void openFamilyReference(row.response.result.uri, row.response.result.locator)
-              .then(result => { if (!result.ok) setOpenError(row.id); }).catch(() => setOpenError(row.id));
+            if (row.response.status === 'done') openReference(row.id, row.response.result);
           }} />
         </> : <>
           <Text style={styles.detail}>{row.response.status === 'pending' ? t.pending : row.response.retryable ? t.failed : t.error}</Text>

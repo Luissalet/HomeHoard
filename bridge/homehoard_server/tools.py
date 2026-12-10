@@ -1117,6 +1117,49 @@ def t_restock(ctx: Ctx, a: dict[str, Any], *, with_coverage: bool = True) -> dic
         return {"items": rows}
 
 
+def _reservation_purchase(ctx: Ctx, collection: str) -> tuple[dict, list, list]:
+    progress = ctx.store.get("packing_progress", collection)
+    receipt = ctx.store.get("family_deliveries", collection)
+    if not progress or not progress.get("reservation") or not receipt or receipt["operation"] != "reserve_inventory":
+        raise ToolError("not_found", "No se encuentra el plan original de la reserva.")
+    source = receipt["arguments"]
+    orders = t_restock_orders(ctx, {"collection": collection})["orders"]
+    if progress.get("deleted_at") is not None:
+        return source, [], orders
+
+    confirmed, awaiting = {}, {}
+    for order in orders:
+        response = order["response"]
+        if response["status"] in ("done", "pending") or response.get("retryable"):
+            counts = confirmed if response["status"] == "done" else awaiting
+            for line in order["lines"]:
+                key = line["line_id"]
+                counts[key] = counts.get(key, Decimal(0)) + Decimal(str(line["pending_quantity"]))
+    payload = source["payload"]
+    parts = payload["parts"]
+    place = _handoff_place(ctx, payload["location"])
+    lines, _, _ = _reserve_parts(ctx, parts, place, exclude=collection)
+    items = []
+    for index, (part, line) in enumerate(zip(parts, lines)):
+        ident = str(index)
+        incoming = confirmed.get(ident, Decimal(0))
+        unconfirmed = awaiting.get(ident, Decimal(0))
+        missing = Decimal(str(line["missing"]))
+        if missing or incoming or unconfirmed:
+            items.append({"id": ident, "ref": part["part_ref"], "name": line["name"], "unit": line["unit"],
+                          "missing": line["missing"], "on_order": _stock_number(incoming), "unconfirmed": _stock_number(unconfirmed),
+                          "to_order": _stock_number(max(Decimal(0), missing - incoming - unconfirmed))})
+    return source, items, orders
+
+
+def t_reservation_restock(ctx: Ctx, args: dict) -> dict:
+    collection = _arg(args, "collection", str, required=True)
+    collection = _home_ref_id({"uri": collection}, "collection") or collection
+    with ctx.store.lock:
+        _, items, orders = _reservation_purchase(ctx, collection)
+    return {"items": items, "orders": orders}
+
+
 def t_track_restock(ctx: Ctx, args: dict) -> dict:
     operation = "track_purchase_lines"
     request_id = _arg(args, "request_id", str, required=True)
@@ -1129,26 +1172,33 @@ def t_track_restock(ctx: Ctx, args: dict) -> dict:
             if record["response"]["status"] == "done":
                 return record["response"]
         else:
-            project = _handoff_ref(args.get("project"))
-            scope = _arg(args, "scope", dict, required=True)
-            _arg(scope, "sphere", str, required=True)
             currency = _arg(args, "currency", str, required=True).upper()
             label = _arg(args, "order_ref", str, required=True)
             items = _arg(args, "items", list, required=True)
             requested = {rid for rid in items if isinstance(rid, str)}
-            amount_key = "to_order" if _arg(args, "uncovered_only", bool, False) else "missing"
-            restock = [row for row in t_restock(ctx, {}, with_coverage=amount_key == "to_order")["items"]
-                       if row["id"] in requested and row[amount_key]]
+            collection = _arg(args, "collection", str, "")
+            collection = _home_ref_id({"uri": collection}, "collection") or collection
+            amount_key = "to_order" if _arg(args, "uncovered_only", bool, bool(collection)) else "missing"
+            flow_id = request_id
+            if collection:
+                source, candidates, _ = _reservation_purchase(ctx, collection)
+                project, scope, flow_id = source["project"], source["scope"], source["flow_id"]
+            else:
+                project = _handoff_ref(args.get("project"))
+                scope = _arg(args, "scope", dict, required=True)
+                _arg(scope, "sphere", str, required=True)
+                candidates = t_restock(ctx, {}, with_coverage=amount_key == "to_order")["items"]
+            restock = [row for row in candidates if row["id"] in requested and row[amount_key]]
             if not restock:
                 return _handoff_failure(args, "no_shortages")
             origin = {"uri": address("restock", key), "revision": str(ctx.now_ms())}
             rows = [{"line_id": row["id"], "item": row["ref"], "quantity": row[amount_key], "unit": row["unit"] or "unit"}
                     for row in restock]
             payload = {"lines": rows, "currency": currency, "order_ref": label}
-            outgoing = {"v": 1, "request_id": request_id, "flow_id": request_id, "origin": origin,
+            outgoing = {"v": 1, "request_id": request_id, "flow_id": flow_id, "origin": origin,
                         "scope": scope, "project": project, "payload": payload}
             record = _handoff_record(ctx, key, operation, args, {"status": "pending", "request_id": request_id},
-                                     outgoing=outgoing, label=label, item_names={row["id"]: row["name"] for row in restock})
+                                     outgoing=outgoing, label=label, collection=collection, item_names={row["id"]: row["name"] for row in restock})
             ctx.store.put("family_deliveries", record)
     raw = (ctx.family_call or family.call)("hermes", operation, record["outgoing"], timeout=25)
     response = raw.get("result") if raw.get("ok") else None
@@ -1293,8 +1343,11 @@ def _restock_receipts(deliveries: list) -> dict:
 
 def t_restock_orders(ctx: Ctx, args: dict) -> dict:
     order = _arg(args, "order", str, "")
+    collection = _arg(args, "collection", str, "")
+    collection = _home_ref_id({"uri": collection}, "collection") or collection
     rows = ctx.store.alive("family_deliveries")
-    orders = [row for row in rows if row["operation"] == "track_purchase_lines" and (not order or row["id"] == order)]
+    orders = [row for row in rows if row["operation"] == "track_purchase_lines" and (not order or row["id"] == order)
+              and (not collection or row.get("collection") == collection)]
     tracked = {row["response"]["result"]["uri"] for row in orders if row["response"]["status"] == "done"}
     deliveries = {row["id"]: row for row in rows if row["operation"] == "receive_delivery_lines"
                   and row["shipment"]["uri"] in tracked}
@@ -2628,10 +2681,14 @@ TOOLS: list[Tool] = [
                "loan": S("Loan ID for a return or optional idempotency ID for a new loan"),
                "borrower": S("Borrower"), "contact": S("Optional linked contact ID"), "quantity": I("Units", minimum=1), "due": S("Optional due date, YYYY-MM-DD"),
                "history": B("Include closed loans"), "operation": S("Optional ID for a retried return")}), False, t_loans),
+    Tool("home_reservation_restock", _d("Read a reservation's shortages, expected quantities and linked purchase orders.",
+         synonyms="pedir material de una reserva, faltantes en camino"), _obj({"collection": S("Reservation ID or family address")}, ("collection",)),
+         True, t_reservation_restock),
     Tool("home_track_restock", _d("Send selected inventory shortages to a family purchase tracker.",
-         "Start with a project, selected item IDs, currency and label. Retry with only the original request ID.",
+         "Start with a project and item IDs or with a reservation and its shortage line IDs. Pass a currency and label for either. Retry with only the original request ID.",
          "seguir compra, enviar faltantes, pedido de reposición"), _obj({"request_id": S("Stable request ID"),
-             "items": {"type": "array", "items": S("Inventory item ID")}, "project": HREF,
+             "items": {"type": "array", "items": S("Inventory item ID or a line ID from home_reservation_restock")}, "project": HREF,
+             "collection": S("Reservation ID or family address"),
              "scope": {"type": "object"}, "currency": S("ISO 4217 currency"), "order_ref": S("Order label"),
              "uncovered_only": B("Send only shortages without confirmed order coverage")}, ("request_id",)),
          False, t_track_restock),
@@ -2646,7 +2703,8 @@ TOOLS: list[Tool] = [
                  "line_id": S("Original purchase line ID"), "quantity": {"type": "number"}}, ("line_id", "quantity"))}}, ("request_id",)),
          False, t_receive_restock_order),
     Tool("home_restock_orders", _d("List purchase tracking results and local receipt totals for each replenishment line.",
-         synonyms="pedidos de reposición, seguimiento de compra"), _obj({"order": S("Home replenishment order ID")}),
+         synonyms="pedidos de reposición, seguimiento de compra"), _obj({"order": S("Home replenishment order ID"),
+             "collection": S("Filter by reservation ID or family address")}),
          True, t_restock_orders),
     Tool("home_stock_overview", _d("Read current stock shortages, the latest receipt and waiting purchase transfers.",
          synonyms="resumen de existencias, faltantes y recepciones"), _obj({}), True, t_stock_overview),

@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { ReservationRestock } from '../src/features/ReservationRestock';
 import { FamilyArrival } from '../src/features/FamilyArrival';
 import { FamilyRef } from '../src/features/FamilyRelated';
 import { ReservationPick } from '../src/features/ReservationPick';
@@ -210,6 +211,7 @@ export default function KitsScreen() {
       void qc.invalidateQueries({ queryKey: ['reservation-history'] });
     }
     await saved.refetch();
+    void qc.invalidateQueries({ queryKey: ['reservation-restock', collectionId] });
     toast(reopen ? (english ? 'Reservation reopened' : 'Reserva reabierta') : (english ? 'Reservation updated' : 'Reserva actualizada'));
   });
   const finishCollection = () => run(async () => {
@@ -302,6 +304,9 @@ export default function KitsScreen() {
         router.push(reservation.place.uri.includes('/container/') ? `/container/${id}` : `/room/${id}`);
       }} />
       <FamilyRef value={stockRefLink(reservation.plan)} style={styles.help} />
+      {collectionId ? <ReservationRestock key={collectionId} collection={collectionId} name={collectionName || unnamed}
+        finished={finishedAt !== null} hasShortages={reservation.lines.some(line => line.missing > 0)}
+        version={sync.version} language={english ? 'en' : 'es'} /> : null}
       {finishedAt === null && hasAllocations ? hasUnpicked
         ? <Action label={english ? 'Mark all reserved stock as picked' : 'Marcar todo lo reservado como recogido'} primary disabled={busy} onPress={pickAll} />
         : <Text accessibilityLiveRegion="polite" style={styles.help}>{english ? 'All reserved stock is picked.' : 'Todo el material reservado está recogido.'}</Text>

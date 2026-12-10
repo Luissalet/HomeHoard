@@ -75,6 +75,7 @@ El servidor de HomeHoard (`python bridge/server.py`, solo en loopback, `127.0.0.
 - **Marcar todo lo reservado como recogido** anota las asignaciones actuales de una vez. La recogida sigue abierta y muestra el material que falta hasta que la termines.
 
 - **Actualizar reserva** vuelve a comprobar una recogida abierta y asigna las existencias que han quedado disponibles. Las cantidades reservadas en otras recogidas siguen asignadas a ellas.
+- **Pedir material que falta** crea un seguimiento de compra desde la reserva con el proyecto del plan. Muestra qué cantidades ya están en camino y enlaza los pedidos de la recogida.
 - **Reabrir reserva** recupera una recogida terminada con la misma dirección y lo que ya se recogió. Vuelve a asignar las existencias disponibles en ese momento.
 
 - Un plan recibido con `reserve_inventory` abre una recogida guardada con la cantidad reservada, el material que falta y los enlaces a las fichas. Al terminar la recogida se liberan las existencias reservadas.
