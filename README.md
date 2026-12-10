@@ -76,6 +76,7 @@ The HomeHoard server (`python bridge/server.py`, loopback only, `127.0.0.1:5196`
 - In an open reservation, use **Shortages** or **To pick** to focus on what's unavailable or what still needs to be collected. Each filter shows its line count.
 
 - **Update reservation** rechecks an open collection and allocates newly available stock. Existing allocations on other collections stay assigned to them.
+- **Change reservation location** reallocates the reservation from a different room or container. It keeps the reservation address and all recorded picks.
 - **Order missing materials** starts a purchase tracker from a reservation using its original project. It shows what is already incoming and links to the orders created for the reservation.
 - The purchase order suggests the reservation's location when receiving stock. Both the order and delivery receipt link back to the original reservation.
 - **Reopen reservation** restores a finished list under the same address, keeps its picked quantities and reserves the stock available now.

@@ -11,6 +11,7 @@ Para localizar un objeto, usa `home_find_item` con su nombre o una descripción 
 - Los filtros **Con faltantes** y **Por recoger** de Kits mantienen los índices originales de las líneas para registrar lo recogido.
 
 - `home_refresh_reservation` recalcula las cantidades reservadas y pendientes de una recogida abierta a partir del plan original. Devuelve la nueva revisión de la recogida y conserva el justificante original del plan.
+- Pasa `place` a `home_refresh_reservation` para reasignar una reserva desde otra ubicación. Conserva su dirección, el plan y lo recogido.
 - `home_reservation_restock` muestra los faltantes, las cantidades pendientes de llegar y los pedidos de la reserva. Pasa `collection` y los identificadores de línea como `items` a `home_track_restock` para pedir material con el ámbito y proyecto del plan.
 - En los pedidos nacidos de una reserva, `home_restock_orders` y `home_deliveries` devuelven su referencia y la ubicación sugerida si sigue disponible.
 - `home_reopen_reservation` recupera una reserva terminada por su identificador o dirección. Conserva lo recogido y recalcula la asignación del plan según las existencias disponibles.

@@ -17,18 +17,22 @@ export function LocationPicker({
   value,
   onChange,
   roomOptionLabel,
+  openOnMount = false,
+  onDismiss,
   language = 'es',
 }: {
   value: LocationValue;
   onChange: (v: LocationValue) => void;
   roomOptionLabel?: string;
+  openOnMount?: boolean;
+  onDismiss?: () => void;
   language?: 'en' | 'es';
 }) {
   const text = language === 'en'
     ? { choose: 'Choose location', room: 'Choose a room', loose: 'Loose in the room', back: 'Back', close: 'Close', waiting: 'Loading locations…', empty: 'There are no rooms.', retry: 'Retry' }
     : { choose: 'Elegir ubicación', room: 'Elige habitación', loose: 'Suelto en la habitación', back: 'Atrás', close: 'Cerrar', waiting: 'Cargando ubicaciones…', empty: 'No hay habitaciones.', retry: 'Reintentar' };
   const data = useData();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(openOnMount);
   const [room, setRoom] = useState<RoomChoice | null>(null);
 
   const roomsQ = useQuery({
@@ -73,6 +77,11 @@ export function LocationPicker({
     setRoom(null);
   }
 
+  function dismiss() {
+    setOpen(false);
+    onDismiss?.();
+  }
+
   return (
     <>
       <Pressable accessibilityRole="button" accessibilityLabel={text.choose} style={styles.field} onPress={() => setOpen(true)}>
@@ -83,7 +92,7 @@ export function LocationPicker({
         <Ionicons name="chevron-forward" size={16} color={colors.textDim} />
       </Pressable>
 
-      <Modal visible={open} animationType="slide" transparent onRequestClose={() => setOpen(false)}>
+      <Modal visible={open} animationType="slide" transparent onRequestClose={dismiss}>
         <View style={styles.backdrop}>
           <View style={styles.sheet}>
             <View style={styles.head}>
@@ -95,7 +104,7 @@ export function LocationPicker({
                 <View style={{ width: 22 }} />
               )}
               <Text style={styles.headTitle}>{room ? room.room.name : text.room}</Text>
-              <Pressable accessibilityRole="button" accessibilityLabel={text.close} onPress={() => setOpen(false)} hitSlop={10}>
+              <Pressable accessibilityRole="button" accessibilityLabel={text.close} onPress={dismiss} hitSlop={10}>
                 <Ionicons name="close" size={22} color={colors.text} />
               </Pressable>
             </View>

@@ -4,10 +4,11 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { ReservationRestock } from '../src/features/ReservationRestock';
+import { LocationPicker, type LocationValue } from '../src/features/LocationPicker';
 import { FamilyArrival } from '../src/features/FamilyArrival';
 import { FamilyRef } from '../src/features/FamilyRelated';
 import { ReservationPick } from '../src/features/ReservationPick';
-import { stockRefId, stockRefLink } from '../src/features/stockHandoffs';
+import { stockRefId, stockRefLink, type StockRef } from '../src/features/stockHandoffs';
 import { FamilyDetailState } from '../src/features/FamilyDetailState';
 import { ServerError } from '../src/features/serverApi';
 import { newId } from '../src/db/ids';
@@ -58,6 +59,7 @@ export default function KitsScreen() {
   const [combining, setCombining] = useState(false), [selectedKits, setSelectedKits] = useState<KitSummary[]>([]);
   const [check, setCheck] = useState<PackingCheck | null>(null);
   const [reservation, setReservation] = useState<StockReservation | null>(null);
+  const [changingLocation, setChangingLocation] = useState(false);
   const [reservationFilter, setReservationFilter] = useState<ReservationFilter>('all');
   const [finishedAt, setFinishedAt] = useState<number | null>(null);
   const [showHistory, setShowHistory] = useState(false);
@@ -105,6 +107,7 @@ export default function KitsScreen() {
   const clearCheck = () => {
     setCheck(null);
     setReservation(null);
+    setChangingLocation(false);
     setReservationFilter('all');
     setFinishedAt(null);
     setCollected({});
@@ -215,9 +218,17 @@ export default function KitsScreen() {
     const result = await pickReservedStock(collectionId);
     setReservation(result.progress.reservation ?? null);
   });
-  const refreshReservation = (reopen = false) => run(async () => {
+  const refreshReservation = (reopen = false, destination?: LocationValue) => run(async () => {
     if (!collectionId) return;
-    const result = await refreshPackingReservation(collectionId, reopen);
+    let place: StockRef | undefined;
+    if (destination) {
+      const row = destination.containerId ? await data.getContainer(destination.containerId)
+        : destination.roomId ? await data.getRoom(destination.roomId) : null;
+      if (!row) throw new Error(english ? 'That location is unavailable.' : 'La ubicación ya no está disponible.');
+      place = { uri: `hoard://homehoard/${destination.containerId ? 'container' : 'room'}/${encodeURIComponent(row.id)}`,
+        revision: String(row.updated_at) };
+    }
+    const result = await refreshPackingReservation(collectionId, reopen, place);
     setReservation(result.progress.reservation ?? null);
     if (reopen) {
       setFinishedAt(null);
@@ -225,7 +236,9 @@ export default function KitsScreen() {
     }
     await saved.refetch();
     void qc.invalidateQueries({ queryKey: ['reservation-restock', collectionId] });
-    toast(reopen ? (english ? 'Reservation reopened' : 'Reserva reabierta') : (english ? 'Reservation updated' : 'Reserva actualizada'));
+    toast(reopen ? (english ? 'Reservation reopened' : 'Reserva reabierta') : destination
+      ? (english ? 'Reservation location changed' : 'Ubicación de la reserva actualizada')
+      : (english ? 'Reservation updated' : 'Reserva actualizada'));
   });
   const finishCollection = () => run(async () => {
     if (!collectionId) return;
@@ -317,6 +330,15 @@ export default function KitsScreen() {
         const id = stockRefId(reservation.place);
         router.push(reservation.place.uri.includes('/container/') ? `/container/${id}` : `/room/${id}`);
       }} />
+      {finishedAt === null ? changingLocation
+        ? <LocationPicker openOnMount language={english ? 'en' : 'es'} value={{ roomId: null, containerId: null, label: '' }}
+          onDismiss={() => setChangingLocation(false)} onChange={destination => {
+            setChangingLocation(false);
+            void refreshReservation(false, destination);
+          }} />
+        : <Action label={english ? 'Change reservation location' : 'Cambiar ubicación de la reserva'}
+          disabled={busy} onPress={() => setChangingLocation(true)} />
+        : null}
       <FamilyRef value={stockRefLink(reservation.plan)} style={styles.help} />
       {collectionId ? <ReservationRestock key={collectionId} collection={collectionId} name={collectionName || unnamed}
         finished={finishedAt !== null} hasShortages={missingLines.length > 0}

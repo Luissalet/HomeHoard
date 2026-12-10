@@ -81,9 +81,9 @@ export const recordReservationPick = (collection: string, line_index: number, it
 export const pickReservedStock = (collection: string) =>
   uiCall<{ progress: PackingProgress }>('home_pick_reserved_stock', { collection });
 
-export async function refreshPackingReservation(collection: string, reopen = false) {
+export async function refreshPackingReservation(collection: string, reopen = false, place?: StockRef) {
   await flushLocal();
-  return uiCall<{ progress: PackingProgress }>(reopen ? 'home_reopen_reservation' : 'home_refresh_reservation', { collection });
+  return uiCall<{ progress: PackingProgress }>(reopen ? 'home_reopen_reservation' : 'home_refresh_reservation', { collection, ...(place ? { place } : {}) });
 }
 
 export const packingProgress = (args: Record<string, unknown> = {}) => uiCall<SavedCollection>('home_packing_progress', args);

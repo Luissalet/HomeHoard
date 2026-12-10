@@ -539,7 +539,8 @@ def t_transfer_stock(ctx: Ctx, args: dict) -> dict:
         return response
 
 
-def _reserve_parts(ctx: Ctx, parts: list, location: dict, *, exclude: Optional[str] = None) -> tuple[list, dict, list]:
+def _reserve_parts(ctx: Ctx, parts: list, location: dict, *, exclude: Optional[str] = None,
+                   picks: Optional[dict] = None) -> tuple[list, dict, list]:
     rows = inventory.list_location(location["id"], limit=None)["items"]
     paths = {row["id"]: row["location"] for row in rows}
     prior = _reserved_stock(ctx, exclude=exclude)
@@ -556,7 +557,7 @@ def _reserve_parts(ctx: Ctx, parts: list, location: dict, *, exclude: Optional[s
         for identity in identities:
             stock.setdefault((identity, _stock_unit(item.get("stock_unit") or "unit")), []).append(item)
     display, booked, outputs = [], {}, {}
-    for part in parts:
+    for index, part in enumerate(parts):
         source = _handoff_ref(part.get("part_ref") if isinstance(part, dict) else None)
         line_id = _arg(part, "line_id", str, required=True)
         unit = _arg(part, "unit", str, required=True)
@@ -566,6 +567,20 @@ def _reserve_parts(ctx: Ctx, parts: list, location: dict, *, exclude: Optional[s
         identity = _stock_identity(native) if native else source["uri"]
         candidates = stock.get((identity, _stock_unit(unit)), [])
         allocations = []
+        for iid, picked in (picks or {}).get(str(index), {}).items():
+            if iid in paths:
+                continue
+            take = min(missing, Decimal(str(picked["quantity"])))
+            if not take:
+                continue
+            # Material already collected elsewhere still counts toward the plan.
+            allocations.append({**picked, "quantity": _stock_number(take)})
+            outputs[iid] = picked["item"]
+            missing -= take
+            item = ctx.store.get("items", iid)
+            if item and item.get("deleted_at") is None:
+                available = _movable_stock(item, loaned, prior) or Decimal(0)
+                booked[iid] = min(available, booked.get(iid, Decimal(0)) + take)
         for item in sorted(candidates, key=lambda row: row["id"] != exact):
             iid = item["id"]
             take = min(remaining[iid], missing)
@@ -581,7 +596,7 @@ def _reserve_parts(ctx: Ctx, parts: list, location: dict, *, exclude: Optional[s
         label = (native or (candidates[0] if candidates else {})).get("name") or unquote(urlsplit(source["uri"]).path.rsplit("/", 1)[-1])
         display.append({"line_id": line_id, "unit": unit, "reserved": _stock_number(quantity - missing), "missing": _stock_number(missing),
                         "name": label or line_id, "allocations": allocations})
-    return display, {iid: _stock_number(amount) for iid, amount in booked.items()}, list(outputs.values())
+    return display, {iid: _stock_number(amount) for iid, amount in booked.items() if amount}, list(outputs.values())
 
 
 def t_reserve_inventory(ctx: Ctx, args: dict) -> dict:
@@ -688,9 +703,9 @@ def t_pick_reserved_stock(ctx: Ctx, args: dict) -> dict:
 
 def t_refresh_reservation(ctx: Ctx, args: dict, *, reopen: bool = False) -> dict:
     collection_id = _arg(args, "collection", str, required=True)
+    collection_id = _home_ref_id({"uri": collection_id}, "collection") or collection_id
     with ctx.store.lock:
         if reopen:
-            collection_id = _home_ref_id({"uri": collection_id}, "collection") or collection_id
             progress = ctx.store.get("packing_progress", collection_id)
             if not progress or not progress.get("reservation"):
                 raise ToolError("not_found", "La reserva ya no está disponible.")
@@ -702,8 +717,10 @@ def t_refresh_reservation(ctx: Ctx, args: dict, *, reopen: bool = False) -> dict
         if not receipt or receipt["operation"] != "reserve_inventory":
             raise ToolError("not_found", "No se encuentra el plan original de la reserva.")
         original = receipt["arguments"]["payload"]
-        location = _handoff_place(ctx, original["location"])
-        lines, booked, _ = _reserve_parts(ctx, original["parts"], location, exclude=collection_id)
+        destination = args.get("place", progress["reservation"]["place"])
+        location = _handoff_place(ctx, _handoff_ref(destination))
+        lines, booked, _ = _reserve_parts(ctx, original["parts"], location, exclude=collection_id,
+                                           picks=progress["reservation"].get("picks"))
         reservation = {**progress["reservation"], "place": _location_ref(ctx, location), "place_name": location["path"], "lines": lines}
         if reopen or reservation != progress["reservation"] or booked != progress["reservations"]:
             progress = ctx.store.put("packing_progress", {**progress, "reservation": reservation, "reservations": booked,
@@ -1159,8 +1176,8 @@ def _reservation_purchase(ctx: Ctx, collection: str) -> tuple[dict, list, list]:
                 counts[key] = counts.get(key, Decimal(0)) + Decimal(str(line["pending_quantity"]))
     payload = source["payload"]
     parts = payload["parts"]
-    place = _handoff_place(ctx, payload["location"])
-    lines, _, _ = _reserve_parts(ctx, parts, place, exclude=collection)
+    place = _handoff_place(ctx, progress["reservation"]["place"])
+    lines, _, _ = _reserve_parts(ctx, parts, place, exclude=collection, picks=progress["reservation"].get("picks"))
     items = []
     for index, (part, line) in enumerate(zip(parts, lines)):
         ident = str(index)
@@ -2590,9 +2607,10 @@ TOOLS: list[Tool] = [
     Tool("home_pick_reserved_stock", _d("Mark every current allocation in a reservation as picked.",
          "Keeps earlier picks and leaves the reservation open.", "marcar todo lo reservado como recogido"),
          _obj({"collection": S("Reservation ID or family address")}, ("collection",)), False, t_pick_reserved_stock),
-    Tool("home_refresh_reservation", _d("Recheck an open reservation and allocates stock received since it was created.",
-         "Keep the original handoff receipt and update the open packing list.", "actualizar reserva, comprobar material pendiente"),
-         _obj({"collection": S("Open reservation collection ID")}, ("collection",)), False, t_refresh_reservation),
+    Tool("home_refresh_reservation", _d("Recheck an open reservation and optionally change where it draws stock.",
+         "Pass a location reference as place to reassign the reservation there while retaining quantities already picked.",
+         "actualizar reserva, cambiar ubicación de la reserva"),
+         _obj({"collection": S("Reservation ID or family address"), "place": HREF}, ("collection",)), False, t_refresh_reservation),
     Tool("reserve_inventory", _d("Reserve available stock for a plan and report shortages by line.",
          "Opens as a saved packing list, and releases booked stock when finished.", "reservar material, faltantes"),
          _handoff_schema(_obj({"plan": HREF, "parts": {"type": "array", "items": RESERVATION_PART},

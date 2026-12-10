@@ -74,6 +74,37 @@ class HouseholdWorkflowsTest(unittest.TestCase):
             finished = next(row for row in orders if row["state"] == "received")
             self.assertEqual(tools.call(app.ctx, "home_restock_orders", {"order": finished["id"]})["orders"], [finished])
 
+    def test_move_reservation_reassigns_open_stock_and_keeps_previous_picks(self):
+        with tempdir() as tmp:
+            app, *_ = make_app(tmp, mirror=False)
+            app.store.merge(sample_records())
+            torch = stock_ref("item", "torch")
+            copy = {**app.store.get("items", "torch"), "id": "spare-torch", "quantity": 3,
+                    "room_id": "kitchen", "container_id": None, "stock_source": torch["uri"]}
+            app.store.put("items", copy)
+            plan = stock_ref("plan", "demo", app="dantzig")
+            request = handoff("reservation", plan, {
+                "plan": plan, "location": stock_ref("container", "redbox"),
+                "parts": [{"line_id": "torch", "part_ref": torch, "unit": "ud", "quantity": 3}],
+            })
+            original = tools.call(app.ctx, "reserve_inventory", request)
+            collection = original["result"]["uri"]
+            ident = collection.rsplit("/", 1)[1]
+            tools.call(app.ctx, "home_pick_reservation", {"collection": ident, "line_index": 0, "item": "torch", "quantity": 0.5})
+            kitchen = stock_ref("room", "kitchen")
+            changed = tools.call(app.ctx, "home_refresh_reservation", {"collection": collection, "place": kitchen})
+            self.assertEqual(changed["result"]["uri"], collection)
+            self.assertEqual(changed["progress"]["reservations"], {"torch": 0.5, "spare-torch": 2.5})
+            current = changed["progress"]["reservation"]
+            self.assertEqual(current["place"], kitchen)
+            self.assertEqual(current["picks"]["0"]["torch"]["quantity"], 0.5)
+            self.assertEqual(tools.call(app.ctx, "home_reservation_restock", {"collection": collection})["items"], [])
+            self.assertEqual(tools.call(app.ctx, "home_refresh_reservation", {"collection": collection}), changed)
+            tools.call(app.ctx, "home_packing_progress", {"action": "clear", "collection": ident})
+            reopened = tools.call(app.ctx, "home_reopen_reservation", {"collection": collection})
+            self.assertEqual(reopened["progress"]["reservation"]["place"], kitchen)
+            self.assertEqual(tools.call(app.ctx, "reserve_inventory", request), original)
+
     def test_reservation_orders_only_uncovered_shortages_with_the_original_plan_context(self):
         with tempdir() as tmp:
             app, *_ = make_app(tmp, mirror=False)
