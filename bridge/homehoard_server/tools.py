@@ -789,6 +789,56 @@ def t_pick_reserved_stock(ctx: Ctx, args: dict) -> dict:
         return {"progress": progress, "result": _stock_ref("collection", progress)}
 
 
+def t_consume_reservation(ctx: Ctx, args: dict) -> dict:
+    operation = "consume_reservation"
+    collection = _arg(args, "collection", str, required=True)
+    collection_id = _home_ref_id({"uri": collection}, "collection") or collection
+    request_id = _arg(args, "request_id", str, required=True)
+    key = hashlib.sha256(json.dumps([operation, collection_id, request_id]).encode()).hexdigest()
+    with ctx.store.lock:
+        saved = ctx.store.get("family_deliveries", key)
+        if saved:
+            return saved["response"]
+        progress = _open_reservation(ctx, collection_id)
+        reservation = progress["reservation"]
+        quantities, labels = {}, {}
+        picks = reservation.get("picks", {})
+        for index, line in enumerate(reservation["lines"]):
+            for item_id, picked in picks.get(str(index), {}).items():
+                quantities[item_id] = quantities.get(item_id, Decimal(0)) + Decimal(str(picked["quantity"]))
+                labels[item_id] = {"name": picked["name"], "unit": line["unit"]}
+        if not quantities:
+            return _handoff_failure(args, "nothing_picked")
+
+        loaned = _loaned_quantities(ctx)
+        prior = _reserved_stock(ctx, exclude=collection_id)
+        now = max(ctx.now_ms(), progress["updated_at"] + 1)
+        used, writes, issues = [], [], []
+        for item_id, quantity in quantities.items():
+            item = ctx.store.get("items", item_id)
+            available = _movable_stock(item, loaned, prior) if item and item.get("deleted_at") is None else None
+            if available is None or available < quantity:
+                issues.append({**labels[item_id], "required": _stock_number(quantity),
+                               "available": _stock_number(available) if available is not None else None})
+                continue
+            updated = {**item, "quantity": _stock_number(Decimal(str(item.get("quantity", 1))) - quantity),
+                       "updated_at": max(now, item["updated_at"] + 1)}
+            used.append({**labels[item_id], "item": _stock_ref("item", updated), "quantity": _stock_number(quantity)})
+            writes.append(updated)
+        if issues:
+            return {**_handoff_failure(args, "insufficient_stock"), "issues": issues}
+
+        entry = {"used_at": now, "lines": used}
+        history = [*reservation.get("consumptions", []), entry]
+        archived = {**progress, "updated_at": now, "deleted_at": now,
+                    "reservation": {**reservation, "consumptions": history, "consumed_on_close": True}}
+        response = {"status": "done", "request_id": request_id, "result": _stock_ref("collection", archived),
+                    "progress": archived, "details": entry}
+        receipt = _handoff_record(ctx, key, operation, args, response)
+        ctx.store.merge({"items": writes, "packing_progress": [archived], "family_deliveries": [receipt]}, origin="tool")
+        return response
+
+
 def t_refresh_reservation(ctx: Ctx, args: dict, *, reopen: bool = False) -> dict:
     collection_id = _arg(args, "collection", str, required=True)
     collection_id = _home_ref_id({"uri": collection_id}, "collection") or collection_id
@@ -807,7 +857,9 @@ def t_refresh_reservation(ctx: Ctx, args: dict, *, reopen: bool = False) -> dict
         original = receipt["arguments"]["payload"]
         destination = args.get("place", progress["reservation"]["place"])
         location = _handoff_place(ctx, _handoff_ref(destination))
-        previous = progress["reservation"]
+        previous = {**progress["reservation"]}
+        if reopen and previous.pop("consumed_on_close", False):
+            previous["picks"] = {}
         whole_home = _arg(args, "whole_home", bool, previous.get("whole_home", False) if "place" not in args else False)
         lines, booked, _ = _reserve_parts(ctx, original["parts"], location, exclude=collection_id,
                                            picks=previous.get("picks"), whole_home=whole_home)
@@ -2788,6 +2840,11 @@ TOOLS: list[Tool] = [
          "marcar lo reservado como recogido"),
          _obj({"collection": S("Reservation ID or family address"), "room": S("Room ID or family address")}, ("collection",)),
          False, t_pick_reserved_stock),
+    Tool("home_consume_reservation", _d("Close a reservation and deduct the material already picked.",
+         "Records the exact quantities deducted. Repeat the request ID to recover the result.",
+         "descontar material consumido, cerrar recogida y descontar"),
+         _obj({"collection": S("Reservation ID or family address"), "request_id": S("Stable request ID")},
+              ("collection", "request_id")), False, t_consume_reservation),
     Tool("home_refresh_reservation", _d("Recheck an open reservation and optionally change where it draws stock.",
          "Pass a location reference as place to reassign it, or whole_home to include all rooms in the current home.",
          "actualizar reserva, cambiar ubicación de la reserva, reservar en toda la vivienda"),

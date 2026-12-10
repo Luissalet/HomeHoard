@@ -87,6 +87,7 @@ El servidor de HomeHoard (`python bridge/server.py`, solo en loopback, `127.0.0.
 - **Buscar material en otras ubicaciones** muestra habitaciones que reducen los faltantes sin empeorar la cobertura de las demás líneas. Puedes usar una de ellas desde el resultado.
 - **Incluir toda la vivienda** reúne el material de varias habitaciones de la misma vivienda en una reserva. Las entregas conservan el destino elegido.
 - **Recoger por habitación** muestra el material aún por recoger en cada habitación. Puedes marcar una habitación de una vez y continuar con las demás.
+- **Terminar y descontar lo recogido** registra el material utilizado y cierra la reserva. Al reabrirla, se conserva el historial de consumos y empieza una recogida nueva.
 - Al abrir una recogida guardada por su enlace se muestra directamente su contenido. **Volver a Kits** devuelve al listado y al editor.
 - **Pedir material que falta** crea un seguimiento de compra desde la reserva con el proyecto del plan. Muestra qué cantidades ya están en camino y enlaza los pedidos de la recogida.
 - Al recibir material de una reserva, el pedido propone su ubicación. El pedido y su justificante permiten abrir la reserva de origen.

@@ -55,6 +55,7 @@ export interface StockReservation {
   place: StockRef;
   place_name: string;
   whole_home?: boolean;
+  consumptions?: { used_at: number; lines: (ReservationAllocation & { unit: string })[] }[];
   lines: {line_id: string; name: string; unit: string; reserved: number; missing: number;
     allocations: ReservationAllocation[]}[];
 }
@@ -65,6 +66,7 @@ export interface PackingProgress {
   name: string;
   collected: Record<string, number>;
   availability: Record<string, number | null>;
+  deleted_at?: number | null;
 }
 
 export interface SavedCollection { progress: PackingProgress | null; check: PackingCheck | null }
@@ -81,6 +83,13 @@ export const recordReservationPick = (collection: string, line_index: number, it
 
 export const pickReservedStock = (collection: string, room?: string) =>
   uiCall<{ progress: PackingProgress }>('home_pick_reserved_stock', { collection, ...(room ? { room } : {}) });
+
+export async function consumeReservation(collection: string, request_id: string) {
+  await flushLocal();
+  return uiCall<{ status: 'done'; progress: PackingProgress } |
+    { status: 'failed'; code: string; issues?: { name: string; unit: string; required: number; available: number | null }[] }>(
+    'home_consume_reservation', { collection, request_id });
+}
 
 export async function refreshPackingReservation(collection: string, reopen = false, place?: StockRef, wholeHome?: boolean) {
   await flushLocal();

@@ -12,13 +12,13 @@ import { FamilyRef } from '../src/features/FamilyRelated';
 import { ReservationPick } from '../src/features/ReservationPick';
 import { stockRefId, stockRefLink, type StockRef } from '../src/features/stockHandoffs';
 import { FamilyDetailState } from '../src/features/FamilyDetailState';
-import { ServerError } from '../src/features/serverApi';
+import { refreshFromServer, ServerError } from '../src/features/serverApi';
 import { newId } from '../src/db/ids';
 import type { PackingKit } from '../src/db/types';
 import { useData } from '../src/db/provider';
 import { normalizeText, rankSearch } from '../src/db/searchUtil';
 import { useSyncStatus } from '../src/db/useSync';
-import { checkKits, checkPacking, deleteKit, getKit, listKits, listPackingProgress, packingProgress, pickReservedStock, recordReservationPick, refreshPackingReservation, reservationHistory, reservationStatus, saveKit, type KitSummary, type PackingCheck, type StockReservation } from '../src/features/packingKits';
+import { checkKits, checkPacking, consumeReservation, deleteKit, getKit, listKits, listPackingProgress, packingProgress, pickReservedStock, recordReservationPick, refreshPackingReservation, reservationHistory, reservationStatus, saveKit, type KitSummary, type PackingCheck, type StockReservation } from '../src/features/packingKits';
 import { reconcileKitSelection, reservationLineProgress } from '../src/features/kitSelection';
 import { colors, fonts, radius, space } from '../src/theme';
 import { Input, NavRow } from '../src/ui/components';
@@ -63,6 +63,7 @@ export default function KitsScreen() {
   const [check, setCheck] = useState<PackingCheck | null>(null);
   const [reservation, setReservation] = useState<StockReservation | null>(null);
   const [changingLocation, setChangingLocation] = useState(false);
+  const consumptionAttempt = useRef<{ collection: string; id: string } | null>(null);
   const [reservationFilter, setReservationFilter] = useState<ReservationFilter>('all');
   const [finishedAt, setFinishedAt] = useState<number | null>(null);
   const [showHistory, setShowHistory] = useState(false);
@@ -99,6 +100,7 @@ export default function KitsScreen() {
   const reservationLines = reservationLineProgress(reservation);
   const missingLines = reservationLines.filter(({ line }) => line.missing > 0);
   const unpickedLines = reservationLines.filter(({ toPick }) => toPick);
+  const hasPicks = Object.values(reservation?.picks ?? {}).some(line => Object.keys(line).length > 0);
   const hasAllocations = reservationLines.some(({ line }) => line.allocations.length > 0);
   const filters = [
     { id: 'all', label: english ? 'All lines' : 'Todas las líneas', lines: reservationLines },
@@ -250,6 +252,7 @@ export default function KitsScreen() {
     const result = await refreshPackingReservation(collectionId, reopen, place, wholeHome);
     setReservation(result.progress.reservation ?? null);
     if (reopen) {
+      consumptionAttempt.current = null;
       setFinishedAt(null);
       void qc.invalidateQueries({ queryKey: ['reservation-history'] });
     }
@@ -260,6 +263,29 @@ export default function KitsScreen() {
     toast(reopen ? (english ? 'Reservation reopened' : 'Reserva reabierta') : destination
       ? (english ? 'Reservation location changed' : 'Ubicación de la reserva actualizada')
       : (english ? 'Reservation updated' : 'Reserva actualizada'));
+  });
+  const finishAndConsume = () => run(async () => {
+    if (!collectionId) return;
+    if (consumptionAttempt.current?.collection !== collectionId) {
+      consumptionAttempt.current = { collection: collectionId, id: newId() };
+    }
+    const result = await consumeReservation(collectionId, consumptionAttempt.current.id);
+    if (result.status !== 'done') {
+      if (result.issues?.length) {
+        const labels = result.issues.map(issue => issue.name).join(', ');
+        throw new Error(english ? `There is not enough stock to deduct: ${labels}` : `No hay existencias suficientes para descontar: ${labels}`);
+      }
+      throw new Error(english ? 'There is no picked stock to deduct.' : 'No hay material recogido que descontar.');
+    }
+    setReservation(result.progress.reservation ?? null);
+    setFinishedAt(result.progress.deleted_at ?? null);
+    setReservationFilter('all');
+    void refreshFromServer().catch(() => undefined);
+    void qc.invalidateQueries({ queryKey: ['reservation-history'] });
+    void qc.invalidateQueries({ queryKey: ['restock'] });
+    void qc.invalidateQueries({ queryKey: ['stock-overview'] });
+    await saved.refetch();
+    toast(english ? 'Picked materials deducted' : 'Material recogido descontado');
   });
   const finishCollection = () => run(async () => {
     if (!collectionId) return;
@@ -416,9 +442,20 @@ export default function KitsScreen() {
             allocated={assigned.get(id)?.quantity ?? 0} picked={picked[id]?.quantity ?? 0} finished={finishedAt !== null} onPick={quantity => recordPick(index, id, quantity)} />)}
         </View>;
       })}
+      {reservation.consumptions?.length ? <View style={styles.saved}>
+        <Text accessibilityRole="header" style={styles.itemName}>{english ? 'Materials deducted' : 'Material descontado'}</Text>
+        {reservation.consumptions.map(entry => <View key={entry.used_at} style={styles.saved}>
+          <Text style={styles.help}>{new Date(entry.used_at).toLocaleString(english ? 'en-GB' : 'es-ES')}</Text>
+          {entry.lines.map(line => <Text style={styles.help} key={line.item.uri}>
+            {line.name} · {line.quantity.toLocaleString(english ? 'en-GB' : 'es-ES')} {line.unit}
+          </Text>)}
+        </View>)}
+      </View> : null}
       {finishedAt === null ? <View style={styles.actions}>
         <Action label={english ? 'Update reservation' : 'Actualizar reserva'} primary disabled={busy} onPress={() => refreshReservation()} />
         <Action label={english ? 'Finish and release stock' : 'Terminar y liberar existencias'} disabled={busy} onPress={finishCollection} />
+        {hasPicks ? <Action label={english ? 'Finish and deduct picked materials' : 'Terminar y descontar lo recogido'}
+          disabled={busy} onPress={finishAndConsume} /> : null}
       </View> : <Action label={english ? 'Reopen reservation' : 'Reabrir reserva'} primary disabled={busy} onPress={() => refreshReservation(true)} />}
     </View> : null}
     {!addressCollection ? <View style={[styles.columns, width >= 850 && styles.wide]}>

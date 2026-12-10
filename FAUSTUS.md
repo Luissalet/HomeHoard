@@ -9,6 +9,7 @@ Para localizar un objeto, usa `home_find_item` con su nombre o una descripción 
 - `home_pick_reservation` fija lo recogido de una línea y una ficha asignada. La recogida conserva esas cantidades al actualizar la reserva.
 - `home_pick_reserved_stock` anota como recogidas todas las cantidades asignadas de una reserva. Conserva las cantidades ya recogidas que superen la asignación vigente y no libera la reserva.
 - `home_reservation_rooms` agrupa por habitación las asignaciones pendientes. Indica `room` en `home_pick_reserved_stock` para marcar solo esa habitación.
+- `home_consume_reservation` descuenta el material recogido, cierra la reserva y devuelve su justificante. Repite el `request_id` para recuperar el mismo resultado. Al reabrir se mantienen los consumos y se reinician las marcas de recogida.
 - Los filtros **Con faltantes** y **Por recoger** de Kits mantienen los índices originales de las líneas para registrar lo recogido.
 
 - `home_refresh_reservation` recalcula las cantidades reservadas y pendientes de una recogida abierta a partir del plan original. Devuelve la nueva revisión de la recogida y conserva el justificante original del plan.

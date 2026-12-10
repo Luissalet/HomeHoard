@@ -165,6 +165,33 @@ class HouseholdWorkflowsTest(unittest.TestCase):
             changed = tools.call(app.ctx, "home_refresh_reservation", {**collection, "place": option["place"]})
             self.assertTrue(all(not line["missing"] for line in changed["progress"]["reservation"]["lines"]))
 
+    def test_consuming_picked_stock_closes_once_and_keeps_history_when_reopened(self):
+        with tempdir() as tmp:
+            app, *_ = make_app(tmp, mirror=False)
+            app.store.merge(sample_records())
+            plan = stock_ref("plan", "demo", app="dantzig")
+            request = handoff("reservation", plan, {"plan": plan, "location": stock_ref("container", "redbox"),
+                "parts": [{"line_id": "torch", "part_ref": stock_ref("item", "torch"), "unit": "ud", "quantity": 1}]})
+            reserved = tools.call(app.ctx, "reserve_inventory", request)
+            collection = reserved["result"]["uri"]
+            native_id = collection.rsplit("/", 1)[1]
+            tools.call(app.ctx, "home_pick_reservation", {"collection": native_id, "line_index": 0, "item": "torch", "quantity": 0.5})
+            args = {"collection": collection, "request_id": "used-first"}
+            closed = tools.call(app.ctx, "home_consume_reservation", args)
+            self.assertEqual(closed["status"], "done")
+            self.assertEqual(closed["result"]["uri"], collection)
+            self.assertEqual(closed["details"]["lines"][0]["quantity"], 0.5)
+            self.assertEqual(app.store.get("items", "torch")["quantity"], 0.5)
+            self.assertEqual(tools.call(app.ctx, "home_consume_reservation", args), closed)
+            self.assertEqual(tools.call(app.ctx, "home_reservation_status", {"collection": collection})["status"], "finished")
+            opened = tools.call(app.ctx, "home_reopen_reservation", {"collection": collection})
+            current = opened["progress"]["reservation"]
+            self.assertEqual(current["picks"], {})
+            self.assertEqual(current["consumptions"], [closed["details"]])
+            self.assertEqual(tools.call(app.ctx, "home_consume_reservation", args), closed)
+            self.assertEqual(app.store.get("items", "torch")["quantity"], 0.5)
+            self.assertEqual(tools.call(app.ctx, "home_reservation_status", {"collection": collection})["status"], "active")
+
     def test_picking_one_room_only_marks_pending_allocations_in_that_room(self):
         with tempdir() as tmp:
             app, *_ = make_app(tmp, mirror=False)
