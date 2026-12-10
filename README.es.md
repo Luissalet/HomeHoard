@@ -70,6 +70,7 @@ El servidor de HomeHoard (`python bridge/server.py`, solo en loopback, `127.0.0.
 - Si el bulto trae un proyecto, la conciliación lo propone y permite cambiarlo. Las líneas repetidas de una compra se concilian como líneas distintas del justificante.
 - Introduce el importe pagado en la moneda del movimiento, con coma o punto decimal. Home lo convierte a unidades menores para conciliar.
 - El formulario consulta el saldo pendiente del movimiento. Lo propone al conciliar un objeto y permite aplicar el saldo sin repartir a una línea del bulto.
+- En una conciliación, **Buscar justificante en la memoria** adjunta el documento elegido con su dirección de familia y su revisión.
 - El historial distingue cuánto se aplicó en cada conciliación y cuánto lleva conciliado el movimiento. El justificante muestra también el importe conciliado en cada línea pagada.
 
 - Abre **Conciliar compra** desde una ficha. Elige el proyecto y el movimiento contable e indica la cantidad recibida y el importe pagado en unidades menores de esa moneda. Cuando el destino confirma la conciliación, la ficha conserva el enlace al movimiento y muestra los importes conciliado y pendiente. La acción usa `reconcile_purchase` en el destino.

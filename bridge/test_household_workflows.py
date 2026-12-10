@@ -74,6 +74,23 @@ class HouseholdWorkflowsTest(unittest.TestCase):
             finished = next(row for row in orders if row["state"] == "received")
             self.assertEqual(tools.call(app.ctx, "home_restock_orders", {"order": finished["id"]})["orders"], [finished])
 
+    def test_purchase_document_search_and_resolution_keep_its_exact_reference(self):
+        with tempdir() as tmp:
+            app, *_ = make_app(tmp, mirror=False)
+            uri = "hoard://kafka/document/demo"
+            scope = {"sphere": "personal", "project": "demo"}
+            hits = {"ok": True, "result": {"hits": [{"uri": uri, "title": "Sample invoice"}, {"uri": uri},
+                                                    {"uri": "hoard://atlas/project/demo", "title": "Sample project"}]}}
+            with patch.object(tools.fam_know, "recall", return_value=hits) as search:
+                found = tools.call(app.ctx, "home_purchase_documents", {"query": "invoice", "scope": scope})
+                self.assertEqual(found["documents"], [{"uri": uri, "title": "Sample invoice"}])
+                self.assertEqual(search.call_args.kwargs["scope"], scope)
+            items = {"ok": True, "result": {"items": [{"uri": uri, "title": "Sample invoice", "revision": 42, "locator": "page:2"}]}}
+            with patch.object(tools.fam_know, "get", return_value=items) as lookup:
+                result = tools.call(app.ctx, "home_purchase_documents", {"action": "resolve", "uri": uri, "scope": scope})
+                self.assertEqual(result["document"]["ref"], {"uri": uri, "revision": "42", "locator": "page:2"})
+                lookup.assert_called_once_with(uri, scope=scope, timeout_s=10)
+
     def test_purchase_balance_reads_the_native_transaction_and_returns_only_its_totals(self):
         with tempdir() as tmp:
             app, *_ = make_app(tmp, mirror=False)

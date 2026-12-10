@@ -5,6 +5,7 @@ import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { newId } from '../src/db/ids';
 import { useData } from '../src/db/provider';
 import { useSyncStatus } from '../src/db/useSync';
+import { PurchaseDocumentPicker, type PurchaseDocument } from '../src/features/PurchaseDocumentPicker';
 import { currencyFractionDigits, formatPurchaseMinor, parsePurchaseMinor, purchaseAmountInput } from '../src/features/purchaseAmounts';
 import { itemUri, isFamilyRef } from '../src/features/familyUri';
 import { flushLocal, openFamilyPaper as openFamilyReference, uiCall } from '../src/features/serverApi';
@@ -22,7 +23,8 @@ const text = {
     paid: 'Importe pagado', tooMuch: 'El importe supera lo que queda por conciliar en el movimiento.', amount: 'Cantidad recibida', unit: 'Unidad', empty: 'Aún no hay compras conciliadas para este objeto.',
     batch: 'Conciliar bulto', batchHint: 'Indica el importe de cada línea pagada. Deja en blanco las demás.',
     batchMissing: 'No se encuentra el justificante.', batchEmpty: 'Este bulto aún no tiene compras conciliadas.',
-    optionalDoc: 'Añadir documento', doc: 'Dirección del documento', revision: 'Revisión del documento',
+    optionalDoc: 'Indicar dirección y revisión', findDoc: 'Buscar justificante en la memoria',
+    document: 'Documento para la conciliación', removeDoc: 'Quitar documento', doc: 'Dirección del documento', revision: 'Revisión del documento',
     failed: 'No se ha podido conciliar la compra. Puedes volver a intentarlo.', pending: 'La conciliación sigue pendiente. Vuelve a consultar enviando la misma solicitud.',
     unsupported: 'El destino aún no ofrece la operación de conciliación.', missing: 'No se encuentra la ficha de inventario.' },
   en: { title: 'Reconcile purchase', back: 'Back', project: 'Choose project', sourceProject: 'Delivery project', useSource: 'Use delivery project', movement: 'Choose transaction',
@@ -34,7 +36,8 @@ const text = {
     paid: 'Amount paid', tooMuch: 'The amount exceeds what remains to be reconciled on the transaction.', amount: 'Quantity received', unit: 'Unit', empty: 'This item has no reconciled purchases yet.',
     batch: 'Reconcile delivery', batchHint: 'Enter the amount for each paid line. Leave the other lines blank.',
     batchMissing: 'The delivery receipt could not be found.', batchEmpty: 'This delivery has no reconciled purchases yet.',
-    optionalDoc: 'Add document', doc: 'Document address', revision: 'Document revision',
+    optionalDoc: 'Enter address and revision', findDoc: 'Find supporting document in memory',
+    document: 'Supporting document', removeDoc: 'Remove document', doc: 'Document address', revision: 'Document revision',
     failed: 'Could not reconcile the purchase. You can try again.', pending: 'Reconciliation is pending. Check again by sending the same request.',
     unsupported: 'The destination does not offer reconciliation yet.', missing: 'The stock item could not be found.' },
 };
@@ -62,6 +65,8 @@ export default function PurchaseReconciliationScreen() {
   const [paid, setPaid] = useState<string | null>(null);
   const [payments, setPayments] = useState<Record<number, string>>({});
   const [withDoc, setWithDoc] = useState(false);
+  const [searchDocument, setSearchDocument] = useState(false);
+  const [selectedDocument, setSelectedDocument] = useState<PurchaseDocument>();
   const [doc, setDoc] = useState('');
   const [revision, setRevision] = useState('');
   const [openError, setOpenError] = useState(false);
@@ -114,7 +119,7 @@ export default function PurchaseReconciliationScreen() {
       })) : [{ line_id: deliveredLine?.line_id ?? item, item: deliveredLine?.item ?? origin,
         received: Number(quantity.replace(',', '.')), unit: unit.trim(), paid_minor: paymentMinor(paidValue) }];
       const fields = { movement: movement.ref, currency: movement.currency, lines,
-        document: withDoc && doc.trim() ? { uri: doc.trim(), revision: revision.trim() } : undefined };
+        document: selectedDocument?.ref ?? (withDoc && doc.trim() ? { uri: doc.trim(), revision: revision.trim() } : undefined) };
       const key = JSON.stringify([origin, projectRef, scope, fields]);
       if (attempt.current?.key !== key) attempt.current = { key, id: newId() };
       const id = attempt.current.id;
@@ -146,7 +151,7 @@ export default function PurchaseReconciliationScreen() {
   const paidLines = batch ? selectedLines.length > 0 && selectedLines.every(line => paymentMinor(payments[line.index]) !== null)
     : Number.isFinite(amount) && amount > 0 && !!unit.trim() && paymentMinor(paidValue) !== null;
   const valid = !!scope?.sphere && !!projectRef && !!movement?.currency && paidLines &&
-    (!withDoc || !doc.trim() || (isFamilyRef(doc.trim()) && !!revision.trim()));
+    (!!selectedDocument || !withDoc || !doc.trim() || (isFamilyRef(doc.trim()) && !!revision.trim()));
   const status = send.data?.status;
   const problem = send.data?.status === 'failed' ? send.data.code : undefined;
   const source = batch ? delivery : stock;
@@ -204,10 +209,20 @@ export default function PurchaseReconciliationScreen() {
       <Text style={styles.detail}>{t.paid}{movement?.currency ? ` · ${movement.currency}` : ''}</Text>
       <Input accessibilityLabel={t.paid} keyboardType="decimal-pad" value={paidValue} onChangeText={setPaid} />
       </>}
-      {withDoc ? <>
+      {selectedDocument ? <View style={styles.receiptLine}>
+        <Text style={styles.detail}>{t.document} · {selectedDocument.title}</Text>
+        <Button label={t.removeDoc} variant="ghost" disabled={send.isPending} onPress={() => setSelectedDocument(undefined)} />
+      </View> : null}
+      {searchDocument ? <PurchaseDocumentPicker language={language} scope={scope} onClose={() => setSearchDocument(false)}
+        onSelect={document => {
+          setSelectedDocument(document);
+          setWithDoc(false);
+          setSearchDocument(false);
+        }} /> : <Button label={t.findDoc} variant="ghost" disabled={send.isPending} onPress={() => setSearchDocument(true)} />}
+      {withDoc && !selectedDocument ? <>
         <Input accessibilityLabel={t.doc} placeholder={t.doc} value={doc} onChangeText={setDoc} />
         <Input accessibilityLabel={t.revision} placeholder={t.revision} value={revision} onChangeText={setRevision} />
-      </> : <Button label={t.optionalDoc} variant="ghost" onPress={() => setWithDoc(true)} />}
+      </> : !selectedDocument ? <Button label={t.optionalDoc} variant="ghost" onPress={() => setWithDoc(true)} /> : null}
       <Button label={send.isPending ? t.sending : t.send} disabled={!valid || send.isPending || status === 'done'} onPress={() => send.mutate()} />
       {status === 'pending' ? <Text style={styles.detail}>{t.pending}</Text> : send.isError || status === 'failed' ? <Text accessibilityRole="alert" style={styles.error}>
         {problem === 'destination_has_no_operation' ? t.unsupported : problem === 'amount_exceeds_movement' ? t.tooMuch : t.failed}

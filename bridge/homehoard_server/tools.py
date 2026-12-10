@@ -910,6 +910,42 @@ def t_purchase_balance(ctx: Ctx, args: dict) -> dict:
     return {field: data[field] for field in ("currency", "matched_minor", "remaining_minor")}
 
 
+def _is_document_address(uri: str) -> bool:
+    address = urlsplit(uri)
+    return address.scheme == "hoard" and bool(address.netloc) and address.path.startswith("/document/") and len(address.path) > 10
+
+
+def t_purchase_documents(ctx: Ctx, args: dict) -> dict:
+    action = _arg(args, "action", str, "search")
+    scope = _arg(args, "scope", dict, {"sphere": "personal"})
+    if action == "search":
+        query = _arg(args, "query", str, required=True)
+        answer = fam_know.recall(query, scope=scope, kinds=["document"], granularity="document", limit=12, timeout_s=10)
+        if not answer.get("ok"):
+            raise ToolError("unavailable", "No se han podido consultar los documentos de la familia.")
+        documents = {}
+        for hit in (answer.get("result") or {}).get("hits", []):
+            uri = hit.get("uri") or ""
+            if _is_document_address(uri):
+                documents.setdefault(uri, {"uri": uri, "title": hit.get("title") or uri})
+        return {"documents": list(documents.values())}
+    if action != "resolve":
+        raise ToolError("invalid", "Acción desconocida para los justificantes.")
+    uri = _arg(args, "uri", str, required=True)
+    if not _is_document_address(uri):
+        raise ToolError("invalid", "Indica la dirección de un documento de la familia.")
+    answer = fam_know.get(uri, scope=scope, timeout_s=10)
+    if not answer.get("ok"):
+        raise ToolError("unavailable", "No se ha podido consultar el documento.")
+    for item in (answer.get("result") or {}).get("items", []):
+        if item.get("uri") == uri and item.get("revision") is not None and str(item["revision"]):
+            ref = {"uri": uri, "revision": str(item["revision"])}
+            if item.get("locator"):
+                ref["locator"] = item["locator"]
+            return {"document": {"ref": ref, "title": item.get("title") or uri}}
+    raise ToolError("not_found", "El documento todavía no tiene una revisión disponible.")
+
+
 def t_reconcile_purchase(ctx: Ctx, args: dict) -> dict:
     operation = "reconcile_purchase"
     try:
@@ -2860,6 +2896,11 @@ TOOLS: list[Tool] = [
     Tool("home_purchase_balance", _d("Read a transaction's already matched and remaining amounts from the ledger.",
          synonyms="saldo pendiente de conciliar, importe disponible del movimiento"),
          _obj({"movement": S("Ledger transaction ID or family address")}, ("movement",)), True, t_purchase_balance),
+    Tool("home_purchase_documents", _d("Find supporting documents in central memory or resolve the selected document's revision.",
+         "Search by title or keywords, then resolve one address before attaching it to a purchase reconciliation.",
+         "buscar justificante, adjuntar factura, resolver documento"),
+         _obj({"action": S("Operation", enum=["search", "resolve"]), "query": S("Document title or keywords"),
+               "uri": S("Document family address"), "scope": {"type": "object"}}), True, t_purchase_documents),
     Tool("home_reconcile_purchase", _d("Send a purchase from a stock item or a delivery and save the ledger receipt.",
          synonyms="conciliar compra, asociar pago"), _handoff_schema(_obj({
              "lines": {"type": "array", "items": PURCHASE_LINE}, "document": HREF, "movement": HREF,

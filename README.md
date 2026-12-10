@@ -70,6 +70,7 @@ The HomeHoard server (`python bridge/server.py`, loopback only, `127.0.0.1:5196`
 - The delivery form uses the shipment's project when available, with the option to choose another. Repeated purchase lines are sent as separate inventory receipt lines.
 - Enter paid amounts in the transaction's currency using a decimal point or comma. The form converts them to minor units for reconciliation.
 - The reconciliation form reads the remaining balance from the selected transaction. It suggests that amount for a stock item and can apply the unassigned balance to one delivery line.
+- In a reconciliation, **Find supporting document in memory** attaches the selected document by its family address and revision.
 - The reconciliation history shows the amount applied by each operation alongside the transaction totals. A delivery receipt also shows the matched amount on each paid line.
 
 - Open **Reconcile purchase** from an item. Pick the shared project and the ledger transaction, then enter the quantity received and the amount paid in minor units. When the destination confirms the reconciliation, the item keeps a link to the movement with the matched and remaining amounts. This action uses the destination's `reconcile_purchase` tool.
