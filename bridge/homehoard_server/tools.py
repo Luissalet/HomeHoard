@@ -936,6 +936,15 @@ def _delivery_label(receipt: dict, order: Optional[dict]) -> str:
     return label
 
 
+def _delivery_purchase_context(row: dict) -> Optional[dict]:
+    envelope = row["arguments"]
+    project = envelope.get("project", {})
+    scope = envelope.get("scope", {})
+    if project.get("uri", "").startswith("hoard://atlas/project/") and scope.get("sphere"):
+        return {"project": project, "scope": scope, "flow_id": envelope["flow_id"]}
+    return None
+
+
 def t_deliveries(ctx: Ctx, args: dict) -> dict:
     receipt = _arg(args, "receipt", str, "")
     item = _arg(args, "item", str, "")
@@ -970,6 +979,7 @@ def t_deliveries(ctx: Ctx, args: dict) -> dict:
         order = orders.get(row["shipment"]["uri"])
         values.append({**{field: row[field] for field in fields}, "adjustments": row.get("adjustments", {}),
                        "ref": _stock_ref("delivery", row), "line_refs": links, "display_label": _delivery_label(row, order),
+                       "purchase_context": _delivery_purchase_context(row),
                        "restock_order": _restock_order_link(ctx, order) if order else None})
     return {"deliveries": values, "total": len(rows), "has_more": offset + len(page) < len(rows)}
 

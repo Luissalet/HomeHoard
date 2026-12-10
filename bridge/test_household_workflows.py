@@ -74,6 +74,23 @@ class HouseholdWorkflowsTest(unittest.TestCase):
             finished = next(row for row in orders if row["state"] == "received")
             self.assertEqual(tools.call(app.ctx, "home_restock_orders", {"order": finished["id"]})["orders"], [finished])
 
+    def test_delivery_exposes_its_purchase_context_when_it_has_a_shared_project(self):
+        with tempdir() as tmp:
+            app, *_ = make_app(tmp, mirror=False)
+            app.store.merge(sample_records())
+            shipment = stock_ref("shipment", "demo", app="hermes")
+            request = handoff("delivered", shipment, {"shipment": shipment, "place": stock_ref("container", "redbox"),
+                "received_at": "2026-01-02T03:04:05Z",
+                "lines": [{"line_id": "torch", "item": stock_ref("item", "torch"), "unit": "ud", "quantity": 1}]})
+            first = tools.call(app.ctx, "receive_delivery_lines", request)
+            receipt = first["result"]["locator"].split(":")[1]
+            row = tools.call(app.ctx, "home_deliveries", {"receipt": receipt})["deliveries"][0]
+            self.assertEqual(row["purchase_context"], {key: request[key] for key in ("project", "scope", "flow_id")})
+            second = tools.call(app.ctx, "receive_delivery_lines", {**request, "request_id": "manual",
+                "project": stock_ref("inventory", "local")})
+            receipt = second["result"]["locator"].split(":")[1]
+            self.assertIsNone(tools.call(app.ctx, "home_deliveries", {"receipt": receipt})["deliveries"][0]["purchase_context"])
+
     def test_delivery_transport_looks_up_the_exact_original_receipt(self):
         with tempdir() as tmp:
             app, *_ = make_app(tmp, mirror=False)

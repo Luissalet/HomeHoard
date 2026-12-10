@@ -12,7 +12,7 @@ import { colors, fonts, space } from '../src/theme';
 import { Button, Input, NavRow } from '../src/ui/components';
 
 const text = {
-  es: { title: 'Conciliar compra', back: 'Volver', project: 'Elegir proyecto', movement: 'Elegir movimiento',
+  es: { title: 'Conciliar compra', back: 'Volver', project: 'Elegir proyecto', sourceProject: 'Proyecto del bulto', useSource: 'Usar proyecto del bulto', movement: 'Elegir movimiento',
     filter: 'Buscar por nombre o concepto', loading: 'Cargando…', noChoices: 'No hay resultados.', open: 'Abrir movimiento confirmado',
     retry: 'Reintentar', error: 'No se ha podido cargar la información.', offline: 'Abre HomeHoard en el ordenador para conciliar la compra.',
     send: 'Conciliar con el movimiento', sending: 'Enviando…', history: 'Compras conciliadas', matched: 'Conciliado', remaining: 'Pendiente',
@@ -22,7 +22,7 @@ const text = {
     optionalDoc: 'Añadir documento', doc: 'Dirección del documento', revision: 'Revisión del documento',
     failed: 'No se ha podido conciliar la compra. Puedes volver a intentarlo.', pending: 'La conciliación sigue pendiente. Vuelve a consultar enviando la misma solicitud.',
     unsupported: 'El destino aún no ofrece la operación de conciliación.', missing: 'No se encuentra la ficha de inventario.' },
-  en: { title: 'Reconcile purchase', back: 'Back', project: 'Choose project', movement: 'Choose transaction',
+  en: { title: 'Reconcile purchase', back: 'Back', project: 'Choose project', sourceProject: 'Delivery project', useSource: 'Use delivery project', movement: 'Choose transaction',
     filter: 'Search by name or description', loading: 'Loading…', noChoices: 'No results.', open: 'Open confirmed transaction',
     retry: 'Retry', error: 'Could not load the information.', offline: 'Open HomeHoard on the computer to reconcile the purchase.',
     send: 'Reconcile against transaction', sending: 'Sending…', history: 'Purchase reconciliations', matched: 'Matched', remaining: 'Remaining',
@@ -70,6 +70,9 @@ export default function PurchaseReconciliationScreen() {
   const choices = useQuery({ queryKey: ['purchase-choices', kind, appliedSearch], enabled: online && !!kind,
     queryFn: () => uiCall<{ choices: Choice[] }>('home_purchase_choices', { kind, query: appliedSearch }) });
   const parcel = delivery.data?.deliveries[0];
+  const context = parcel?.purchase_context;
+  const projectRef = project?.ref ?? context?.project;
+  const scope = project ? { sphere: project.sphere, project: stockRefId(project.ref) } : context?.scope;
   const received = parcel?.response.details.applied ?? [];
   const selectedIndex = receiptLineIndex(line);
   const deliveredIndex = selectedIndex !== undefined && received[selectedIndex] && stockRefId(received[selectedIndex].item) === item
@@ -88,24 +91,24 @@ export default function PurchaseReconciliationScreen() {
 
   const send = useMutation({
     mutationFn: async () => {
-      if (!project || !movement) return;
+      if (!projectRef || !scope?.sphere || !movement) return;
       const origin: StockRef | undefined = batch ? parcel?.ref : stock.data ? {
         uri: itemUri(stock.data.id), revision: String(stock.data.updated_at), ...(receipt ? { locator: `delivery:${receipt}` } : {}),
       } : undefined;
       if (!origin) return;
       await flushLocal();
-      const lines = batch ? selectedLines.map(({ index, line_id, item, unit, received }) => ({ line_id, item, unit, received,
+      const lines = batch ? selectedLines.map(({ index, item, unit, received }) => ({ line_id: `delivery:${index}`, item, unit, received,
         paid_minor: Number(payments[index]),
       })) : [{ line_id: deliveredLine?.line_id ?? item, item: deliveredLine?.item ?? origin,
         received: Number(quantity.replace(',', '.')), unit: unit.trim(), paid_minor: Number(paid) }];
       const fields = { movement: movement.ref, currency: movement.currency, lines,
         document: withDoc && doc.trim() ? { uri: doc.trim(), revision: revision.trim() } : undefined };
-      const key = JSON.stringify([origin, project.ref, fields]);
+      const key = JSON.stringify([origin, projectRef, scope, fields]);
       if (attempt.current?.key !== key) attempt.current = { key, id: newId() };
       const id = attempt.current.id;
-      return uiCall<HandoffResult<PurchaseResult>>('home_reconcile_purchase', { v: 1, request_id: id, flow_id: id, origin,
-        scope: { sphere: project.sphere, project: stockRefId(project.ref) }, project: project.ref,
-        payload: fields });
+      return uiCall<HandoffResult<PurchaseResult>>('home_reconcile_purchase', {
+        v: 1, request_id: id, flow_id: context?.flow_id ?? id, origin, scope, project: projectRef, payload: fields,
+      });
     },
     onSuccess: result => {
       if (result?.status === 'done') void client.invalidateQueries({ queryKey: ['purchase-reconciliations'] });
@@ -125,11 +128,11 @@ export default function PurchaseReconciliationScreen() {
   const amount = Number(quantity.replace(',', '.'));
   const paidLines = batch ? selectedLines.length > 0 && selectedLines.every(line => isPaid(payments[line.index].trim()))
     : Number.isFinite(amount) && amount > 0 && !!unit.trim() && isPaid(paid);
-  const valid = !!project?.sphere && !!movement?.currency && paidLines &&
+  const valid = !!scope?.sphere && !!projectRef && !!movement?.currency && paidLines &&
     (!withDoc || !doc.trim() || (isFamilyRef(doc.trim()) && !!revision.trim()));
   const status = send.data?.status;
   const source = batch ? delivery : stock;
-  const sourceName = batch ? parcel?.label : stock.data?.name;
+  const sourceName = batch ? parcel?.display_label || parcel?.label : stock.data?.name;
   return <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
     <Button label={t.back} variant="ghost" onPress={() => kind ? setKind(null) : router.canGoBack() ? router.back() : router.replace('/')} />
     <Text accessibilityRole="header" style={styles.heading}>{kind === 'project' ? t.project : kind === 'movement' ? t.movement : batch ? t.batch : t.title}</Text>
@@ -145,7 +148,9 @@ export default function PurchaseReconciliationScreen() {
       <Text style={styles.error}>{t.error}</Text><Button label={t.retry} onPress={() => void source.refetch()} />
     </> : !sourceName ? <Text style={styles.error}>{batch ? t.batchMissing : t.missing}</Text> : <>
       <Text style={styles.name}>{sourceName}</Text>
-      <NavRow title={t.project} subtitle={project?.title} icon="folder-outline" onPress={() => showPicker('project')} />
+      <NavRow title={t.project} subtitle={project?.title ?? (context ? t.sourceProject : undefined)} icon="folder-outline"
+        onPress={() => showPicker('project')} />
+      {context && project ? <Button label={t.useSource} variant="ghost" onPress={() => { setProject(undefined); send.reset(); }} /> : null}
       <NavRow title={t.movement} subtitle={movement?.title} icon="card-outline" onPress={() => showPicker('movement')} />
       {batch ? <>
         <Text style={styles.detail}>{t.batchHint}</Text>

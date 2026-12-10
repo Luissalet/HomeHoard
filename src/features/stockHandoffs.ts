@@ -19,6 +19,7 @@ export type Delivery = {
   line_refs: StockRef[];
   shipment: StockRef;
   restock_order?: RestockOrderLink | null;
+  purchase_context?: { project: StockRef; scope: { sphere: string; project?: string; world?: string }; flow_id: string } | null;
   place: StockRef;
   place_name: string;
   received_at: string;
