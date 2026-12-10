@@ -12,6 +12,7 @@ Para localizar un objeto, usa `home_find_item` con su nombre o una descripción 
 
 - `home_refresh_reservation` recalcula las cantidades reservadas y pendientes de una recogida abierta a partir del plan original. Devuelve la nueva revisión de la recogida y conserva el justificante original del plan.
 - Pasa `place` a `home_refresh_reservation` para reasignar una reserva desde otra ubicación. Conserva su dirección, el plan y lo recogido.
+- `whole_home` en `home_refresh_reservation` amplía la reserva a las habitaciones de la misma vivienda. La ubicación elegida sigue siendo el destino de las entregas. Pasa `false` para volver a usar solo esa ubicación.
 - `home_reservation_alternatives` devuelve habitaciones que reducen los faltantes de una reserva sin empeorar otras líneas. Permite comparar el material disponible antes de pasar `place` a `home_refresh_reservation`.
 - La dirección de una recogida abre sus datos directamente. Desde **Volver a Kits** se vuelve a las listas guardadas y al editor.
 - `home_reservation_restock` muestra los faltantes, las cantidades pendientes de llegar y los pedidos de la reserva. Pasa `collection` y los identificadores de línea como `items` a `home_track_restock` para pedir material con el ámbito y proyecto del plan.

@@ -234,7 +234,7 @@ export default function KitsScreen() {
     const result = await pickReservedStock(collectionId);
     setReservation(result.progress.reservation ?? null);
   });
-  const refreshReservation = (reopen = false, destination?: LocationValue) => run(async () => {
+  const refreshReservation = (reopen = false, destination?: LocationValue, wholeHome?: boolean) => run(async () => {
     if (!collectionId) return;
     let place: StockRef | undefined;
     if (destination) {
@@ -244,7 +244,7 @@ export default function KitsScreen() {
       place = { uri: `hoard://homehoard/${destination.containerId ? 'container' : 'room'}/${encodeURIComponent(row.id)}`,
         revision: String(row.updated_at) };
     }
-    const result = await refreshPackingReservation(collectionId, reopen, place);
+    const result = await refreshPackingReservation(collectionId, reopen, place, wholeHome);
     setReservation(result.progress.reservation ?? null);
     if (reopen) {
       setFinishedAt(null);
@@ -357,6 +357,13 @@ export default function KitsScreen() {
         const id = stockRefId(reservation.place);
         router.push(reservation.place.uri.includes('/container/') ? `/container/${id}` : `/room/${id}`);
       }} />
+      {reservation.whole_home ? <Text style={styles.help}>{english
+        ? 'Reserved stock comes from the whole home. Deliveries still go to the location above.'
+        : 'La reserva usa existencias de toda la vivienda. Las entregas conservan el destino indicado arriba.'}</Text> : null}
+      {finishedAt === null ? <Action label={reservation.whole_home
+        ? (english ? 'Use only this location' : 'Usar solo esta ubicación')
+        : (english ? 'Include the whole home' : 'Incluir toda la vivienda')}
+        disabled={busy} onPress={() => refreshReservation(false, undefined, !reservation.whole_home)} /> : null}
       {finishedAt === null ? changingLocation
         ? <LocationPicker openOnMount language={english ? 'en' : 'es'} value={{ roomId: null, containerId: null, label: '' }}
           onDismiss={() => setChangingLocation(false)} onChange={destination => {

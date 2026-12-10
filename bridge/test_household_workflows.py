@@ -152,6 +152,41 @@ class HouseholdWorkflowsTest(unittest.TestCase):
             changed = tools.call(app.ctx, "home_refresh_reservation", {**collection, "place": option["place"]})
             self.assertTrue(all(not line["missing"] for line in changed["progress"]["reservation"]["lines"]))
 
+    def test_whole_home_reservation_combines_rooms_and_keeps_the_delivery_destination(self):
+        with tempdir() as tmp:
+            app, *_ = make_app(tmp, mirror=False)
+            app.store.merge(sample_records())
+            torch, boiler = stock_ref("item", "torch"), stock_ref("item", "boiler")
+            app.store.put("items", {**app.store.get("items", "torch"), "id": "spare-torch", "quantity": 1,
+                "room_id": "kitchen", "container_id": None, "stock_source": torch["uri"]})
+            app.store.put("homes", {**app.store.alive("homes")[0], "id": "other-home"})
+            app.store.put("floors", {**app.store.get("floors", "floor"), "id": "other-floor", "home_id": "other-home"})
+            app.store.put("rooms", {**app.store.get("rooms", "kitchen"), "id": "other-room", "floor_id": "other-floor"})
+            app.store.put("items", {**app.store.get("items", "spare-torch"), "id": "other-torch", "quantity": 10, "room_id": "other-room"})
+            plan = stock_ref("plan", "demo", app="dantzig")
+            place = stock_ref("container", "redbox")
+            reserved = tools.call(app.ctx, "reserve_inventory", handoff("reservation", plan, {
+                "plan": plan, "location": place,
+                "parts": [{"line_id": "torch", "part_ref": torch, "unit": "ud", "quantity": 3},
+                          {"line_id": "boiler", "part_ref": boiler, "unit": "ud", "quantity": 1}],
+            }))
+            collection = {"collection": reserved["result"]["uri"]}
+            tools.call(app.ctx, "home_pick_reservation", {"collection": reserved["result"]["uri"].rsplit("/", 1)[1],
+                       "line_index": 0, "item": "torch", "quantity": 0.5})
+            wider = tools.call(app.ctx, "home_refresh_reservation", {**collection, "whole_home": True})
+            progress = wider["progress"]
+            reservation = progress["reservation"]
+            self.assertTrue(reservation["whole_home"])
+            self.assertEqual(reservation["place"], place)
+            self.assertEqual(reservation["picks"]["0"]["torch"]["quantity"], 0.5)
+            self.assertEqual(progress["reservations"], {"torch": 1, "spare-torch": 1, "boiler": 1})
+            self.assertEqual([line["missing"] for line in reservation["lines"]], [1, 0])
+            self.assertEqual([line["to_order"] for line in tools.call(app.ctx, "home_reservation_restock", collection)["items"]], [1])
+            self.assertEqual(tools.call(app.ctx, "home_refresh_reservation", collection), wider)
+            narrower = tools.call(app.ctx, "home_refresh_reservation", {**collection, "whole_home": False})
+            self.assertNotIn("whole_home", narrower["progress"]["reservation"])
+            self.assertEqual(narrower["progress"]["reservations"], {"torch": 1})
+
     def test_move_reservation_reassigns_open_stock_and_keeps_previous_picks(self):
         with tempdir() as tmp:
             app, *_ = make_app(tmp, mirror=False)

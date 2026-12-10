@@ -82,6 +82,7 @@ The HomeHoard server (`python bridge/server.py`, loopback only, `127.0.0.1:5196`
 - **Update reservation** rechecks an open collection and allocates newly available stock. Existing allocations on other collections stay assigned to them.
 - **Change reservation location** reallocates the reservation from a different room or container. It keeps the reservation address and all recorded picks.
 - **Find materials in other locations** shows rooms that reduce shortages while preserving coverage of the other lines. You can apply one of those locations directly.
+- **Include the whole home** allows one reservation to draw stock from several rooms in the same home. The selected location stays the destination for incoming deliveries.
 - Opening a saved packing list by its address shows the list on its own. **Back to kits** returns to the saved kits and editor.
 - **Order missing materials** starts a purchase tracker from a reservation using its original project. It shows what is already incoming and links to the orders created for the reservation.
 - The purchase order suggests the reservation's location when receiving stock. Both the order and delivery receipt link back to the original reservation.

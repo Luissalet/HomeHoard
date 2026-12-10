@@ -54,6 +54,7 @@ export interface StockReservation {
   plan: StockRef;
   place: StockRef;
   place_name: string;
+  whole_home?: boolean;
   lines: {line_id: string; name: string; unit: string; reserved: number; missing: number;
     allocations: ReservationAllocation[]}[];
 }
@@ -81,9 +82,11 @@ export const recordReservationPick = (collection: string, line_index: number, it
 export const pickReservedStock = (collection: string) =>
   uiCall<{ progress: PackingProgress }>('home_pick_reserved_stock', { collection });
 
-export async function refreshPackingReservation(collection: string, reopen = false, place?: StockRef) {
+export async function refreshPackingReservation(collection: string, reopen = false, place?: StockRef, wholeHome?: boolean) {
   await flushLocal();
-  return uiCall<{ progress: PackingProgress }>(reopen ? 'home_reopen_reservation' : 'home_refresh_reservation', { collection, ...(place ? { place } : {}) });
+  return uiCall<{ progress: PackingProgress }>(reopen ? 'home_reopen_reservation' : 'home_refresh_reservation', {
+    collection, ...(place ? { place } : {}), ...(wholeHome !== undefined ? { whole_home: wholeHome } : {}),
+  });
 }
 
 export const packingProgress = (args: Record<string, unknown> = {}) => uiCall<SavedCollection>('home_packing_progress', args);
