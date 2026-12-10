@@ -283,6 +283,51 @@ class HouseholdWorkflowsTest(unittest.TestCase):
             self.assertEqual(app.store.get("items", "torch")["quantity"], 2.5)
             self.assertEqual(tools.call(app.ctx, "home_restock_source_receipts", {"order": order}), {"receipts": []})
 
+    def test_batch_receipt_preserves_confirmations_when_retrying_a_partial_result(self):
+        with tempdir() as tmp:
+            app, *_ = make_app(tmp, mirror=False)
+            app.store.merge(sample_records())
+            tools.call(app.ctx, "home_restock", {"action": "set", "item": "torch", "minimum": 3})
+            shipment = stock_ref("shipment", "incoming-demo", app="hermes")
+            place = stock_ref("container", "redbox")
+            calls = []
+
+            def tracker(app_id, tool, args, **options):
+                self.assertEqual(app_id, "hermes")
+                if tool == "track_purchase_lines":
+                    return {"ok": True, "result": {"status": "done", "request_id": args["request_id"], "result": shipment}}
+                self.assertEqual(tool, "shipment_send_receipts_inventory")
+                self.assertEqual(args, {"shipment": "incoming-demo", "place": place})
+                calls.append(args)
+                results = []
+                for index, quantity in enumerate((0.75, 1.25)):
+                    receipt = f"receipt-{index}"
+                    if index and len(calls) == 1:
+                        results.append({"receipt": receipt, "status": "pending"})
+                        continue
+                    origin = {**shipment, "locator": "receipt:" + receipt}
+                    result = tools.call(app.ctx, "receive_delivery_lines", handoff(receipt, origin, {
+                        "shipment": origin, "place": args["place"], "received_at": "2026-01-02T03:04:05Z",
+                        "lines": [{"line_id": "torch", "item": stock_ref("item", "torch"), "unit": "ud", "quantity": quantity}],
+                    }))
+                    results.append({"receipt": receipt, **result})
+                counts = {state: sum(row["status"] == state for row in results) for state in ("done", "pending", "failed", "skipped")}
+                return {"ok": True, "result": {"items": results, "counts": counts}}
+
+            app.ctx.family_call = tracker
+            tools.call(app.ctx, "home_track_restock", {"request_id": "waiting", "items": ["torch"], "currency": "EUR",
+                "order_ref": "Demo order", "project": stock_ref("project", "sample", app="atlas"), "scope": {"sphere": "home"}})
+            order = tools.call(app.ctx, "home_restock_orders", {})["orders"][0]["id"]
+            args = {"order": order, "place": place}
+            first = tools.call(app.ctx, "home_receive_restock_batch", args)
+            self.assertEqual((first["counts"]["done"], first["counts"]["pending"]), (1, 1))
+            replay = tools.call(app.ctx, "home_receive_restock_batch", args)
+            self.assertEqual(replay["counts"]["done"], 2)
+            self.assertEqual(replay["items"][0], first["items"][0])
+            self.assertTrue(all(row["result"]["locator"].startswith("delivery:") for row in replay["items"]))
+            self.assertEqual(app.store.get("items", "torch")["quantity"], 3)
+            self.assertEqual(tools.call(app.ctx, "home_restock_orders", {"order": order})["orders"][0]["state"], "received")
+
     def test_receive_restock_order_retries_partial_receipt_without_counting_it_twice(self):
         with tempdir() as tmp:
             app, *_ = make_app(tmp, mirror=False)

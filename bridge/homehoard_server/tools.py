@@ -1422,6 +1422,21 @@ def t_receive_restock_order(ctx: Ctx, args: dict) -> dict:
     return response
 
 
+def t_receive_restock_batch(ctx: Ctx, args: dict) -> dict:
+    order = _tracked_order(ctx, _arg(args, "order", str, required=True))
+    if order is None:
+        raise ToolError("not_found", "No se encuentra el seguimiento de compra.")
+    place = _handoff_place(ctx, _handoff_ref(args.get("place")))
+    shipment = _reference_id(order["response"]["result"])
+    # The shipment tracker replays its original transfer for each receipt at this destination.
+    raw = (ctx.family_call or family.call)("hermes", "shipment_send_receipts_inventory",
+                                          {"shipment": shipment, "place": _location_ref(ctx, place)}, timeout=50)
+    response = raw.get("result") if raw.get("ok") else None
+    if not isinstance(response, dict) or not isinstance(response.get("items"), list) or not isinstance(response.get("counts"), dict):
+        raise ToolError("unavailable", "No se han podido confirmar las recepciones del pedido.")
+    return response
+
+
 def _purchase_line_key(line: dict) -> tuple[str, str, str]:
     return line["line_id"], line["item"]["uri"], _stock_unit(line["unit"])
 
@@ -2803,6 +2818,10 @@ TOOLS: list[Tool] = [
     Tool("home_restock_source_receipts", _d("Find purchase receipts already recorded by the shipment tracker and still to be added to inventory.",
          synonyms="bultos registrados, traer recepción"), _obj({"order": S("Home replenishment order ID")}, ("order",)),
          True, t_restock_source_receipts),
+    Tool("home_receive_restock_batch", _d("Receive all previously recorded packages for a tracked purchase into one location.",
+         "Returns an outcome and receipt reference for each package. Reuse the same destination to retry the transfers.",
+         "recibir todos los bultos registrados, incorporar recepción conjunta"),
+         _obj({"order": S("Home replenishment order ID"), "place": HREF}, ("order", "place")), False, t_receive_restock_batch),
     Tool("home_receive_restock_order", _d("Record shipment quantities against a tracked purchase and add them to a Home location.",
          "Start with an order ID and destination. Pass the original shipment receipt ID or quantities for a new receipt. Retry with only the original request ID.",
          "recibir pedido, recepción parcial, guardar paquete"), _obj({"request_id": S("Stable request ID"),

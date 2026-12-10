@@ -47,6 +47,7 @@ The HomeHoard server (`python bridge/server.py`, loopback only, `127.0.0.1:5196`
 - The receipt links in a replenishment order focus the corresponding delivery line. The delivery receipt links back to the order.
 - **Receive into inventory** records all or part of a tracked purchase and adds it to the room or container you choose. It opens the local receipt on completion. Unconfirmed receipts can be retried from the order.
 - **Bring in a recorded package** lists receipts already recorded in the shipment tracker and still waiting for inventory. Choose its location to add the existing receipt and open the result.
+- In **Bring in a recorded package**, use **Add all recorded packages** when several are available for the same location. The result links to each receipt and shows which packages still need a retry.
 - The package selector shows the linked carrier shipment when available. Choose **Look up carrier shipment** on an inventory receipt to find and open the exact transport record.
 - In **Purchase tracking**, filter orders by what is still to receive, what has been fully received or what is awaiting tracking confirmation.
 

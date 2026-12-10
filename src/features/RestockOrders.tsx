@@ -57,6 +57,82 @@ export function formatRestockAmount(quantity: number, unit: string | undefined, 
 
 type SourceReceipt = { id: string; received_at: string; lines: {line_id: string; name: string; quantity: number; unit: string}[]; transport?: ReceiptTransport | null };
 
+type BatchState = 'done' | 'pending' | 'failed' | 'skipped';
+type BatchResult = { items: { receipt: string; status: BatchState; result?: StockRef }[]; counts: Record<BatchState, number> };
+
+const batchText = {
+  es: { all: 'Incorporar todos los bultos registrados', save: 'Incorporar los bultos', saving: 'Incorporando bultos…',
+    close: 'Cerrar', package: 'Bulto', unavailable: 'No se ha podido confirmar la recepción conjunta.',
+    empty: 'No hay bultos registrados que incorporar.', retry: 'Reintentar recepción conjunta', receipt: 'Abrir justificante',
+    done: 'En inventario', pending: 'Pendiente', failed: 'Pendiente de reintentar', skipped: 'Asignado a otro destino' },
+  en: { all: 'Add all recorded packages', save: 'Add packages', saving: 'Adding packages…',
+    close: 'Close', package: 'Package', unavailable: 'The batch receipt could not be confirmed.',
+    empty: 'There are no recorded packages to add.', retry: 'Retry batch receipt', receipt: 'Open receipt',
+    done: 'In inventory', pending: 'Pending', failed: 'Needs retry', skipped: 'Assigned to another destination' },
+};
+
+function packageTitle(entry: SourceReceipt, language: 'es' | 'en') {
+  return [entry.transport?.title, new Date(entry.received_at).toLocaleString(language === 'en' ? 'en-GB' : 'es-ES')]
+    .filter(Boolean).join(' · ');
+}
+
+async function restockPlaceRef(data: ReturnType<typeof useData>, place: LocationValue, error: string): Promise<StockRef> {
+  const destination = place.containerId ? await data.getContainer(place.containerId) : place.roomId ? await data.getRoom(place.roomId) : null;
+  if (!destination) throw new Error(error);
+  return { uri: `hoard://homehoard/${place.containerId ? 'container' : 'room'}/${encodeURIComponent(destination.id)}`,
+    revision: String(destination.updated_at) };
+}
+
+function RestockBatchReceive({ order, packages, initialPlace, language, onClose }: {
+  order: RestockOrder; packages: SourceReceipt[]; initialPlace: LocationValue; language: 'es' | 'en'; onClose: () => void;
+}) {
+  const t = batchText[language], data = useData(), router = useRouter(), client = useQueryClient();
+  const [place, setPlace] = useState(initialPlace);
+  const batch = useMutation({
+    mutationFn: async () => {
+      await flushLocal();
+      return uiCall<BatchResult>('home_receive_restock_batch', {
+        order: order.id, place: await restockPlaceRef(data, place, t.unavailable),
+      });
+    },
+    onSettled: async () => {
+      void refreshFromServer().catch(() => undefined);
+      void client.invalidateQueries({ queryKey: ['restock-source-receipts', order.id] });
+      void client.invalidateQueries({ queryKey: ['deliveries'] });
+      void client.invalidateQueries({ queryKey: ['restock'] });
+      void client.invalidateQueries({ queryKey: ['stock-overview'] });
+      if (order.reservation) void client.invalidateQueries({ queryKey: ['reservation-restock', order.reservation.id] });
+      await client.invalidateQueries({ queryKey: ['restock-orders'] });
+    },
+  });
+  const result = batch.data;
+  const needsRetry = batch.isError || !!(result?.counts.pending || result?.counts.failed);
+  return <View style={styles.container}>
+    {!result || needsRetry ? <>
+      <LocationPicker value={place} onChange={value => { if (!batch.isPending) setPlace(value); }} language={language} />
+      <Button label={batch.isPending ? t.saving : needsRetry ? t.retry : t.save}
+        disabled={!place.roomId || batch.isPending} onPress={() => batch.mutate()} />
+    </> : null}
+    {batch.isError ? <Text style={styles.error} accessibilityRole="alert">{t.unavailable}</Text> : null}
+    {result ? result.items.length ? <>
+      <Text style={styles.detail} accessibilityLiveRegion="polite">
+        {(['done', 'pending', 'failed', 'skipped'] as const).filter(state => result.counts[state])
+          .map(state => `${t[state]} · ${result.counts[state]}`).join(' / ')}
+      </Text>
+      {result.items.map((entry, index) => {
+        const original = packages.find(source => source.id === entry.receipt);
+        const title = original ? packageTitle(original, language) : `${t.package} ${index + 1}`;
+        const receipt = entry.status === 'done' && entry.result?.uri.startsWith('hoard://homehoard/item/')
+          && entry.result.locator?.startsWith('delivery:') ? entry.result.locator.split(':')[1] : undefined;
+        return receipt ? <NavRow key={entry.receipt} title={title} subtitle={t.receipt} icon="document-text-outline"
+          onPress={() => router.push({ pathname: '/deliveries', params: { receipt } })} />
+          : <Text key={entry.receipt} style={styles.detail}>{title} · {t[entry.status]}</Text>;
+      })}
+    </> : <Text style={styles.detail}>{t.empty}</Text> : null}
+    <Button label={t.close} variant="ghost" disabled={batch.isPending} onPress={onClose} />
+  </View>;
+}
+
 const receiving = {
   es: { start: 'Recibir en el inventario', import: 'Traer bulto registrado', bring: 'Incorporar al inventario',
     chooseOther: 'Elegir otro bulto', loading: 'Buscando bultos…', empty: 'No hay bultos registrados pendientes de incorporar.',
@@ -78,6 +154,7 @@ function ReceiveRestockOrder({ order, language }: { order: RestockOrder; languag
   const t = receiving[language], data = useData(), router = useRouter(), client = useQueryClient();
   const [mode, setMode] = useState<'new' | 'existing' | null>(null);
   const [receipt, setReceipt] = useState<SourceReceipt>();
+  const [batchPackages, setBatchPackages] = useState<SourceReceipt[]>();
   const source = useQuery({ queryKey: ['restock-source-receipts', order.id], enabled: mode === 'existing',
     queryFn: () => uiCall<{ receipts: SourceReceipt[] }>('home_restock_source_receipts', { order: order.id }) });
   const [place, setPlace] = useState<LocationValue>(() => {
@@ -94,12 +171,8 @@ function ReceiveRestockOrder({ order, language }: { order: RestockOrder; languag
     mutationFn: async (retry?: string) => {
       if (retry) return uiCall<HandoffResult<{ applied: QuantityLine[] }>>('home_receive_restock_order', { request_id: retry });
       await flushLocal();
-      const destination = place.containerId ? await data.getContainer(place.containerId) : place.roomId ? await data.getRoom(place.roomId) : null;
-      if (!destination) throw new Error(t.failed);
-      const request = { order: order.id, ...(receipt ? { receipt: receipt.id } : { lines: entered }), place: {
-        uri: `hoard://homehoard/${place.containerId ? 'container' : 'room'}/${encodeURIComponent(destination.id)}`,
-        revision: String(destination.updated_at),
-      } };
+      const request = { order: order.id, ...(receipt ? { receipt: receipt.id } : { lines: entered }),
+        place: await restockPlaceRef(data, place, t.failed) };
       const key = JSON.stringify(request);
       if (attempt.current?.key !== key) attempt.current = { key, id: newId() };
       return uiCall<HandoffResult<{ applied: QuantityLine[] }>>('home_receive_restock_order', {
@@ -137,9 +210,8 @@ function ReceiveRestockOrder({ order, language }: { order: RestockOrder; languag
     attempt.current = null;
     save.reset();
   };
-  const packageTitle = (entry: SourceReceipt) => [
-    entry.transport?.title, new Date(entry.received_at).toLocaleString(language === 'en' ? 'en-GB' : 'es-ES'),
-  ].filter(Boolean).join(' · ');
+  if (batchPackages) return <RestockBatchReceive order={order} packages={batchPackages} initialPlace={place}
+    language={language} onClose={() => setBatchPackages(undefined)} />;
   const packageLines = (entry: SourceReceipt) => entry.lines
     .map(line => `${line.name} · ${formatRestockAmount(line.quantity, line.unit, language)}`).join(' / ');
   return <View style={styles.container}>
@@ -165,14 +237,16 @@ function ReceiveRestockOrder({ order, language }: { order: RestockOrder; languag
       </View>)}
     </> : null}
     {mode === 'existing' ? receipt ? <>
-      <Text style={styles.detail}>{packageTitle(receipt)} · {packageLines(receipt)}</Text>
+      <Text style={styles.detail}>{packageTitle(receipt, language)} · {packageLines(receipt)}</Text>
       <Button label={t.chooseOther} variant="ghost" disabled={save.isPending} onPress={() => setReceipt(undefined)} />
     </> : source.isPending ? <Text accessibilityLiveRegion="polite" style={styles.detail}>{t.loading}</Text> : source.isError ? <>
       <Text accessibilityRole="alert" style={styles.error}>{t.loadFailed}</Text>
       <Button label={t.reload} variant="ghost" onPress={() => void source.refetch()} />
-    </> : packages.length ? packages.map(entry => <NavRow key={entry.id} icon="cube-outline" title={packageTitle(entry)}
-      subtitle={packageLines(entry)} onPress={() => setReceipt(entry)} />)
-      : <Text style={styles.detail}>{t.empty}</Text> : null}
+    </> : packages.length ? <>
+      {packages.length > 1 ? <Button label={batchText[language].all} disabled={save.isPending} onPress={() => setBatchPackages(packages)} /> : null}
+      {packages.map(entry => <NavRow key={entry.id} icon="cube-outline" title={packageTitle(entry, language)}
+        subtitle={packageLines(entry)} onPress={() => setReceipt(entry)} />)}
+    </> : <Text style={styles.detail}>{t.empty}</Text> : null}
     {mode === 'new' || receipt ? <>
       <LocationPicker value={place} onChange={value => { if (!save.isPending) setPlace(value); }} language={language} />
       <Button label={save.isPending && !save.variables ? t.saving : receipt ? t.bring : t.save}
