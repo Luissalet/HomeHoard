@@ -46,7 +46,7 @@ type OrderFilter = 'all' | OrderState;
 export type RestockOrder = { id: string; label: string; response: HandoffResult<{ order_ref?: string }>; state: OrderState;
   lines: (QuantityLine & { name: string; received_quantity: number; pending_quantity: number;
     receipts: { id: string; label: string; quantity: number }[] })[];
-  unfinished_receipts?: { request_id: string; place: string; lines: { line_id: string; quantity: number }[] }[] };
+  unfinished_receipts?: { request_id: string; place: string; receipt?: string | null; lines: { line_id: string; quantity: number }[] }[] };
 export const restockOrders = (order?: string) => uiCall<{ orders: RestockOrder[] }>('home_restock_orders', order ? { order } : {});
 
 export function formatRestockAmount(quantity: number, unit: string | undefined, language: 'es' | 'en') {
@@ -55,13 +55,19 @@ export function formatRestockAmount(quantity: number, unit: string | undefined, 
   return `${quantity.toLocaleString(language, { maximumFractionDigits: 12 })} ${label}`;
 }
 
+type SourceReceipt = { id: string; received_at: string; lines: {line_id: string; name: string; quantity: number; unit: string}[] };
+
 const receiving = {
-  es: { start: 'Recibir en el inventario', amount: 'Cantidad recibida', all: 'Rellenar con lo pendiente',
+  es: { start: 'Recibir en el inventario', import: 'Traer bulto registrado', bring: 'Incorporar al inventario',
+    chooseOther: 'Elegir otro bulto', loading: 'Buscando bultos…', empty: 'No hay bultos registrados pendientes de incorporar.',
+    loadFailed: 'No se han podido consultar los bultos.', reload: 'Volver a consultar', amount: 'Cantidad recibida', all: 'Rellenar con lo pendiente',
     save: 'Registrar recepción', saving: 'Registrando recepción…', close: 'Cerrar',
     unfinished: 'Recepción pendiente', retry: 'Reintentar recepción', failed: 'No se ha podido confirmar la recepción.',
     purchase: 'El gestor de envíos todavía no ha confirmado la recepción.',
     inventory: 'La recepción del envío está registrada. Queda por incorporar al inventario.' },
-  en: { start: 'Receive into inventory', amount: 'Received quantity', all: 'Fill with outstanding quantities',
+  en: { start: 'Receive into inventory', import: 'Bring in a recorded package', bring: 'Add to inventory',
+    chooseOther: 'Choose another package', loading: 'Finding packages…', empty: 'There are no recorded packages waiting to be added.',
+    loadFailed: 'The packages could not be loaded.', reload: 'Reload packages', amount: 'Received quantity', all: 'Fill with outstanding quantities',
     save: 'Record receipt', saving: 'Recording receipt…', close: 'Close',
     unfinished: 'Unconfirmed receipt', retry: 'Retry receipt', failed: 'The receipt could not be confirmed.',
     purchase: 'The shipment tracker has yet to confirm the receipt.',
@@ -70,7 +76,10 @@ const receiving = {
 
 function ReceiveRestockOrder({ order, language }: { order: RestockOrder; language: 'es' | 'en' }) {
   const t = receiving[language], data = useData(), router = useRouter(), client = useQueryClient();
-  const [form, setForm] = useState(false);
+  const [mode, setMode] = useState<'new' | 'existing' | null>(null);
+  const [receipt, setReceipt] = useState<SourceReceipt>();
+  const source = useQuery({ queryKey: ['restock-source-receipts', order.id], enabled: mode === 'existing',
+    queryFn: () => uiCall<{ receipts: SourceReceipt[] }>('home_restock_source_receipts', { order: order.id }) });
   const [place, setPlace] = useState<LocationValue>({ roomId: null, containerId: null, label: '' });
   const [amounts, setAmounts] = useState<Record<string, string>>({});
   const attempt = useRef<{ key: string; id: string } | null>(null);
@@ -83,7 +92,7 @@ function ReceiveRestockOrder({ order, language }: { order: RestockOrder; languag
       await flushLocal();
       const destination = place.containerId ? await data.getContainer(place.containerId) : place.roomId ? await data.getRoom(place.roomId) : null;
       if (!destination) throw new Error(t.failed);
-      const request = { order: order.id, lines: entered, place: {
+      const request = { order: order.id, ...(receipt ? { receipt: receipt.id } : { lines: entered }), place: {
         uri: `hoard://homehoard/${place.containerId ? 'container' : 'room'}/${encodeURIComponent(destination.id)}`,
         revision: String(destination.updated_at),
       } };
@@ -95,8 +104,10 @@ function ReceiveRestockOrder({ order, language }: { order: RestockOrder; languag
     },
     onSettled: async response => {
       if (response?.status === 'done') {
-        setForm(false);
+        setMode(null);
+        setReceipt(undefined);
         setAmounts({});
+        void client.invalidateQueries({ queryKey: ['restock-source-receipts', order.id] });
         attempt.current = null;
         void refreshFromServer().catch(() => undefined);
         const receipt = response.result.locator?.split(':')[1];
@@ -113,6 +124,17 @@ function ReceiveRestockOrder({ order, language }: { order: RestockOrder; languag
   const problem = save.data?.status === 'failed' ? save.data.code : undefined;
   const message = problem === 'inventory_receipt_unconfirmed' ? t.inventory
     : problem === 'purchase_receipt_unconfirmed' ? t.purchase : t.failed;
+  const packages = source.data?.receipts.filter(entry => !unfinished.some(saved => saved.receipt === entry.id)) ?? [];
+  const reset = (next: typeof mode) => {
+    setMode(next);
+    setReceipt(undefined);
+    setAmounts({});
+    attempt.current = null;
+    save.reset();
+  };
+  const packageDate = (entry: SourceReceipt) => new Date(entry.received_at).toLocaleString(language === 'en' ? 'en-GB' : 'es-ES');
+  const packageLines = (entry: SourceReceipt) => entry.lines
+    .map(line => `${line.name} · ${formatRestockAmount(line.quantity, line.unit, language)}`).join(' / ');
   return <View style={styles.container}>
     {unfinished.map(receipt => <View key={receipt.request_id} style={styles.container}>
       <Text style={styles.detail}>{t.unfinished} · {receipt.place}</Text>
@@ -125,7 +147,7 @@ function ReceiveRestockOrder({ order, language }: { order: RestockOrder; languag
       <Button label={save.isPending && save.variables === receipt.request_id ? t.saving : t.retry} variant="ghost"
         disabled={save.isPending} onPress={() => save.mutate(receipt.request_id)} />
     </View>)}
-    {form ? <>
+    {mode === 'new' ? <>
       {order.lines.some(line => line.pending_quantity > 0) ? <Button label={t.all} variant="ghost" disabled={save.isPending}
         onPress={() => setAmounts(Object.fromEntries(order.lines.map(line => [line.line_id, line.pending_quantity ? String(line.pending_quantity) : ''])))} /> : null}
       {order.lines.map(line => <View key={line.line_id} style={styles.container}>
@@ -134,17 +156,26 @@ function ReceiveRestockOrder({ order, language }: { order: RestockOrder; languag
           value={amounts[line.line_id] ?? ''} editable={!save.isPending}
           onChangeText={value => setAmounts(current => ({ ...current, [line.line_id]: value }))} />
       </View>)}
+    </> : null}
+    {mode === 'existing' ? receipt ? <>
+      <Text style={styles.detail}>{packageDate(receipt)} · {packageLines(receipt)}</Text>
+      <Button label={t.chooseOther} variant="ghost" disabled={save.isPending} onPress={() => setReceipt(undefined)} />
+    </> : source.isPending ? <Text accessibilityLiveRegion="polite" style={styles.detail}>{t.loading}</Text> : source.isError ? <>
+      <Text accessibilityRole="alert" style={styles.error}>{t.loadFailed}</Text>
+      <Button label={t.reload} variant="ghost" onPress={() => void source.refetch()} />
+    </> : packages.length ? packages.map(entry => <NavRow key={entry.id} icon="cube-outline" title={packageDate(entry)}
+      subtitle={packageLines(entry)} onPress={() => setReceipt(entry)} />)
+      : <Text style={styles.detail}>{t.empty}</Text> : null}
+    {mode === 'new' || receipt ? <>
       <LocationPicker value={place} onChange={value => { if (!save.isPending) setPlace(value); }} language={language} />
-      <Button label={save.isPending && !save.variables ? t.saving : t.save}
-        disabled={invalid || !entered.length || !place.roomId || save.isPending || resumable}
+      <Button label={save.isPending && !save.variables ? t.saving : receipt ? t.bring : t.save}
+        disabled={(!receipt && (invalid || !entered.length)) || !place.roomId || save.isPending || resumable}
         onPress={() => save.mutate(undefined)} />
-      <Button label={t.close} variant="ghost" disabled={save.isPending} onPress={() => setForm(false)} />
-    </> : <Button label={t.start} disabled={save.isPending} onPress={() => {
-      setAmounts({});
-      attempt.current = null;
-      setForm(true);
-      save.reset();
-    }} />}
+    </> : null}
+    {mode ? <Button label={t.close} variant="ghost" disabled={save.isPending} onPress={() => reset(null)} /> : <>
+      <Button label={t.start} disabled={save.isPending} onPress={() => reset('new')} />
+      <Button label={t.import} variant="ghost" disabled={save.isPending} onPress={() => reset('existing')} />
+    </>}
     {save.isError || problem ? <Text accessibilityRole="alert" style={styles.error}>{message}</Text> : null}
   </View>;
 }

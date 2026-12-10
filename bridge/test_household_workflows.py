@@ -74,6 +74,49 @@ class HouseholdWorkflowsTest(unittest.TestCase):
             finished = next(row for row in orders if row["state"] == "received")
             self.assertEqual(tools.call(app.ctx, "home_restock_orders", {"order": finished["id"]})["orders"], [finished])
 
+    def test_restock_imports_an_existing_package_without_recording_it_again(self):
+        with tempdir() as tmp:
+            app, *_ = make_app(tmp, mirror=False)
+            app.store.merge(sample_records())
+            tools.call(app.ctx, "home_restock", {"action": "set", "item": "torch", "minimum": 4})
+            shipment = stock_ref("shipment", "incoming-demo", app="hermes")
+            place = stock_ref("container", "redbox")
+            line = {"line_id": "torch", "item": stock_ref("item", "torch"), "unit": "ud", "quantity": 1.5}
+            date = "2026-01-02T03:04:05Z"
+            transfers = []
+
+            def tracker(app_id, tool, args, **options):
+                self.assertEqual(app_id, "hermes")
+                if tool == "track_purchase_lines":
+                    return {"ok": True, "result": {"status": "done", "request_id": args["request_id"], "result": shipment}}
+                if tool == "shipment_purchase_lines":
+                    self.assertEqual(args, {"shipment": "incoming-demo"})
+                    received = {"id": "parcel", "received_at": date, "lines": [line]}
+                    pantry = {**received, "id": "other", "handoffs": {
+                        "transferred": {"status": "done", "operation": "receive_delivery_lines"}}}
+                    return {"ok": True, "result": {"order": {"receipts": [received, pantry]}}}
+                self.assertEqual(tool, "shipment_send_delivery_lines")
+                self.assertEqual(args, {"shipment": "incoming-demo", "receipt": "parcel", "place": place})
+                transfers.append(args)
+                original = {**shipment, "locator": "receipt:parcel"}
+                received = tools.call(app.ctx, "receive_delivery_lines", handoff("remote-parcel", original, {
+                    "shipment": original, "place": place, "received_at": date, "lines": [line],
+                }))
+                return {"ok": True, "result": received}
+
+            app.ctx.family_call = tracker
+            tools.call(app.ctx, "home_track_restock", {"request_id": "waiting", "items": ["torch"], "currency": "EUR",
+                "order_ref": "Demo order", "project": stock_ref("project", "sample", app="atlas"), "scope": {"sphere": "home"}})
+            order = tools.call(app.ctx, "home_restock_orders", {})["orders"][0]["id"]
+            self.assertEqual([row["id"] for row in tools.call(app.ctx, "home_restock_source_receipts", {"order": order})["receipts"]], ["parcel"])
+            args = {"request_id": "import", "order": order, "place": place, "receipt": "parcel"}
+            confirmed = tools.call(app.ctx, "home_receive_restock_order", args)
+            self.assertEqual(confirmed["status"], "done")
+            self.assertEqual(confirmed, tools.call(app.ctx, "home_receive_restock_order", {"request_id": "import"}))
+            self.assertEqual(len(transfers), 1)
+            self.assertEqual(app.store.get("items", "torch")["quantity"], 2.5)
+            self.assertEqual(tools.call(app.ctx, "home_restock_source_receipts", {"order": order}), {"receipts": []})
+
     def test_receive_restock_order_retries_partial_receipt_without_counting_it_twice(self):
         with tempdir() as tmp:
             app, *_ = make_app(tmp, mirror=False)

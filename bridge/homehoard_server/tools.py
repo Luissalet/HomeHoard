@@ -1143,6 +1143,42 @@ def t_track_restock(ctx: Ctx, args: dict) -> dict:
     return response
 
 
+def _tracked_order(ctx: Ctx, order_id: str) -> Optional[dict]:
+    row = ctx.store.get("family_deliveries", order_id)
+    if row and row["operation"] == "track_purchase_lines" and row["response"]["status"] == "done":
+        return row
+    return None
+
+
+def _reference_id(ref: dict) -> str:
+    return unquote(urlsplit(ref["uri"]).path.rsplit("/", 1)[-1])
+
+
+def t_restock_source_receipts(ctx: Ctx, args: dict) -> dict:
+    order = _tracked_order(ctx, _arg(args, "order", str, required=True))
+    if order is None:
+        raise ToolError("not_found", "No se encuentra el seguimiento de compra.")
+    shipment = order["response"]["result"]
+    source = _purchase_call(ctx, "hermes", "shipment_purchase_lines", {"shipment": _reference_id(shipment)})
+    if "order" not in source:
+        raise ToolError("unavailable", "No se han podido consultar los bultos del seguimiento.")
+    transferred = {row["shipment"].get("locator") for row in ctx.store.alive("family_deliveries")
+                   if row["operation"] == "receive_delivery_lines" and row["shipment"]["uri"] == shipment["uri"]}
+    receipts = []
+    for receipt in reversed((source["order"] or {}).get("receipts", [])):
+        if "receipt:" + receipt["id"] in transferred or any(
+            sent["status"] == "done" and sent["operation"] == "receive_delivery_lines"
+            for sent in receipt.get("handoffs", {}).values()
+        ):
+            continue
+        lines = [{"line_id": line["line_id"], "quantity": line["quantity"], "unit": line["unit"],
+                  "name": order["item_names"].get(line["line_id"]) or line.get("label") or _reference_id(line["item"])}
+                 for line in receipt["lines"] if line["quantity"] > 0]
+        if lines:
+            receipts.append({"id": receipt["id"], "received_at": receipt["received_at"], "lines": lines})
+    return {"receipts": receipts}
+
+
 def t_receive_restock_order(ctx: Ctx, args: dict) -> dict:
     operation = "receive_restock_order"
     request_id = _arg(args, "request_id", str, required=True)
@@ -1157,19 +1193,20 @@ def t_receive_restock_order(ctx: Ctx, args: dict) -> dict:
                 return response
         else:
             order_id = _arg(args, "order", str, required=True)
-            order = ctx.store.get("family_deliveries", order_id)
-            if not order or order["operation"] != "track_purchase_lines" or order["response"]["status"] != "done":
+            order = _tracked_order(ctx, order_id)
+            if order is None:
                 return _handoff_failure(args, "missing_tracked_order")
-            lines = _arg(args, "lines", list, required=True)
-            if not lines:
-                return _handoff_failure(args, "missing_received_quantities")
-            for line in lines:
-                if not isinstance(line, dict):
-                    raise ToolError("invalid", "Indica las cantidades recibidas por línea.")
-                _arg(line, "line_id", str, required=True)
-                _positive_quantity(line.get("quantity"))
+            if not _arg(args, "receipt", str, ""):
+                lines = _arg(args, "lines", list, required=True)
+                if not lines:
+                    return _handoff_failure(args, "missing_received_quantities")
+                for line in lines:
+                    if not isinstance(line, dict):
+                        raise ToolError("invalid", "Indica las cantidades recibidas por línea.")
+                    _arg(line, "line_id", str, required=True)
+                    _positive_quantity(line.get("quantity"))
             place = _handoff_place(ctx, _handoff_ref(args.get("place")))
-            shipment = unquote(urlsplit(order["response"]["result"]["uri"]).path.rsplit("/", 1)[-1])
+            shipment = _reference_id(order["response"]["result"])
             record = _handoff_record(ctx, key, operation, args, {"status": "pending", "request_id": request_id},
                                      order=order_id, shipment=shipment, place=_location_ref(ctx, place), place_name=place["path"])
             ctx.store.put("family_deliveries", record)
@@ -1177,11 +1214,16 @@ def t_receive_restock_order(ctx: Ctx, args: dict) -> dict:
     # The second call sends the receipt back to Home over the normal inventory intake.
     # Both remote operations have stable identities, so a failed reply can be retried.
     family_call = ctx.family_call or family.call
-    receipt = "home-" + key
-    raw = family_call("hermes", "shipment_receive_lines", {"shipment": record["shipment"],
-                      "request_id": receipt, "lines": record["arguments"]["lines"]}, timeout=20)
-    registered = raw.get("result") if raw.get("ok") else None
-    if isinstance(registered, dict) and registered.get("request_id") == receipt and registered.get("status") == "done":
+    receipt = _arg(record["arguments"], "receipt", str, "")
+    registered = None
+    if not receipt:
+        receipt = "home-" + key
+        raw = family_call("hermes", "shipment_receive_lines", {"shipment": record["shipment"],
+                          "request_id": receipt, "lines": record["arguments"]["lines"]}, timeout=20)
+        registered = raw.get("result") if raw.get("ok") else None
+    if record["arguments"].get("receipt") or (
+        isinstance(registered, dict) and registered.get("request_id") == receipt and registered.get("status") == "done"
+    ):
         raw = family_call("hermes", "shipment_send_delivery_lines", {"shipment": record["shipment"],
                           "receipt": receipt, "place": record["place"]}, timeout=30)
         delivered = raw.get("result") if raw.get("ok") else None
@@ -1238,8 +1280,8 @@ def t_restock_orders(ctx: Ctx, args: dict) -> dict:
             response = row["response"]
             if response["status"] != "done" and (response["status"] == "pending" or response.get("retryable")):
                 unfinished.setdefault(row["order"], []).append({
-                    "request_id": response["request_id"], "place": row["place_name"], "lines": row["arguments"]["lines"],
-                    "status": response["status"], "code": response.get("code"),
+                    "request_id": response["request_id"], "place": row["place_name"], "lines": row["arguments"].get("lines", []),
+                    "receipt": row["arguments"].get("receipt"), "status": response["status"], "code": response.get("code"),
                 })
     values = []
     for row in sorted(orders, key=lambda entry: entry["updated_at"], reverse=True):
@@ -2559,10 +2601,14 @@ TOOLS: list[Tool] = [
              "scope": {"type": "object"}, "currency": S("ISO 4217 currency"), "order_ref": S("Order label"),
              "uncovered_only": B("Send only shortages without confirmed order coverage")}, ("request_id",)),
          False, t_track_restock),
+    Tool("home_restock_source_receipts", _d("Find purchase receipts already recorded by the shipment tracker and still to be added to inventory.",
+         synonyms="bultos registrados, traer recepción"), _obj({"order": S("Home replenishment order ID")}, ("order",)),
+         True, t_restock_source_receipts),
     Tool("home_receive_restock_order", _d("Record shipment quantities against a tracked purchase and add them to a Home location.",
-         "Start with an order ID, the destination location and quantities for the received lines. Retry with only the original request ID.",
+         "Start with an order ID and destination. Pass the original shipment receipt ID or quantities for a new receipt. Retry with only the original request ID.",
          "recibir pedido, recepción parcial, guardar paquete"), _obj({"request_id": S("Stable request ID"),
-             "order": S("Home replenishment order ID"), "place": HREF, "lines": {"type": "array", "items": _obj({
+             "order": S("Home replenishment order ID"), "receipt": S("Existing receipt ID from home_restock_source_receipts"),
+             "place": HREF, "lines": {"type": "array", "items": _obj({
                  "line_id": S("Original purchase line ID"), "quantity": {"type": "number"}}, ("line_id", "quantity"))}}, ("request_id",)),
          False, t_receive_restock_order),
     Tool("home_restock_orders", _d("List purchase tracking results and local receipt totals for each replenishment line.",
