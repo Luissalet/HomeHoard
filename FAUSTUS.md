@@ -4,6 +4,8 @@ Para localizar un objeto, usa `home_find_item` con su nombre o una descripción 
 
 ## Inventario y existencias
 
+- `home_reservation_status` recupera una reserva por su dirección o identificador, con su revisión, lo recogido y el estado de cierre. Sin identificador lista las reservas terminadas más recientes.
+
 - `home_pick_reservation` fija lo recogido de una línea y una ficha asignada. La recogida conserva esas cantidades al actualizar la reserva.
 
 - `home_refresh_reservation` recalcula las cantidades reservadas y pendientes de una recogida abierta a partir del plan original. Devuelve la nueva revisión de la recogida y conserva el justificante original del plan.

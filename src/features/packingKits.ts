@@ -68,6 +68,13 @@ export interface PackingProgress {
 
 export interface SavedCollection { progress: PackingProgress | null; check: PackingCheck | null }
 
+export const reservationStatus = (collection: string) =>
+  uiCall<{ status: 'active' | 'finished' | 'missing'; progress: PackingProgress | null; finished_at?: number | null }>(
+    'home_reservation_status', { collection });
+
+export const reservationHistory = (limit: number) => uiCall<{ history: { id: string; name: string; finished_at: number }[]; has_more: boolean }>(
+  'home_reservation_status', { limit });
+
 export const recordReservationPick = (collection: string, line_index: number, item: string, quantity: number) =>
   uiCall<{ progress: PackingProgress }>('home_pick_reservation', { collection, line_index, item, quantity });
 

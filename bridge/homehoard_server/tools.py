@@ -611,6 +611,23 @@ def _open_reservation(ctx: Ctx, collection_id: str) -> dict:
     return progress
 
 
+def t_reservation_status(ctx: Ctx, args: dict) -> dict:
+    collection = _arg(args, "collection", str, "")
+    if collection:
+        collection_id = _home_ref_id({"uri": collection}, "collection") or collection
+        progress = ctx.store.get("packing_progress", collection_id)
+        if not progress or not progress.get("reservation"):
+            return {"status": "missing", "progress": None}
+        finished = progress.get("deleted_at")
+        return {"status": "finished" if finished is not None else "active", "progress": progress,
+                "finished_at": finished, "result": _stock_ref("collection", progress)}
+    rows = (row for row in ctx.store.records("packing_progress") if row.get("reservation") and row.get("deleted_at") is not None)
+    limit = max(1, _arg(args, "limit", int, 20))
+    finished = sorted(rows, key=lambda row: (row["deleted_at"], row["id"]), reverse=True)
+    return {"history": [{"id": row["id"], "name": row["name"], "finished_at": row["deleted_at"],
+                         "result": _stock_ref("collection", row)} for row in finished[:limit]], "has_more": len(finished) > limit}
+
+
 def t_pick_reservation(ctx: Ctx, args: dict) -> dict:
     collection_id = _arg(args, "collection", str, required=True)
     index = _arg(args, "line_index", int, required=True)
@@ -2298,6 +2315,10 @@ TOOLS: list[Tool] = [
          _handoff_schema(_obj({"shipment": HREF, "lines": {"type": "array", "items": DELIVERY_LINE},
              "received_at": S("Reception time in ISO 8601"), "place": HREF, "label": S("Package name")},
              ("shipment", "lines", "received_at", "place"))), False, t_receive_delivery),
+    Tool("home_reservation_status", _d("Read the current reservation or list recently finished reservations.",
+         "Finished reservations keep their picked quantities, closure date and collection address.",
+         "estado y fecha de reserva, reservas terminadas"), _obj({"collection": S("Collection ID or family URI"),
+              "limit": I("Number of finished reservations to list")}), True, t_reservation_status),
     Tool("home_pick_reservation", _d("Record the quantity picked from one stock allocation in a reservation.",
          "Sets the picked total for the stock item and reservation line.", "anotar material recogido, recoger reserva"),
          _obj({"collection": S("Open reservation collection ID"), "line_index": I("Zero-based line index", minimum=0),

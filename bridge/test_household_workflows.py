@@ -16,6 +16,27 @@ def handoff(request_id, origin, payload):
 
 
 class HouseholdWorkflowsTest(unittest.TestCase):
+    def test_finished_reservation_retains_picks_and_releases_stock(self):
+        with tempdir() as tmp:
+            app, *_ = make_app(tmp, mirror=False)
+            app.store.merge(sample_records())
+            plan = stock_ref("plan", "closure-demo", app="dantzig")
+            request = handoff("reservation-close", plan, {"plan": plan, "location": stock_ref("container", "redbox"),
+                "parts": [{"line_id": "torch", "part_ref": stock_ref("item", "torch"), "quantity": 1, "unit": "ud"}]})
+            original = tools.call(app.ctx, "reserve_inventory", request)
+            uri = original["result"]["uri"]
+            collection = uri.rsplit("/", 1)[-1]
+            tools.call(app.ctx, "home_pick_reservation", {"collection": collection, "item": "torch", "line_index": 0, "quantity": 0.5})
+            self.assertEqual(tools.call(app.ctx, "home_reservation_status", {"collection": uri})["status"], "active")
+            tools.call(app.ctx, "home_packing_progress", {"collection": collection, "action": "clear"})
+            closed = tools.call(app.ctx, "home_reservation_status", {"collection": uri})
+            self.assertEqual(closed["status"], "finished")
+            self.assertEqual(closed["progress"]["reservation"]["picks"]["0"]["torch"]["quantity"], 0.5)
+            self.assertEqual(closed["result"]["uri"], uri)
+            self.assertEqual(tools.call(app.ctx, "home_reservation_status", {})["history"][0]["finished_at"], closed["finished_at"])
+            fresh = tools.call(app.ctx, "reserve_inventory", {**request, "request_id": "reservation-reuse"})
+            self.assertEqual(fresh["details"]["lines"][0]["reserved"], 1)
+
     def test_delivery_line_links_distinguish_two_lines_for_the_same_item(self):
         with tempdir() as tmp:
             app, *_ = make_app(tmp, mirror=False)

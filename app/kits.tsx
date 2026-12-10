@@ -14,7 +14,7 @@ import type { PackingKit } from '../src/db/types';
 import { useData } from '../src/db/provider';
 import { normalizeText, rankSearch } from '../src/db/searchUtil';
 import { useSyncStatus } from '../src/db/useSync';
-import { checkKits, checkPacking, deleteKit, getKit, listKits, listPackingProgress, packingProgress, recordReservationPick, refreshPackingReservation, saveKit, type KitSummary, type PackingCheck, type StockReservation } from '../src/features/packingKits';
+import { checkKits, checkPacking, deleteKit, getKit, listKits, listPackingProgress, packingProgress, recordReservationPick, refreshPackingReservation, reservationHistory, reservationStatus, saveKit, type KitSummary, type PackingCheck, type StockReservation } from '../src/features/packingKits';
 import { reconcileKitSelection } from '../src/features/kitSelection';
 import { colors, fonts, radius, space } from '../src/theme';
 import { Input, NavRow } from '../src/ui/components';
@@ -56,6 +56,12 @@ export default function KitsScreen() {
   const [combining, setCombining] = useState(false), [selectedKits, setSelectedKits] = useState<KitSummary[]>([]);
   const [check, setCheck] = useState<PackingCheck | null>(null);
   const [reservation, setReservation] = useState<StockReservation | null>(null);
+  const [finishedAt, setFinishedAt] = useState<number | null>(null);
+  const [showHistory, setShowHistory] = useState(false);
+  const [historyLimit, setHistoryLimit] = useState(20);
+  const history = useQuery({ queryKey: ['reservation-history', sync.version, historyLimit], enabled: connected && showHistory,
+    placeholderData: previous => previous, queryFn: () => reservationHistory(historyLimit) });
+  const historyTitle = english ? 'Finished reservations' : 'Reservas terminadas';
   const [collected, setCollected] = useState<Record<string, number>>({});
   const [stockChanged, setStockChanged] = useState(false);
   const [collectionName, setCollectionName] = useState<string | null>(null);
@@ -84,6 +90,7 @@ export default function KitsScreen() {
   const clearCheck = () => {
     setCheck(null);
     setReservation(null);
+    setFinishedAt(null);
     setCollected({});
     setStockChanged(false);
     setMissingCollection(false);
@@ -138,7 +145,9 @@ export default function KitsScreen() {
   const inspect = () => run(async () => {clearCheck(); setCheck(await checkPacking(requestValues()));});
   const inspectKits = () => run(async () => {clearCheck(); setCheck(await checkKits(selectedKits.map(kit => kit.id)));});
   const resume = (id: string) => run(async () => {
-    const { progress, check: current } = await packingProgress({ collection: id });
+    const { progress: open, check: current } = await packingProgress({ collection: id });
+    const archive = open ? undefined : await reservationStatus(id);
+    const progress = open ?? archive?.progress;
     if (!progress || (!current && !progress.reservation)) {
       clearCheck();
       setMissingCollection(true);
@@ -151,6 +160,7 @@ export default function KitsScreen() {
     setCollectionName(progress.name);
     setCheck(current);
     setReservation(progress.reservation ?? null);
+    setFinishedAt(archive?.finished_at ?? null);
     setCollected(progress.collected ?? {});
     setStockChanged(current?.items.some(row => row.available !== progress.availability[row.item_id]) ?? false);
   });
@@ -193,9 +203,15 @@ export default function KitsScreen() {
   const finishCollection = () => run(async () => {
     if (!collectionId) return;
     await packingProgress({ action: 'clear', collection: collectionId });
-    clearAddress();
     await saved.refetch();
-    clearCheck();
+    if (reservation) {
+      const closed = await reservationStatus(collectionId);
+      setFinishedAt(closed.finished_at ?? null);
+      void qc.invalidateQueries({ queryKey: ['reservation-history'] });
+    } else {
+      clearAddress();
+      clearCheck();
+    }
     toast(english ? 'Packing list finished' : 'Recogida terminada');
   });
   function toggleKit(kit: KitSummary) {
@@ -242,6 +258,19 @@ export default function KitsScreen() {
         </View>
       </View>
     ) : null}
+    {connected ? <View style={styles.saved}>
+      <Action label={showHistory ? (english ? 'Hide finished reservations' : 'Ocultar reservas terminadas') : historyTitle}
+        disabled={busy} onPress={() => setShowHistory(value => !value)} />
+      {showHistory ? history.isPending ? <Text style={styles.help}>{english ? 'Loading reservations…' : 'Cargando reservas…'}</Text> :
+        history.isError ? <Action label={english ? 'Retry' : 'Reintentar'} onPress={() => void history.refetch()} /> :
+          history.data.history.length ? history.data.history.map(row => <NavRow key={row.id} icon="checkbox-outline" title={row.name || unnamed}
+            subtitle={new Date(row.finished_at).toLocaleDateString(english ? 'en-GB' : 'es-ES')}
+            onPress={() => router.setParams({ kit: '', collection: row.id, resume: '' })} />)
+            : <Text style={styles.help}>{english ? 'There are no finished reservations.' : 'Aún no hay reservas terminadas.'}</Text>
+        : null}
+      {showHistory && history.data?.has_more ? <Action label={english ? 'Show older reservations' : 'Ver reservas anteriores'}
+        disabled={history.isFetching} onPress={() => setHistoryLimit(value => value + 20)} /> : null}
+    </View> : null}
     {missingCollection ? (
       <Text accessibilityLiveRegion="polite" style={styles.notice}>
         {english ? 'This packing list is no longer available.' : 'Esta recogida ya no está disponible.'}
@@ -252,8 +281,10 @@ export default function KitsScreen() {
     {(busy || addressedKit.isLoading) && <View style={styles.busy}><ActivityIndicator color={colors.accent}/><Text style={styles.help}>Procesando la lista…</Text></View>}
     {reservation ? <View style={styles.saved}>
       <FamilyArrival active={from === 'hoard'} title={collectionName || unnamed}>
-        <Text accessibilityRole="header" style={styles.section}>{english ? 'Reserved stock' : 'Material reservado'} · {collectionName || unnamed}</Text>
+        <Text accessibilityRole="header" style={styles.section}>{finishedAt === null ? (english ? 'Reserved stock' : 'Material reservado')
+          : (english ? 'Finished reservation' : 'Reserva terminada')} · {collectionName || unnamed}</Text>
       </FamilyArrival>
+      {finishedAt === null ? null : <Text style={styles.help}>{new Date(finishedAt).toLocaleString(english ? 'en-GB' : 'es-ES')}</Text>}
       <NavRow icon="location-outline" title={reservation.place_name} onPress={() => {
         const id = stockRefId(reservation.place);
         router.push(reservation.place.uri.includes('/container/') ? `/container/${id}` : `/room/${id}`);
@@ -265,15 +296,15 @@ export default function KitsScreen() {
         const slotIds = new Set([...assigned.keys(), ...Object.keys(picked)]);
         return <View key={`${line.line_id}-${index}`} style={styles.saved}>
           <Text style={styles.itemName}>{line.name}</Text>
-          <Text style={styles.help}>{english ? 'Reserved' : 'Reservado'} · {line.reserved} {line.unit} · {english ? 'Missing' : 'Falta'} · {line.missing} {line.unit}</Text>
+          <Text style={styles.help}>{finishedAt === null ? (english ? 'Reserved' : 'Reservado') : (english ? 'Reserved at closure' : 'Reservado al cerrar')} · {line.reserved} {line.unit} · {english ? 'Missing' : 'Falta'} · {line.missing} {line.unit}</Text>
           {[...slotIds].map(id => <ReservationPick key={id} slot={assigned.get(id) ?? picked[id]} unit={line.unit} english={english} busy={busy}
-            allocated={assigned.get(id)?.quantity ?? 0} picked={picked[id]?.quantity ?? 0} onPick={quantity => recordPick(index, id, quantity)} />)}
+            allocated={assigned.get(id)?.quantity ?? 0} picked={picked[id]?.quantity ?? 0} finished={finishedAt !== null} onPick={quantity => recordPick(index, id, quantity)} />)}
         </View>;
       })}
-      <View style={styles.actions}>
+      {finishedAt === null ? <View style={styles.actions}>
         <Action label={english ? 'Update reservation' : 'Actualizar reserva'} primary disabled={busy} onPress={refreshReservation} />
         <Action label={english ? 'Finish and release stock' : 'Terminar y liberar existencias'} disabled={busy} onPress={finishCollection} />
-      </View>
+      </View> : null}
     </View> : null}
     <View style={[styles.columns, width >= 850 && styles.wide]}>
       <View style={[styles.saved, width >= 850 && {width: 245}]}>

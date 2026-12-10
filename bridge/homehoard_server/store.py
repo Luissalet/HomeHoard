@@ -102,6 +102,10 @@ class HomeStore:
             row = self.state["tables"][table].get(rid)
             return copy.deepcopy(row) if row else None
 
+    def records(self, table: str) -> list[dict[str, Any]]:
+        with self.lock:
+            return copy.deepcopy(list(self.state["tables"][table].values()))
+
     def alive(self, table: str) -> list[dict[str, Any]]:
         with self.lock:
             return [copy.deepcopy(r) for r in self.state["tables"][table].values() if r.get("deleted_at") is None]
