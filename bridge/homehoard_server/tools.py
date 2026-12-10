@@ -863,8 +863,11 @@ def t_deliveries(ctx: Ctx, args: dict) -> dict:
     words = MT.fold(_arg(args, "q", str, "")).split()
     offset = max(0, _arg(args, "offset", int, 0))
     limit = _arg(args, "limit", int)
+    records = ctx.store.alive("family_deliveries")
+    orders = {row["response"]["result"]["uri"]: {"id": row["id"], "label": row["label"], "ref": row["outgoing"]["origin"]}
+              for row in records if row["operation"] == "track_purchase_lines" and row["response"]["status"] == "done"}
     rows = []
-    for row in ctx.store.alive("family_deliveries"):
+    for row in records:
         if row["operation"] != "receive_delivery_lines" or (receipt and row["id"] != receipt):
             continue
         if (item and item not in row["item_names"]) or (location and location not in (
@@ -883,7 +886,8 @@ def t_deliveries(ctx: Ctx, args: dict) -> dict:
         lines = row["response"]["details"]["applied"]
         links = [_delivery_line_ref(line["item"], row["id"], index) for index, line in enumerate(lines)]
         values.append({**{field: row[field] for field in fields}, "adjustments": row.get("adjustments", {}),
-                       "ref": _stock_ref("delivery", row), "line_refs": links})
+                       "ref": _stock_ref("delivery", row), "line_refs": links,
+                       "restock_order": orders.get(row["shipment"]["uri"])})
     return {"deliveries": values, "total": len(rows), "has_more": offset + len(page) < len(rows)}
 
 
@@ -1283,8 +1287,7 @@ def _restock_receipts(deliveries: list) -> dict:
             if not effective:
                 continue
             by_receipt = lines.setdefault(_purchase_line_key(original), {})
-            previous = by_receipt.get(row["id"], Decimal(0))
-            by_receipt[row["id"]] = previous + Decimal(str(effective))
+            by_receipt.setdefault(row["id"], {})[index] = Decimal(str(effective))
     return shipments
 
 
@@ -1312,11 +1315,17 @@ def t_restock_orders(ctx: Ctx, args: dict) -> dict:
         lines = []
         for line in row["outgoing"]["payload"]["lines"]:
             receipts = received.get(shipment, {}).get(_purchase_line_key(line), {})
-            quantity = sum(receipts.values(), Decimal(0))
+            quantity = Decimal(0)
+            history = []
+            for rid, contributions in receipts.items():
+                total = sum(contributions.values(), Decimal(0))
+                quantity += total
+                history.append({"id": rid, "label": deliveries[rid]["label"], "quantity": _stock_number(total),
+                                "lines": [{"index": index, "quantity": _stock_number(amount)}
+                                          for index, amount in contributions.items()]})
             pending = max(Decimal(0), Decimal(str(line["quantity"])) - quantity)
             lines.append({**line, "name": row["item_names"][line["line_id"]], "received_quantity": _stock_number(quantity),
-                          "pending_quantity": _stock_number(pending), "receipts": [{"id": rid, "label": deliveries[rid]["label"],
-                              "quantity": _stock_number(amount)} for rid, amount in receipts.items()]})
+                          "pending_quantity": _stock_number(pending), "receipts": history})
         attempts = unfinished.get(row["id"], [])
         if response["status"] != "done":
             state = "unconfirmed"

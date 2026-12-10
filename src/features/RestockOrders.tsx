@@ -45,7 +45,7 @@ type OrderState = 'outstanding' | 'received' | 'unconfirmed';
 type OrderFilter = 'all' | OrderState;
 export type RestockOrder = { id: string; label: string; response: HandoffResult<{ order_ref?: string }>; state: OrderState;
   lines: (QuantityLine & { name: string; received_quantity: number; pending_quantity: number;
-    receipts: { id: string; label: string; quantity: number }[] })[];
+    receipts: { id: string; label: string; quantity: number; lines?: { index: number; quantity: number }[] }[] })[];
   unfinished_receipts?: { request_id: string; place: string; receipt?: string | null; lines: { line_id: string; quantity: number }[] }[] };
 export const restockOrders = (order?: string) => uiCall<{ orders: RestockOrder[] }>('home_restock_orders', order ? { order } : {});
 
@@ -304,8 +304,10 @@ export function RestockOrders({ rows, order, language }: { rows: RestockRow[]; o
             `${t.left} · ${measure(line.pending_quantity, line.unit)}`,
           ].join('  ·  ') : measure(line.quantity, line.unit)}
             onPress={() => router.push({ pathname: '/item/[id]', params: { id: stockRefId(line.item) } })} />
-          {line.receipts.map(receipt => <NavRow key={receipt.id} icon="document-text-outline" title={`${t.receipt} · ${receipt.label}`}
-            subtitle={measure(receipt.quantity, line.unit)} onPress={() => router.push({ pathname: '/deliveries', params: { receipt: receipt.id } })} />)}
+          {line.receipts.flatMap(receipt => (receipt.lines ?? [{ index: undefined, quantity: receipt.quantity }]).map(entry =>
+            <NavRow key={`${receipt.id}:${entry.index ?? ''}`} icon="document-text-outline" title={`${t.receipt} · ${receipt.label}`}
+              subtitle={measure(entry.quantity, line.unit)} onPress={() => router.push({ pathname: '/deliveries',
+                params: { receipt: receipt.id, ...(entry.index == null ? {} : { line: String(entry.index) }) } })} />))}
         </View>)}
         {row.response.status === 'done' ? <>
           <Button label={t.open} variant="ghost" onPress={() => {

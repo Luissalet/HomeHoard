@@ -10,6 +10,7 @@ export type Delivery = {
   ref: StockRef;
   line_refs: StockRef[];
   shipment: StockRef;
+  restock_order?: { id: string; label: string; ref: StockRef } | null;
   place: StockRef;
   place_name: string;
   received_at: string;

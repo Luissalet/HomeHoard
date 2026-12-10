@@ -34,6 +34,7 @@ Para localizar un objeto, usa `home_find_item` con su nombre o una descripción 
 - `home_receive_restock_order` registra cantidades por línea de un pedido de reposición y las incorpora a la ubicación indicada. Usa las operaciones nativas del gestor de envíos y abre el justificante de Home. Para recuperar un intento pendiente basta con su `request_id`, disponible en `home_restock_orders`.
 - `home_restock_source_receipts` lista los bultos que ya figuran en el seguimiento y siguen pendientes de incorporar. Pasa el identificador de un bulto en `receipt` a `home_receive_restock_order` para aprovechar ese registro y elegir su destino.
 - El campo `state` de cada pedido en `home_restock_orders` indica si el seguimiento está sin confirmar (`unconfirmed`), si queda algo por recibir o confirmar (`outstanding`) o si la recepción está completa (`received`).
+- `home_restock_orders` incluye en cada justificante los índices y las cantidades efectivas de sus líneas. `home_deliveries` devuelve `restock_order` si el bulto procede de un pedido de Home.
 
 - `home_publish_delivery_location` publica el nombre y la ruta de una habitación o mueble en la memoria. Devuelve una referencia con revisión utilizable en `receive_delivery_lines` y `reserve_inventory`. En `home_list_location` cada ubicación lleva su propia revisión.
 

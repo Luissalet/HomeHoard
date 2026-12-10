@@ -231,6 +231,33 @@ class HouseholdWorkflowsTest(unittest.TestCase):
             self.assertEqual((reservation["lines"][0]["reserved"], reservation["lines"][0]["missing"]), (0, 1))
             self.assertEqual(tools.call(app.ctx, "reserve_inventory", request), previous)
 
+    def test_restock_receipt_links_keep_the_exact_lines_and_purchase_order(self):
+        with tempdir() as tmp:
+            app, *_ = make_app(tmp, mirror=False)
+            app.store.merge(sample_records())
+            tools.call(app.ctx, "home_restock", {"action": "set", "item": "torch", "minimum": 5})
+            shipment = stock_ref("shipment", "incoming-demo", app="hermes", locator="receipt:parcel")
+
+            def tracker(app_id, tool, args, **options):
+                return {"ok": True, "result": {"status": "done", "request_id": args["request_id"], "result": shipment}}
+
+            app.ctx.family_call = tracker
+            tools.call(app.ctx, "home_track_restock", {"request_id": "waiting", "items": ["torch"], "currency": "EUR",
+                "order_ref": "Demo order", "project": stock_ref("project", "sample", app="atlas"), "scope": {"sphere": "home"}})
+            response = tools.call(app.ctx, "receive_delivery_lines", handoff("delivered", shipment, {
+                "shipment": shipment, "place": stock_ref("container", "redbox"), "received_at": "2026-01-02T03:04:05Z",
+                "lines": [{"line_id": "torch", "item": stock_ref("item", "torch"), "unit": "ud", "quantity": amount}
+                          for amount in (0.5, 1.5)],
+            }))
+            receipt = response["result"]["locator"].split(":")[1]
+            order = tools.call(app.ctx, "home_restock_orders", {})["orders"][0]
+            contribution = order["lines"][0]["receipts"][0]
+            self.assertEqual((contribution["id"], contribution["quantity"]), (receipt, 2))
+            self.assertEqual(contribution["lines"], [{"index": 0, "quantity": 0.5}, {"index": 1, "quantity": 1.5}])
+            delivery = tools.call(app.ctx, "home_deliveries", {"receipt": receipt})["deliveries"][0]
+            self.assertEqual(delivery["restock_order"], {key: order[key] for key in ("id", "label", "ref")})
+            self.assertEqual(delivery["line_refs"][1]["locator"], f"delivery:{receipt}:line:1")
+
     def test_delivery_line_links_distinguish_two_lines_for_the_same_item(self):
         with tempdir() as tmp:
             app, *_ = make_app(tmp, mirror=False)
