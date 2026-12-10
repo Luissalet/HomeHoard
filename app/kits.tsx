@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { CopyFamilyLink } from '../src/features/CopyFamilyLink';
 import { ReservationAlternatives } from '../src/features/ReservationAlternatives';
 import { ReservationRooms } from '../src/features/ReservationRooms';
 import { ReservationRestock } from '../src/features/ReservationRestock';
@@ -383,6 +384,8 @@ export default function KitsScreen() {
           : (english ? 'Finished reservation' : 'Reserva terminada')} · {collectionName || unnamed}</Text>
       </FamilyArrival>
       {finishedAt === null ? null : <Text style={styles.help}>{new Date(finishedAt).toLocaleString(english ? 'en-GB' : 'es-ES')}</Text>}
+      {collectionId ? <CopyFamilyLink label={english ? 'Copy reservation link' : 'Copiar enlace de la reserva'}
+        link={`hoard://homehoard/collection/${encodeURIComponent(collectionId)}`} english={english} /> : null}
       <NavRow icon="location-outline" title={reservation.place_name} onPress={() => {
         const id = stockRefId(reservation.place);
         router.push(reservation.place.uri.includes('/container/') ? `/container/${id}` : `/room/${id}`);

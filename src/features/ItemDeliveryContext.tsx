@@ -1,16 +1,15 @@
 import { useQuery } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
-import React, { useState } from 'react';
+import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useSyncStatus } from '../db/useSync';
 import { colors, space } from '../theme';
 import { Button } from '../ui/components';
+import { CopyFamilyLink } from './CopyFamilyLink';
 import { receiptLineIndex, stockDeliveries, stockRefId, stockRefLink } from './stockHandoffs';
 
 export function ItemDeliveryContext({ item, receipt, line, english }: { item: string; receipt: string; line?: string; english: boolean }) {
   const router = useRouter();
-  const [copied, setCopied] = useState(false);
-  const [showLink, setShowLink] = useState(false);
   const sync = useSyncStatus();
   const query = useQuery({ queryKey: ['item-delivery', item, receipt, sync.version], enabled: sync.mode === 'online',
     queryFn: () => stockDeliveries({ item, receipt }) });
@@ -21,17 +20,6 @@ export function ItemDeliveryContext({ item, receipt, line, english }: { item: st
   const amount = index !== undefined && matching ? delivery?.adjustments?.[index] ?? matching.quantity : undefined;
   const reference = index !== undefined && matching ? delivery?.line_refs[index] : undefined;
   const link = reference && stockRefLink(reference);
-  const copy = async () => {
-    if (!link) return;
-    try {
-      if (typeof navigator !== 'undefined' && navigator.clipboard) {
-        await navigator.clipboard.writeText(link);
-        setCopied(true);
-        return;
-      }
-    } catch { /* Leave a selectable reference available. */ }
-    setShowLink(true);
-  };
   return <View style={styles.card}>
     {delivery ? <>
       <Text style={styles.heading}>{english ? 'Delivery' : 'Recepción'} · {delivery.label}</Text>
@@ -41,9 +29,8 @@ export function ItemDeliveryContext({ item, receipt, line, english }: { item: st
     </Text> : null}
     <Button label={english ? 'Open the delivery receipt' : 'Abrir el justificante de recepción'} variant="ghost"
       onPress={() => router.push({ pathname: '/deliveries', params: { receipt, ...(matching && line ? { line } : {}) } })} />
-    {link ? <Button label={english ? 'Copy the receipt line link' : 'Copiar enlace a la línea del bulto'} variant="ghost" onPress={() => void copy()} /> : null}
-    {copied ? <Text accessibilityLiveRegion="polite" style={styles.detail}>{english ? 'Link copied.' : 'Enlace copiado.'}</Text> : null}
-    {showLink && link ? <Text selectable style={styles.detail}>{link}</Text> : null}
+    {link ? <CopyFamilyLink label={english ? 'Copy the receipt line link' : 'Copiar enlace a la línea del bulto'}
+      link={link} english={english} /> : null}
   </View>;
 }
 

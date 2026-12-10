@@ -5,6 +5,7 @@ import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { newId } from '../src/db/ids';
 import { useData } from '../src/db/provider';
 import { useSyncStatus } from '../src/db/useSync';
+import { CopyFamilyLink } from '../src/features/CopyFamilyLink';
 import { FamilyRef } from '../src/features/FamilyRelated';
 import { formatPurchaseMinor } from '../src/features/purchaseAmounts';
 import { DeliveryReceiptLine } from '../src/features/DeliveryReceiptLine';
@@ -21,7 +22,7 @@ const text = {
     empty: 'Aún no hay recepciones.', missing: 'No se encuentra el justificante.', loading: 'Cargando recepciones…',
     error: 'No se ha podido cargar la recepción.', failed: 'No se ha podido registrar la recepción.', retry: 'Reintentar',
     offline: 'Abre HomeHoard en el ordenador para ver y registrar recepciones.', noMatches: 'No hay objetos con ese nombre.',
-    reconcile: 'Conciliar bulto', restockOrder: 'Abrir pedido de reposición', reservation: 'Abrir reserva de origen',
+    reconcile: 'Conciliar bulto', copyReceipt: 'Copiar enlace del justificante', restockOrder: 'Abrir pedido de reposición', reservation: 'Abrir reserva de origen',
     transport: 'Consultar transporte', transportLoading: 'Consultando transporte…', transportNone: 'El bulto no tiene transporte vinculado.',
     transportError: 'No se ha podido consultar el transporte.', openTransport: 'Abrir transporte', openTransportError: 'No se ha podido abrir el transporte.',
     received: 'Recibido', history: 'Recepciones recientes', find: 'Buscar por bulto, pedido, objeto o destino',
@@ -32,7 +33,7 @@ const text = {
     empty: 'There are no deliveries yet.', missing: 'The receipt could not be found.', loading: 'Loading deliveries…',
     error: 'Could not load the delivery.', failed: 'Could not record the delivery.', retry: 'Retry',
     offline: 'Open HomeHoard on the computer to see and record deliveries.', noMatches: 'There are no items with that name.',
-    reconcile: 'Reconcile delivery', restockOrder: 'Open replenishment order', reservation: 'Open source reservation',
+    reconcile: 'Reconcile delivery', copyReceipt: 'Copy receipt link', restockOrder: 'Open replenishment order', reservation: 'Open source reservation',
     transport: 'Look up carrier shipment', transportLoading: 'Looking up carrier shipment…', transportNone: 'This receipt has no carrier shipment linked.',
     transportError: 'Could not look up the carrier shipment.', openTransport: 'Open carrier shipment', openTransportError: 'Could not open the carrier shipment.',
     received: 'Received', history: 'Recent deliveries', find: 'Search by package, order, item or location',
@@ -203,6 +204,7 @@ export default function DeliveriesScreen() {
           <Text style={styles.error}>{t.error}</Text><Button label={t.retry} onPress={() => void query.refetch()} />
         </> : selected ? <View style={styles.panel}>
           <Text style={styles.detail}>{t.received} · {formatReceiptTime(selected.received_at, language)}</Text>
+          <CopyFamilyLink label={t.copyReceipt} link={stockRefLink(selected.ref)} english={language === 'en'} />
           <NavRow title={selected.place_name} icon="location-outline" onPress={() => {
             const id = stockRefId(selected.place);
             router.push(selected.place.uri.includes('/container/') ? `/container/${id}` : `/room/${id}`);

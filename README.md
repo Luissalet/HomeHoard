@@ -90,6 +90,7 @@ The HomeHoard server (`python bridge/server.py`, loopback only, `127.0.0.1:5196`
 - **Pick by room** lists what is still to collect in each room. Mark one room as picked while the other rooms stay pending.
 - **Finish and deduct picked materials** records stock used in a repair or activity and closes the reservation. Reopening retains the consumption history and starts a fresh picking list.
 - Opening a saved packing list by its address shows the list on its own. **Back to kits** returns to the saved kits and editor.
+- Use **Copy reservation link** or **Copy receipt link** in the corresponding detail screen to share its exact family address.
 - **Order missing materials** starts a purchase tracker from a reservation using its original project. It shows what is already incoming and links to the orders created for the reservation.
 - The purchase order suggests the reservation's location when receiving stock. Both the order and delivery receipt link back to the original reservation.
 - **Reopen reservation** restores a finished list under the same address, keeps its picked quantities and reserves the stock available now.
