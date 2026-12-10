@@ -55,6 +55,7 @@ El servidor de HomeHoard (`python bridge/server.py`, solo en loopback, `127.0.0.
 - Reposición separa la falta física, las cantidades en camino de pedidos confirmados y lo que queda por pedir. El envío propone la parte sin cubrir. Puedes incluir las cantidades ya pedidas desde el formulario.
 
 - **Enviar faltantes a seguimiento** crea un seguimiento de compra desde Reposición con los artículos elegidos. El pedido conserva los enlaces de ida y vuelta y se puede reintentar con las cantidades originales.
+- **Añadir faltantes a la lista de la compra**, en Reposición (`home_restock_to_shopping`), envía las cantidades que faltan a la lista de la compra de la app de cocina. Cada línea creada se abre desde aquí y repetir el envío no la duplica.
 
 - **Corregir cantidad** en un justificante aplica la diferencia a la ficha enlazada. El justificante muestra la cantidad original y la efectiva. Las respuestas a envíos anteriores conservan la cantidad recibida en ese momento.
 

@@ -55,6 +55,7 @@ The HomeHoard server (`python bridge/server.py`, loopback only, `127.0.0.1:5196`
 - Restock shows the stock shortfall, quantities incoming on confirmed orders, and quantities still to order. The form proposes the uncovered quantity and can include quantities already ordered.
 
 - **Send shortages to purchase tracking** creates a tracking order for selected items in Restock. The order keeps links in both directions. Retries reuse the original quantities.
+- **Add shortages to the shopping list** in Restock (`home_restock_to_shopping`) sends the missing quantities to the kitchen app's shopping list. Each created line can be opened from here, and a repeat does not add it twice.
 
 - **Correct quantity** on a receipt applies the difference to the linked stock record. The receipt shows both the original and the effective amount. An earlier delivery request still returns its original receipt.
 
