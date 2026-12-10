@@ -9,7 +9,7 @@ import { colors, space } from '../theme';
 import { Button, Input, NavRow } from '../ui/components';
 import { LocationPicker, type LocationValue } from './LocationPicker';
 import { flushLocal, refreshFromServer, openFamilyPaper as openFamilyReference, uiCall } from './serverApi';
-import { stockRefId, type HandoffResult, type QuantityLine, type RestockOrderLink, type StockRef } from './stockHandoffs';
+import { stockRefId, type HandoffResult, type QuantityLine, type ReceiptTransport, type RestockOrderLink, type StockRef } from './stockHandoffs';
 
 const messages = {
   es: { title: 'Seguimientos de compra', create: 'Enviar faltantes a seguimiento', selection: 'Artículos que vas a reponer',
@@ -55,7 +55,7 @@ export function formatRestockAmount(quantity: number, unit: string | undefined, 
   return `${quantity.toLocaleString(language, { maximumFractionDigits: 12 })} ${label}`;
 }
 
-type SourceReceipt = { id: string; received_at: string; lines: {line_id: string; name: string; quantity: number; unit: string}[] };
+type SourceReceipt = { id: string; received_at: string; lines: {line_id: string; name: string; quantity: number; unit: string}[]; transport?: ReceiptTransport | null };
 
 const receiving = {
   es: { start: 'Recibir en el inventario', import: 'Traer bulto registrado', bring: 'Incorporar al inventario',
@@ -137,7 +137,9 @@ function ReceiveRestockOrder({ order, language }: { order: RestockOrder; languag
     attempt.current = null;
     save.reset();
   };
-  const packageDate = (entry: SourceReceipt) => new Date(entry.received_at).toLocaleString(language === 'en' ? 'en-GB' : 'es-ES');
+  const packageTitle = (entry: SourceReceipt) => [
+    entry.transport?.title, new Date(entry.received_at).toLocaleString(language === 'en' ? 'en-GB' : 'es-ES'),
+  ].filter(Boolean).join(' · ');
   const packageLines = (entry: SourceReceipt) => entry.lines
     .map(line => `${line.name} · ${formatRestockAmount(line.quantity, line.unit, language)}`).join(' / ');
   return <View style={styles.container}>
@@ -163,12 +165,12 @@ function ReceiveRestockOrder({ order, language }: { order: RestockOrder; languag
       </View>)}
     </> : null}
     {mode === 'existing' ? receipt ? <>
-      <Text style={styles.detail}>{packageDate(receipt)} · {packageLines(receipt)}</Text>
+      <Text style={styles.detail}>{packageTitle(receipt)} · {packageLines(receipt)}</Text>
       <Button label={t.chooseOther} variant="ghost" disabled={save.isPending} onPress={() => setReceipt(undefined)} />
     </> : source.isPending ? <Text accessibilityLiveRegion="polite" style={styles.detail}>{t.loading}</Text> : source.isError ? <>
       <Text accessibilityRole="alert" style={styles.error}>{t.loadFailed}</Text>
       <Button label={t.reload} variant="ghost" onPress={() => void source.refetch()} />
-    </> : packages.length ? packages.map(entry => <NavRow key={entry.id} icon="cube-outline" title={packageDate(entry)}
+    </> : packages.length ? packages.map(entry => <NavRow key={entry.id} icon="cube-outline" title={packageTitle(entry)}
       subtitle={packageLines(entry)} onPress={() => setReceipt(entry)} />)
       : <Text style={styles.detail}>{t.empty}</Text> : null}
     {mode === 'new' || receipt ? <>

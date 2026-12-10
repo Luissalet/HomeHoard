@@ -1269,6 +1269,31 @@ def _reference_id(ref: dict) -> str:
     return unquote(urlsplit(ref["uri"]).path.rsplit("/", 1)[-1])
 
 
+def _receipt_transport(receipt: dict) -> Optional[dict]:
+    package = receipt.get("package")
+    if not package or not package.get("uri"):
+        return None
+    return {"uri": package["uri"], "title": package.get("title") or package["uri"],
+            "tracking_number": package.get("tracking_number")}
+
+
+def t_delivery_transport(ctx: Ctx, args: dict) -> dict:
+    receipt_id = _arg(args, "receipt", str, required=True)
+    receipt = ctx.store.get("family_deliveries", receipt_id)
+    if not receipt or receipt["operation"] != "receive_delivery_lines":
+        raise ToolError("not_found", "El justificante de recepción ya no está disponible.")
+    origin = receipt["shipment"]
+    locator = origin.get("locator") or ""
+    if urlsplit(origin["uri"]).netloc not in ("hermes", "phileas") or not locator.startswith("receipt:"):
+        return {"transport": None}
+    source = _purchase_call(ctx, "hermes", "shipment_purchase_lines", {"shipment": _reference_id(origin)})
+    if "order" not in source:
+        raise ToolError("unavailable", "No se ha podido consultar el transporte del bulto.")
+    ident = locator.removeprefix("receipt:")
+    match = next((entry for entry in (source["order"] or {}).get("receipts", []) if entry["id"] == ident), {})
+    return {"transport": _receipt_transport(match)}
+
+
 def t_restock_source_receipts(ctx: Ctx, args: dict) -> dict:
     order = _tracked_order(ctx, _arg(args, "order", str, required=True))
     if order is None:
@@ -1290,7 +1315,8 @@ def t_restock_source_receipts(ctx: Ctx, args: dict) -> dict:
                   "name": order["item_names"].get(line["line_id"]) or line.get("label") or _reference_id(line["item"])}
                  for line in receipt["lines"] if line["quantity"] > 0]
         if lines:
-            receipts.append({"id": receipt["id"], "received_at": receipt["received_at"], "lines": lines})
+            receipts.append({"id": receipt["id"], "received_at": receipt["received_at"], "lines": lines,
+                             "transport": _receipt_transport(receipt)})
     return {"receipts": receipts}
 
 
@@ -2646,6 +2672,9 @@ TOOLS: list[Tool] = [
              "line_index": I("Zero-based line index from home_deliveries", minimum=0),
              "quantity": {"type": "number", "minimum": 0}, "request_id": S("Stable operation ID")},
              ("receipt", "line_index", "quantity", "request_id")), False, t_correct_delivery_quantity),
+    Tool("home_delivery_transport", _d("Find the carrier package associated with the original shipment receipt.",
+         synonyms="transporte del bulto, abrir paquete"), _obj({"receipt": S("Home inventory receipt ID")}, ("receipt",)),
+         True, t_delivery_transport),
     Tool("home_deliveries", _d("List received packages and the stock items created or updated by each line.",
          synonyms="bultos recibidos, recepciones"), _obj({"receipt": S("Receipt ID"), "item": S("Home item ID"),
              "location": S("Original destination room or container ID"), "q": S("Words in the package, destination or item names"),

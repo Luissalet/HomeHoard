@@ -74,6 +74,36 @@ class HouseholdWorkflowsTest(unittest.TestCase):
             finished = next(row for row in orders if row["state"] == "received")
             self.assertEqual(tools.call(app.ctx, "home_restock_orders", {"order": finished["id"]})["orders"], [finished])
 
+    def test_delivery_transport_looks_up_the_exact_original_receipt(self):
+        with tempdir() as tmp:
+            app, *_ = make_app(tmp, mirror=False)
+            app.store.merge(sample_records())
+            location = stock_ref("room", "kitchen")
+            parcel = stock_ref("shipment", "order", app="hermes", locator="receipt:parcel-two")
+            result = tools.call(app.ctx, "receive_delivery_lines", handoff("delivered", parcel, {
+                "shipment": parcel, "place": location, "received_at": "2026-01-02T03:04:05Z",
+                "lines": [{"line_id": "torch", "item": stock_ref("item", "torch"), "unit": "ud", "quantity": 1}],
+            }))
+            receipt = result["result"]["locator"].split(":")[1]
+            package = {"uri": "hoard://hermes/shipment/carrier-two", "title": "Second parcel", "tracking_number": "TEST-TWO"}
+
+            def tracker(app_id, tool, args, **options):
+                self.assertEqual((app_id, tool, args), ("hermes", "shipment_purchase_lines", {"shipment": "order"}))
+                return {"ok": True, "result": {"order": {"receipts": [
+                    {"id": "parcel-one", "package": {"uri": "hoard://hermes/shipment/carrier-one", "title": "First parcel"}},
+                    {"id": "parcel-two", "package": package},
+                ]}}}
+
+            app.ctx.family_call = tracker
+            self.assertEqual(tools.call(app.ctx, "home_delivery_transport", {"receipt": receipt}), {"transport": package})
+            manual = stock_ref("receiving", "manual")
+            result = tools.call(app.ctx, "receive_delivery_lines", handoff("manual", manual, {
+                "shipment": manual, "place": location, "received_at": "2026-01-02T03:04:05Z",
+                "lines": [{"line_id": "torch", "item": stock_ref("item", "torch"), "unit": "ud", "quantity": 1}],
+            }))
+            self.assertEqual(tools.call(app.ctx, "home_delivery_transport", {"receipt": result["result"]["locator"].split(":")[1]}),
+                             {"transport": None})
+
     def test_move_reservation_reassigns_open_stock_and_keeps_previous_picks(self):
         with tempdir() as tmp:
             app, *_ = make_app(tmp, mirror=False)

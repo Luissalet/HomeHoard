@@ -9,8 +9,8 @@ import { FamilyRef } from '../src/features/FamilyRelated';
 import { DeliveryReceiptLine } from '../src/features/DeliveryReceiptLine';
 import { itemUri } from '../src/features/familyUri';
 import { LocationPicker, type LocationValue } from '../src/features/LocationPicker';
-import { flushLocal, refreshFromServer, uiCall } from '../src/features/serverApi';
-import { receiptLineIndex, stockDeliveries, stockRefId, stockRefLink, type HandoffResult, type QuantityLine } from '../src/features/stockHandoffs';
+import { flushLocal, openFamilyPaper, refreshFromServer, uiCall } from '../src/features/serverApi';
+import { receiptLineIndex, stockDeliveries, stockRefId, stockRefLink, type HandoffResult, type QuantityLine, type ReceiptTransport } from '../src/features/stockHandoffs';
 import { colors, fonts, space } from '../src/theme';
 import { Button, Input, NavRow } from '../src/ui/components';
 
@@ -20,7 +20,10 @@ const text = {
     empty: 'Aún no hay recepciones.', missing: 'No se encuentra el justificante.', loading: 'Cargando recepciones…',
     error: 'No se ha podido cargar la recepción.', failed: 'No se ha podido registrar la recepción.', retry: 'Reintentar',
     offline: 'Abre HomeHoard en el ordenador para ver y registrar recepciones.', noMatches: 'No hay objetos con ese nombre.',
-    reconcile: 'Conciliar bulto', restockOrder: 'Abrir pedido de reposición', reservation: 'Abrir reserva de origen', received: 'Recibido', history: 'Recepciones recientes', find: 'Buscar bultos por nombre, objeto o destino',
+    reconcile: 'Conciliar bulto', restockOrder: 'Abrir pedido de reposición', reservation: 'Abrir reserva de origen',
+    transport: 'Consultar transporte', transportLoading: 'Consultando transporte…', transportNone: 'El bulto no tiene transporte vinculado.',
+    transportError: 'No se ha podido consultar el transporte.', openTransport: 'Abrir transporte', openTransportError: 'No se ha podido abrir el transporte.',
+    received: 'Recibido', history: 'Recepciones recientes', find: 'Buscar bultos por nombre, objeto o destino',
     clear: 'Limpiar búsqueda', noResults: 'No hay recepciones que coincidan.', next: 'Siguientes', previous: 'Anteriores', emptyHere: 'Aún no hay recepciones en esta ubicación.',
     emptyItem: 'Aún no hay recepciones para este objeto.', addNew: 'Añadir un objeto nuevo', newName: 'Nombre del objeto', unitDefault: 'ud' },
   en: { title: 'Deliveries', receive: 'Receive package', back: 'Back', search: 'Search inventory', package: 'Package name',
@@ -28,7 +31,10 @@ const text = {
     empty: 'There are no deliveries yet.', missing: 'The receipt could not be found.', loading: 'Loading deliveries…',
     error: 'Could not load the delivery.', failed: 'Could not record the delivery.', retry: 'Retry',
     offline: 'Open HomeHoard on the computer to see and record deliveries.', noMatches: 'There are no items with that name.',
-    reconcile: 'Reconcile delivery', restockOrder: 'Open replenishment order', reservation: 'Open source reservation', received: 'Received', history: 'Recent deliveries', find: 'Search packages by name, item or location',
+    reconcile: 'Reconcile delivery', restockOrder: 'Open replenishment order', reservation: 'Open source reservation',
+    transport: 'Look up carrier shipment', transportLoading: 'Looking up carrier shipment…', transportNone: 'This receipt has no carrier shipment linked.',
+    transportError: 'Could not look up the carrier shipment.', openTransport: 'Open carrier shipment', openTransportError: 'Could not open the carrier shipment.',
+    received: 'Received', history: 'Recent deliveries', find: 'Search packages by name, item or location',
     clear: 'Clear search', noResults: 'No matching deliveries.', next: 'Next', previous: 'Previous', emptyHere: 'No deliveries have been received here yet.',
     emptyItem: 'This item has no deliveries yet.', addNew: 'Add a new item', newName: 'Item name', unitDefault: 'unit' },
 };
@@ -129,6 +135,17 @@ export default function DeliveriesScreen() {
   const selected = receipt ? visible[0] : undefined;
   const restockOrder = selected?.restock_order;
   const reservation = restockOrder?.reservation;
+  const nativeShipment = selected?.shipment.locator?.startsWith('receipt:')
+    && /^hoard:\/\/(hermes|phileas)\/shipment\//.test(selected.shipment.uri);
+  const [transportReceipt, setTransportReceipt] = useState<string>();
+  const transport = useQuery({ queryKey: ['delivery-transport', selected?.id], enabled: !!nativeShipment && !!selected && transportReceipt === selected.id,
+    queryFn: () => uiCall<{ transport: ReceiptTransport | null }>('home_delivery_transport', { receipt: selected?.id }) });
+  const openTransport = useMutation({
+    mutationFn: async (target: ReceiptTransport) => {
+      const result = await openFamilyPaper(target.uri);
+      if (!result.ok) throw new Error(t.openTransportError);
+    },
+  });
   return (
     <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
       <Button label={t.back} variant="ghost" onPress={() => router.canGoBack() ? router.back() : router.replace('/')} />
@@ -187,6 +204,19 @@ export default function DeliveriesScreen() {
             router.push(selected.place.uri.includes('/container/') ? `/container/${id}` : `/room/${id}`);
           }} />
           {!selected.shipment.uri.startsWith('hoard://homehoard/receiving/') ? <FamilyRef value={stockRefLink(selected.shipment)} style={styles.detail} /> : null}
+          {nativeShipment ? transportReceipt !== selected.id
+            ? <Button label={t.transport} variant="ghost" onPress={() => setTransportReceipt(selected.id)} />
+            : transport.isPending ? <Text style={styles.detail} accessibilityLiveRegion="polite">{t.transportLoading}</Text>
+            : transport.isError ? <>
+              <Text style={styles.error} accessibilityRole="alert">{t.transportError}</Text>
+              <Button label={t.retry} variant="ghost" onPress={() => void transport.refetch()} />
+            </> : transport.data.transport ? <>
+              <NavRow title={t.openTransport} subtitle={transport.data.transport.title} icon="cube-outline"
+                onPress={() => { if (transport.data.transport) openTransport.mutate(transport.data.transport); }} />
+              {openTransport.isError && openTransport.variables?.uri === transport.data.transport.uri
+                ? <Text style={styles.error} accessibilityRole="alert">{t.openTransportError}</Text> : null}
+            </> : <Text style={styles.detail}>{t.transportNone}</Text>
+            : null}
           {restockOrder ? <NavRow title={t.restockOrder} subtitle={restockOrder.label} icon="receipt-outline"
             onPress={() => router.navigate({ pathname: '/restock', params: { order: restockOrder.id } })} /> : null}
           {reservation ? <NavRow title={t.reservation} subtitle={reservation.label} icon="bag-handle-outline"

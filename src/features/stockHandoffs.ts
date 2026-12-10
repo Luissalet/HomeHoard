@@ -12,6 +12,7 @@ export type RestockOrderLink = {
   reservation?: { id: string; label: string; ref: StockRef;
     destination?: { room_id: string; container_id: string | null; label: string } };
 };
+export type ReceiptTransport = { uri: string; title: string; tracking_number?: string | null };
 export type Delivery = {
   id: string;
   ref: StockRef;
