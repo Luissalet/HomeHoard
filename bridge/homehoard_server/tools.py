@@ -1253,8 +1253,15 @@ def t_restock_orders(ctx: Ctx, args: dict) -> dict:
             lines.append({**line, "name": row["item_names"][line["line_id"]], "received_quantity": _stock_number(quantity),
                           "pending_quantity": _stock_number(pending), "receipts": [{"id": rid, "label": deliveries[rid]["label"],
                               "quantity": _stock_number(amount)} for rid, amount in receipts.items()]})
+        attempts = unfinished.get(row["id"], [])
+        if response["status"] != "done":
+            state = "unconfirmed"
+        elif attempts or any(line["pending_quantity"] for line in lines):
+            state = "outstanding"
+        else:
+            state = "received"
         values.append({"id": row["id"], "label": row["label"], "ref": row["outgoing"]["origin"], "response": response,
-                       "lines": lines, "unfinished_receipts": unfinished.get(row["id"], [])})
+                       "lines": lines, "unfinished_receipts": attempts, "state": state})
     return {"orders": values}
 
 

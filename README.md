@@ -45,6 +45,7 @@ The HomeHoard server (`python bridge/server.py`, loopback only, `127.0.0.1:5196`
 
 - Replenishment orders show each line’s received and outstanding quantities with direct links to the receipts. Quantity corrections update those totals.
 - **Receive into inventory** records all or part of a tracked purchase and adds it to the room or container you choose. It opens the local receipt on completion. Unconfirmed receipts can be retried from the order.
+- In **Purchase tracking**, filter orders by what is still to receive, what has been fully received or what is awaiting tracking confirmation.
 
 - Restock shows the stock shortfall, quantities incoming on confirmed orders, and quantities still to order. The form proposes the uncovered quantity and can include quantities already ordered.
 

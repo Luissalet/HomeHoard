@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import React, { useRef, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { newId } from '../db/ids';
 import { useData } from '../db/provider';
 import { useSyncStatus } from '../db/useSync';
@@ -17,7 +17,10 @@ const messages = {
     covered: 'Los pedidos en camino cubren los faltantes de esta lista.',
     project: 'Proyecto', choose: 'Elegir proyecto', search: 'Buscar proyecto', loading: 'Cargando…', emptyProjects: 'No hay proyectos que coincidan.',
     label: 'Nombre del pedido', currency: 'Moneda', send: 'Crear seguimiento', sending: 'Enviando…', cancel: 'Cancelar',
-    retry: 'Reintentar', retrySend: 'Reintentar envío', pending: 'Pendiente de respuesta', done: 'Seguimiento creado',
+    retry: 'Reintentar', retrySend: 'Reintentar envío', pending: 'Pendiente de respuesta',
+    all: 'Todos', outstanding: 'Por recibir', receivedOrder: 'Recibidos', unconfirmed: 'Sin seguimiento',
+    complete: 'Recepción completa', partial: 'Recepción parcial', emptyOrders: 'Aún no hay seguimientos de compra.',
+    emptyFilter: 'No hay pedidos en este estado.',
     error: 'No se ha podido completar la operación.', failed: 'El envío sigue pendiente y se puede reintentar.',
     ordered: 'Pedidas', received: 'Recibidas aquí', left: 'Pendientes', receipt: 'Justificante',
     shortages: 'La selección ya no tiene faltantes.', open: 'Abrir seguimiento de compra', missing: 'Este seguimiento no está disponible.' },
@@ -26,7 +29,10 @@ const messages = {
     covered: 'Incoming orders cover the shortages on this list.',
     project: 'Project', choose: 'Choose project', search: 'Find project', loading: 'Loading…', emptyProjects: 'No matching projects.',
     label: 'Order name', currency: 'Currency', send: 'Create tracking', sending: 'Sending…', cancel: 'Cancel',
-    retry: 'Retry', retrySend: 'Retry sending', pending: 'Awaiting a reply', done: 'Tracking created',
+    retry: 'Retry', retrySend: 'Retry sending', pending: 'Awaiting a reply',
+    all: 'All', outstanding: 'To receive', receivedOrder: 'Received', unconfirmed: 'Unconfirmed',
+    complete: 'Fully received', partial: 'Partially received', emptyOrders: 'There are no tracked purchases yet.',
+    emptyFilter: 'There are no orders in this state.',
     error: 'The operation could not be completed.', failed: 'This transfer is still pending and can be retried.',
     ordered: 'Ordered', received: 'Received here', left: 'Outstanding', receipt: 'Receipt',
     shortages: 'The selected items no longer have shortages.', open: 'Open purchase tracking', missing: 'This tracking order is unavailable.' },
@@ -35,7 +41,9 @@ const messages = {
 export type RestockRow = { id: string; name: string; minimum: number; available: number | null; missing: number | null;
   on_order?: number; to_order?: number | null; location: string; unit?: string };
 type Project = { ref: StockRef; title: string; sphere: string };
-export type RestockOrder = { id: string; label: string; response: HandoffResult<{ order_ref?: string }>;
+type OrderState = 'outstanding' | 'received' | 'unconfirmed';
+type OrderFilter = 'all' | OrderState;
+export type RestockOrder = { id: string; label: string; response: HandoffResult<{ order_ref?: string }>; state: OrderState;
   lines: (QuantityLine & { name: string; received_quantity: number; pending_quantity: number;
     receipts: { id: string; label: string; quantity: number }[] })[];
   unfinished_receipts?: { request_id: string; place: string; lines: { line_id: string; quantity: number }[] }[] };
@@ -145,6 +153,7 @@ export function RestockOrders({ rows, order, language }: { rows: RestockRow[]; o
   const t = messages[language];
   const router = useRouter(), client = useQueryClient();
   const [form, setForm] = useState(false);
+  const [orderFilter, setOrderFilter] = useState<OrderFilter>('all');
   const [includeCovered, setIncludeCovered] = useState(false);
   const [selection, setSelection] = useState<string[]>([]);
   const [project, setProject] = useState<Project>();
@@ -156,7 +165,7 @@ export function RestockOrders({ rows, order, language }: { rows: RestockRow[]; o
   const attempt = useRef<{ key: string; id: string } | null>(null);
   const version = useSyncStatus().version;
   const prior = useQuery({ queryKey: ['restock-orders', order, version], queryFn: () => restockOrders(order),
-    placeholderData: previous => previous });
+    placeholderData: (previous, query) => query?.queryKey[1] === order ? previous : undefined });
   const projects = useQuery({ queryKey: ['restock-projects', search], enabled: form && !project,
     queryFn: () => uiCall<{ choices: Project[] }>('home_purchase_choices', { kind: 'project', query: search }) });
   const send = useMutation({
@@ -191,6 +200,14 @@ export function RestockOrders({ rows, order, language }: { rows: RestockRow[]; o
     send.mutate({ ...request, request_id: attempt.current.id });
   };
   const measure = (quantity: number, unit?: string) => formatRestockAmount(quantity, unit, language);
+  const orders = prior.data?.orders ?? [];
+  const visible = order || orderFilter === 'all' ? orders : orders.filter(row => row.state === orderFilter);
+  const filters: { value: OrderFilter; label: string }[] = [
+    { value: 'all', label: t.all },
+    { value: 'outstanding', label: t.outstanding },
+    { value: 'received', label: t.receivedOrder },
+    { value: 'unconfirmed', label: t.unconfirmed },
+  ];
   return <View style={styles.container}>
     {!order && shortages.length && !form ? <Button label={t.create} onPress={showForm} /> : null}
     {form ? <View style={styles.card}>
@@ -227,10 +244,29 @@ export function RestockOrders({ rows, order, language }: { rows: RestockRow[]; o
     {prior.isPending ? <Text accessibilityLiveRegion="polite" style={styles.detail}>{t.loading}</Text> : prior.isError ? <>
       <Text accessibilityRole="alert" style={styles.error}>{t.error}</Text>
       <Button label={t.retry} variant="ghost" onPress={() => void prior.refetch()} />
-    </> : prior.data.orders.length ? <>
-      {!order ? <Text accessibilityRole="header" style={styles.title}>{t.title}</Text> : null}
-      {prior.data.orders.map(row => <View key={row.id} style={styles.card}>
+    </> : orders.length ? <>
+      {!order ? <>
+        <Text accessibilityRole="header" style={styles.title}>{t.title}</Text>
+        <View style={styles.filters}>
+          {filters.map(({ value, label }) => {
+            const active = orderFilter === value;
+            const count = value === 'all' ? orders.length : orders.filter(row => row.state === value).length;
+            return <Pressable key={value} accessibilityRole="button" accessibilityState={{ selected: active }}
+              onPress={() => setOrderFilter(value)} style={[styles.filter, active && styles.activeFilter]}>
+              <Text style={active ? styles.activeFilterText : styles.detail}>{label} · {count}</Text>
+            </Pressable>;
+          })}
+        </View>
+        {!visible.length ? <Text accessibilityLiveRegion="polite" style={styles.detail}>{t.emptyFilter}</Text> : null}
+      </> : null}
+      {visible.map(row => <View key={row.id} style={styles.card}>
         <Text style={styles.title}>{row.label}</Text>
+        {row.response.status === 'done' ? <>
+          <Text style={styles.detail}>{row.state === 'received' ? t.complete
+            : !row.lines.some(line => line.pending_quantity > 0) ? t.pending
+            : row.lines.some(line => line.received_quantity > 0) ? t.partial : t.outstanding}</Text>
+          <ReceiveRestockOrder order={row} language={language} />
+        </> : null}
         {row.lines.map(line => <View key={line.line_id} style={styles.container}>
           <NavRow icon="cube-outline" title={line.name} subtitle={row.response.status === 'done' ? [
             `${t.ordered} · ${measure(line.quantity, line.unit)}`, `${t.received} · ${measure(line.received_quantity, line.unit)}`,
@@ -241,8 +277,6 @@ export function RestockOrders({ rows, order, language }: { rows: RestockRow[]; o
             subtitle={measure(receipt.quantity, line.unit)} onPress={() => router.push({ pathname: '/deliveries', params: { receipt: receipt.id } })} />)}
         </View>)}
         {row.response.status === 'done' ? <>
-          <Text style={styles.detail}>{t.done}</Text>
-          <ReceiveRestockOrder order={row} language={language} />
           <Button label={t.open} variant="ghost" onPress={() => {
             if (row.response.status !== 'done') return;
             setOpenError('');
@@ -256,12 +290,17 @@ export function RestockOrders({ rows, order, language }: { rows: RestockRow[]; o
         </>}
         {openError === row.id ? <Text accessibilityRole="alert" style={styles.error}>{t.error}</Text> : null}
       </View>)}
-    </> : order ? <Text style={styles.detail}>{t.missing}</Text> : null}
+    </> : <Text style={styles.detail}>{order ? t.missing : t.emptyOrders}</Text>}
   </View>;
 }
 
 const styles = StyleSheet.create({
   container: { gap: space(3) },
+  filters: { flexDirection: 'row', flexWrap: 'wrap', gap: space(2) },
+  filter: { borderWidth: 1, borderColor: colors.border, paddingHorizontal: space(3), borderRadius: space(3),
+    minHeight: 44, justifyContent: 'center' },
+  activeFilter: { borderColor: colors.accent },
+  activeFilterText: { color: colors.accent, fontSize: 14, fontWeight: '700' },
   card: { gap: space(3), borderWidth: 1, borderColor: colors.border, padding: space(3), borderRadius: space(3) },
   title: { color: colors.text, fontSize: 16, fontWeight: '700' },
   detail: { color: colors.textDim, fontSize: 14 },
