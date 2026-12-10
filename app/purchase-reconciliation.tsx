@@ -5,6 +5,7 @@ import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { newId } from '../src/db/ids';
 import { useData } from '../src/db/provider';
 import { useSyncStatus } from '../src/db/useSync';
+import { currencyFractionDigits, parsePurchaseMinor } from '../src/features/purchaseAmounts';
 import { itemUri, isFamilyRef } from '../src/features/familyUri';
 import { flushLocal, openFamilyPaper as openFamilyReference, uiCall } from '../src/features/serverApi';
 import { purchaseReceipts, receiptLineIndex, stockDeliveries, stockRefId, type HandoffResult, type PurchaseResult, type StockRef } from '../src/features/stockHandoffs';
@@ -16,7 +17,7 @@ const text = {
     filter: 'Buscar por nombre o concepto', loading: 'Cargando…', noChoices: 'No hay resultados.', open: 'Abrir movimiento confirmado',
     retry: 'Reintentar', error: 'No se ha podido cargar la información.', offline: 'Abre HomeHoard en el ordenador para conciliar la compra.',
     send: 'Conciliar con el movimiento', sending: 'Enviando…', history: 'Compras conciliadas', matched: 'Conciliado', remaining: 'Pendiente',
-    paid: 'Importe pagado en unidades menores', paidHint: 'Equivale a', amount: 'Cantidad recibida', unit: 'Unidad', empty: 'Aún no hay compras conciliadas para este objeto.',
+    paid: 'Importe pagado', tooMuch: 'El importe supera lo que queda por conciliar en el movimiento.', amount: 'Cantidad recibida', unit: 'Unidad', empty: 'Aún no hay compras conciliadas para este objeto.',
     batch: 'Conciliar bulto', batchHint: 'Indica el importe de cada línea pagada. Deja en blanco las demás.',
     batchMissing: 'No se encuentra el justificante.', batchEmpty: 'Este bulto aún no tiene compras conciliadas.',
     optionalDoc: 'Añadir documento', doc: 'Dirección del documento', revision: 'Revisión del documento',
@@ -26,7 +27,7 @@ const text = {
     filter: 'Search by name or description', loading: 'Loading…', noChoices: 'No results.', open: 'Open confirmed transaction',
     retry: 'Retry', error: 'Could not load the information.', offline: 'Open HomeHoard on the computer to reconcile the purchase.',
     send: 'Reconcile against transaction', sending: 'Sending…', history: 'Purchase reconciliations', matched: 'Matched', remaining: 'Remaining',
-    paid: 'Amount paid in minor units', paidHint: 'Equals', amount: 'Quantity received', unit: 'Unit', empty: 'This item has no reconciled purchases yet.',
+    paid: 'Amount paid', tooMuch: 'The amount exceeds what remains to be reconciled on the transaction.', amount: 'Quantity received', unit: 'Unit', empty: 'This item has no reconciled purchases yet.',
     batch: 'Reconcile delivery', batchHint: 'Enter the amount for each paid line. Leave the other lines blank.',
     batchMissing: 'The delivery receipt could not be found.', batchEmpty: 'This delivery has no reconciled purchases yet.',
     optionalDoc: 'Add document', doc: 'Document address', revision: 'Document revision',
@@ -37,7 +38,7 @@ const text = {
 type ChoiceKind = 'project' | 'movement';
 type Choice = { ref: StockRef; title: string; sphere?: string; currency?: string; date?: string; account?: string; total_cents?: number };
 const money = (currency: string) => new Intl.NumberFormat(undefined, { style: 'currency', currency });
-const currencyScale = (currency: string) => 10 ** (money(currency).resolvedOptions().maximumFractionDigits ?? 2);
+const currencyScale = (currency: string) => 10 ** currencyFractionDigits(currency);
 const minorLabel = (amount: number, currency: string) => money(currency).format(amount / currencyScale(currency));
 
 export default function PurchaseReconciliationScreen() {
@@ -83,7 +84,8 @@ export default function PurchaseReconciliationScreen() {
     received: parcel?.adjustments?.[index] ?? line.quantity, name: parcel?.item_names[stockRefId(line.item)] || stockRefId(line.item),
   })).filter(line => line.received > 0);
   const selectedLines = parcelLines.filter(line => payments[line.index]?.trim());
-  const isPaid = (value: string) => /^\d+$/.test(value) && Number.isSafeInteger(Number(value)) && Number(value) > 0;
+  const currency = movement?.currency;
+  const paymentMinor = (value: string) => currency ? parsePurchaseMinor(value, currency) : null;
   useEffect(() => {
     if (deliveredLine && deliveredAmount !== undefined) { setQuantity(String(deliveredAmount)); setUnit(deliveredLine.unit); }
     else if (stock.data?.stock_unit) setUnit(stock.data.stock_unit);
@@ -98,9 +100,9 @@ export default function PurchaseReconciliationScreen() {
       if (!origin) return;
       await flushLocal();
       const lines = batch ? selectedLines.map(({ index, item, unit, received }) => ({ line_id: `delivery:${index}`, item, unit, received,
-        paid_minor: Number(payments[index]),
+        paid_minor: paymentMinor(payments[index]),
       })) : [{ line_id: deliveredLine?.line_id ?? item, item: deliveredLine?.item ?? origin,
-        received: Number(quantity.replace(',', '.')), unit: unit.trim(), paid_minor: Number(paid) }];
+        received: Number(quantity.replace(',', '.')), unit: unit.trim(), paid_minor: paymentMinor(paid) }];
       const fields = { movement: movement.ref, currency: movement.currency, lines,
         document: withDoc && doc.trim() ? { uri: doc.trim(), revision: revision.trim() } : undefined };
       const key = JSON.stringify([origin, projectRef, scope, fields]);
@@ -118,19 +120,24 @@ export default function PurchaseReconciliationScreen() {
     if (kind === 'project') setProject(choice);
     else {
       setMovement(choice);
-      const minor = choice.currency && choice.total_cents !== undefined ? choice.total_cents * currencyScale(choice.currency) / 100 : null;
-      setPaid(minor !== null && Number.isSafeInteger(minor) ? String(minor) : '');
+      const digits = choice.currency ? currencyFractionDigits(choice.currency) : 0;
+      const cents = choice.total_cents ?? 0;
+      const centsStep = 10 ** Math.max(0, 2 - digits);
+      setPaid(cents > 0 && cents % centsStep === 0 ? (cents / 100).toLocaleString(language, {
+        useGrouping: false, maximumFractionDigits: digits,
+      }) : '');
     }
     setKind(null);
     send.reset();
   };
   const showPicker = (picker: ChoiceKind) => { setKind(picker); setSearch(''); setAppliedSearch(''); };
   const amount = Number(quantity.replace(',', '.'));
-  const paidLines = batch ? selectedLines.length > 0 && selectedLines.every(line => isPaid(payments[line.index].trim()))
-    : Number.isFinite(amount) && amount > 0 && !!unit.trim() && isPaid(paid);
+  const paidLines = batch ? selectedLines.length > 0 && selectedLines.every(line => paymentMinor(payments[line.index]) !== null)
+    : Number.isFinite(amount) && amount > 0 && !!unit.trim() && paymentMinor(paid) !== null;
   const valid = !!scope?.sphere && !!projectRef && !!movement?.currency && paidLines &&
     (!withDoc || !doc.trim() || (isFamilyRef(doc.trim()) && !!revision.trim()));
   const status = send.data?.status;
+  const problem = send.data?.status === 'failed' ? send.data.code : undefined;
   const source = batch ? delivery : stock;
   const sourceName = batch ? parcel?.display_label || parcel?.label : stock.data?.name;
   return <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
@@ -158,7 +165,7 @@ export default function PurchaseReconciliationScreen() {
           <Text style={styles.name}>{line.name}</Text>
           <Text style={styles.detail}>{t.amount} · {line.received.toLocaleString(language, { maximumFractionDigits: 12 })} {line.unit}</Text>
           <Input accessibilityLabel={`${t.paid} · ${line.name}`} placeholder={movement?.currency || t.paid}
-            value={payments[line.index] ?? ''} keyboardType="number-pad" editable={!send.isPending}
+            value={payments[line.index] ?? ''} keyboardType="decimal-pad" editable={!send.isPending}
             onChangeText={value => setPayments(previous => ({ ...previous, [line.index]: value }))} />
         </View>)}
       </> : <>
@@ -167,10 +174,7 @@ export default function PurchaseReconciliationScreen() {
         <View style={styles.field}><Text style={styles.detail}>{t.unit}</Text><Input accessibilityLabel={t.unit} value={unit} onChangeText={setUnit} /></View>
       </View>
       <Text style={styles.detail}>{t.paid}{movement?.currency ? ` · ${movement.currency}` : ''}</Text>
-      <Input accessibilityLabel={t.paid} keyboardType="number-pad" value={paid} onChangeText={setPaid} />
-      {paid && movement?.currency && Number.isSafeInteger(Number(paid)) ? <Text style={styles.detail}>
-        {t.paidHint} {minorLabel(Number(paid), movement.currency)}
-      </Text> : null}
+      <Input accessibilityLabel={t.paid} keyboardType="decimal-pad" value={paid} onChangeText={setPaid} />
       </>}
       {withDoc ? <>
         <Input accessibilityLabel={t.doc} placeholder={t.doc} value={doc} onChangeText={setDoc} />
@@ -178,7 +182,7 @@ export default function PurchaseReconciliationScreen() {
       </> : <Button label={t.optionalDoc} variant="ghost" onPress={() => setWithDoc(true)} />}
       <Button label={send.isPending ? t.sending : t.send} disabled={!valid || send.isPending || status === 'done'} onPress={() => send.mutate()} />
       {status === 'pending' ? <Text style={styles.detail}>{t.pending}</Text> : send.isError || status === 'failed' ? <Text accessibilityRole="alert" style={styles.error}>
-        {send.data?.status === 'failed' && send.data.code === 'destination_has_no_operation' ? t.unsupported : t.failed}
+        {problem === 'destination_has_no_operation' ? t.unsupported : problem === 'amount_exceeds_movement' ? t.tooMuch : t.failed}
       </Text> : null}
       <Text accessibilityRole="header" style={styles.name}>{t.history}</Text>
       {prior.isPending ? <Text style={styles.detail}>{t.loading}</Text> : prior.isError ? <>
