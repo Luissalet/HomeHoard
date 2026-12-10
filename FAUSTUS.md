@@ -53,6 +53,7 @@ Para localizar un objeto, usa `home_find_item` con su nombre o una descripción 
 - Si el envío incluye un proyecto compartido, `home_deliveries` devuelve su proyecto, ámbito y flujo en `purchase_context`. La pantalla los reutiliza y conserva la diferencia entre las líneas físicas del justificante.
 - El formulario acepta importes en la moneda del movimiento y los convierte a `paid_minor` antes de enviarlos.
 - `home_purchase_balance` consulta la moneda y los importes conciliado y pendiente del movimiento en el receptor contable.
+- `home_purchase_reconciliations` devuelve `applied_minor` y las líneas pagadas, con sus referencias de inventario, además del resultado acumulado del movimiento.
 
 - `home_publish_appliance` publica el aparato en la memoria central por su dirección estable. Envía el nombre y la marca y el modelo registrados, y enlaza las referencias a documentos que ya figuran en la ficha.
 - `home_memory_documents` consulta documentos de la memoria central y los vincula por su dirección al inventario. La búsqueda y el alta del documento de garantía también están en Papeles. `home_item_papers` devuelve la dirección de cada documento, y `home_manual_search` devuelve además el localizador de la página de la cita.

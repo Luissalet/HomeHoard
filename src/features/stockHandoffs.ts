@@ -41,7 +41,23 @@ export function receiptLineIndex(value?: string): number | undefined {
 export const stockRefId = (ref: StockRef) => decodeURIComponent(ref.uri.split('/').at(-1) ?? '');
 export const stockRefLink = (ref: StockRef) => `${ref.uri}${ref.locator ? '#' + encodeURIComponent(ref.locator) : ''}`;
 export type PurchaseResult = { matched_minor: number; remaining_minor: number };
-export type PurchaseReceipt = { currency: string; response: HandoffDone<PurchaseResult> };
+export type PurchaseReceipt = { currency: string; response: HandoffDone<PurchaseResult>;
+  applied_minor?: number; payments?: { item: StockRef; paid_minor: number }[] };
+export function receiptLinePayments(receipt: string, reconciliations: PurchaseReceipt[]) {
+  const amounts = new Map<number, Map<string, number>>();
+  const prefix = `delivery:${receipt}:line:`;
+  for (const { currency, payments } of reconciliations) {
+    for (const { item, paid_minor } of payments ?? []) {
+      if (!item.locator?.startsWith(prefix)) continue;
+      const index = receiptLineIndex(item.locator.slice(prefix.length));
+      if (index === undefined) continue;
+      const totals = amounts.get(index) ?? new Map<string, number>();
+      totals.set(currency, (totals.get(currency) ?? 0) + paid_minor);
+      amounts.set(index, totals);
+    }
+  }
+  return amounts;
+}
 export const purchaseReceipts = (item?: string, receipt?: string) =>
   uiCall<{ reconciliations: PurchaseReceipt[] }>('home_purchase_reconciliations', { item, receipt });
 

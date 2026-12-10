@@ -17,3 +17,7 @@ export function purchaseAmountInput(minor: number, currency: string, language: '
   const digits = currencyFractionDigits(currency);
   return (minor / 10 ** digits).toLocaleString(language, { useGrouping: false, maximumFractionDigits: digits });
 }
+
+export function formatPurchaseMinor(minor: number, currency: string) {
+  return new Intl.NumberFormat(undefined, { style: 'currency', currency }).format(minor / 10 ** currencyFractionDigits(currency));
+}

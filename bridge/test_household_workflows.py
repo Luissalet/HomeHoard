@@ -616,7 +616,7 @@ class HouseholdWorkflowsTest(unittest.TestCase):
             movement = stock_ref("tx", "demo", app="ledger")
             payment = handoff("batch-confirmed", entry["ref"], {"movement": movement, "currency": "EUR", "lines": lines})
             confirmed = {"status": "done", "request_id": "batch-confirmed", "result": movement, "outputs": [movement],
-                         "details": {"matched_minor": 350, "remaining_minor": 50}}
+                         "details": {"matched_minor": 450, "remaining_minor": 50}}
             calls = []
 
             def ledger(app_id, tool, args, **options):
@@ -627,8 +627,15 @@ class HouseholdWorkflowsTest(unittest.TestCase):
             self.assertEqual(tools.call(app.ctx, "home_reconcile_purchase", payment), confirmed)
             self.assertEqual(tools.call(app.ctx, "home_reconcile_purchase", payment), confirmed)
             self.assertEqual(calls, [("ledger", "reconcile_purchase", payment)])
-            for params in ({"receipt": receipt}, *({"item": line["item"]["uri"].rsplit("/", 1)[-1]} for line in lines)):
-                self.assertEqual(tools.call(app.ctx, "home_purchase_reconciliations", params)["reconciliations"][0]["response"], confirmed)
+            entry = tools.call(app.ctx, "home_purchase_reconciliations", {"receipt": receipt})["reconciliations"][0]
+            self.assertEqual(entry["response"], confirmed)
+            self.assertEqual(entry["applied_minor"], 350)
+            self.assertEqual(entry["payments"], [{"item": line["item"], "paid_minor": line["paid_minor"]} for line in lines])
+            for line in lines:
+                item = line["item"]["uri"].rsplit("/", 1)[-1]
+                row = tools.call(app.ctx, "home_purchase_reconciliations", {"item": item})["reconciliations"][0]
+                self.assertEqual(row["response"], confirmed)
+                self.assertEqual(row["applied_minor"], line["paid_minor"])
             self.assertFalse(tools.call(app.ctx, "home_purchase_reconciliations", {"item": "boiler"})["reconciliations"])
 
     def test_record_partial_pick_and_keep_it_after_refreshing_reservation(self):
@@ -885,7 +892,8 @@ class HouseholdWorkflowsTest(unittest.TestCase):
             self.assertEqual(tools.call(app.ctx, "home_reconcile_purchase", args), response)
             self.assertEqual(calls, [("ledger", "reconcile_purchase", args)] * 2)
             saved = tools.call(app.ctx, "home_purchase_reconciliations", {"item": "torch"})["reconciliations"]
-            self.assertEqual(saved, [{"currency": "EUR", "response": response}])
+            self.assertEqual(saved, [{"currency": "EUR", "response": response, "applied_minor": 350,
+                                      "payments": [{"item": origin, "paid_minor": 350}]}])
             self.assertEqual(tools.call(app.ctx, "family_delivery_get", {"request_id": "purchase-demo"}), response)
 
     def test_reserve_plan_stock_once_and_release_from_packing(self):

@@ -913,8 +913,14 @@ def t_purchase_reconciliations(ctx: Ctx, args: dict) -> dict:
                 line.get("item", {}).get("uri") == address("item", item) for line in outgoing["payload"].get("lines", [])):
             continue
         rows.append(row)
-    return {"reconciliations": [{"currency": row["currency"], "response": row["response"]}
-                                for row in sorted(rows, key=lambda row: row["updated_at"], reverse=True)]}
+    entries = []
+    for row in sorted(rows, key=lambda row: row["updated_at"], reverse=True):
+        lines = row["arguments"]["payload"].get("lines", [])
+        payments = [{"item": line["item"], "paid_minor": line["paid_minor"]} for line in lines
+                    if not item or line.get("item", {}).get("uri") == address("item", item)]
+        entries.append({"currency": row["currency"], "response": row["response"], "payments": payments,
+                        "applied_minor": sum(line["paid_minor"] for line in payments)})
+    return {"reconciliations": entries}
 
 
 def t_family_delivery_get(ctx: Ctx, args: dict) -> dict:

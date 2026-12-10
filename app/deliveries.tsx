@@ -6,11 +6,12 @@ import { newId } from '../src/db/ids';
 import { useData } from '../src/db/provider';
 import { useSyncStatus } from '../src/db/useSync';
 import { FamilyRef } from '../src/features/FamilyRelated';
+import { formatPurchaseMinor } from '../src/features/purchaseAmounts';
 import { DeliveryReceiptLine } from '../src/features/DeliveryReceiptLine';
 import { itemUri } from '../src/features/familyUri';
 import { LocationPicker, type LocationValue } from '../src/features/LocationPicker';
 import { flushLocal, openFamilyPaper, refreshFromServer, uiCall } from '../src/features/serverApi';
-import { formatReceiptTime, receiptLineIndex, stockDeliveries, stockRefId, stockRefLink, type HandoffResult, type QuantityLine, type ReceiptTransport } from '../src/features/stockHandoffs';
+import { formatReceiptTime, purchaseReceipts, receiptLineIndex, receiptLinePayments, stockDeliveries, stockRefId, stockRefLink, type HandoffResult, type QuantityLine, type ReceiptTransport } from '../src/features/stockHandoffs';
 import { colors, fonts, space } from '../src/theme';
 import { Button, Input, NavRow } from '../src/ui/components';
 
@@ -133,6 +134,9 @@ export default function DeliveriesScreen() {
   const valid = lines.length > 0 && !!place.roomId && lines.every(line => Number.isFinite(toAmount(line.quantity)) && toAmount(line.quantity) > 0 && line.unit.trim());
   const visible = query.data?.deliveries ?? [];
   const selected = receipt ? visible[0] : undefined;
+  const purchasePayments = useQuery({ queryKey: ['purchase-reconciliations', undefined, receipt], enabled: online && !!selected,
+    queryFn: () => purchaseReceipts(undefined, selected?.id) });
+  const paidByLine = receiptLinePayments(selected?.id ?? '', purchasePayments.data?.reconciliations ?? []);
   const restockOrder = selected?.restock_order;
   const reservation = restockOrder?.reservation;
   const nativeShipment = selected?.shipment.locator?.startsWith('receipt:')
@@ -225,8 +229,10 @@ export default function DeliveriesScreen() {
           {selected.response.details.applied.map((line, index) => ({ line, index }))
             .sort((a, b) => Number(b.index === focusedLine) - Number(a.index === focusedLine)).map(({ line, index }) => {
               const id = stockRefId(line.item);
+              const paid = [...(paidByLine.get(index) ?? [])].map(([currency, quantity]) => formatPurchaseMinor(quantity, currency)).join(' / ');
               return <DeliveryReceiptLine key={`${selected.id}-${index}`} line={line} index={index} receipt={selected.id}
-                name={selected.item_names[id] || id} effective={selected.adjustments?.[index]} focused={index === focusedLine} language={language} />;
+                name={selected.item_names[id] || id} effective={selected.adjustments?.[index]} focused={index === focusedLine}
+                language={language} paid={paid} />;
             })}
         </View> : visible.length ? <>
           <Text style={styles.name}>{t.history}</Text>

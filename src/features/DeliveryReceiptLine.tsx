@@ -11,16 +11,16 @@ import { stockRefId, type QuantityLine } from './stockHandoffs';
 const messages = {
   es: { correct: 'Corregir cantidad', quantity: 'Cantidad recibida corregida', save: 'Guardar corrección', saving: 'Guardando…',
     cancel: 'Cancelar', original: 'Cantidad original', adjusted: 'Cantidad corregida', error: 'No se ha podido guardar la corrección.',
-    insufficient: 'Disponible para descontar', missing: 'La ficha de existencias ya no está disponible.' },
+    paid: 'Conciliado en esta línea', insufficient: 'Disponible para descontar', missing: 'La ficha de existencias ya no está disponible.' },
   en: { correct: 'Correct quantity', quantity: 'Corrected quantity received', save: 'Save correction', saving: 'Saving…',
     cancel: 'Cancel', original: 'Original quantity', adjusted: 'Corrected quantity', error: 'Could not save the correction.',
-    insufficient: 'Available to deduct', missing: 'The stock record is no longer available.' },
+    paid: 'Matched on this line', insufficient: 'Available to deduct', missing: 'The stock record is no longer available.' },
 };
 
 type Correction = { status: 'done' | 'item_missing' | 'unknown_stock' | 'failed' } | { status: 'insufficient'; movable: number };
 
-export function DeliveryReceiptLine({ receipt, index, line, name, effective, focused, language }: {
-  receipt: string; index: number; line: QuantityLine; name: string; effective?: number; focused?: boolean; language: 'es' | 'en';
+export function DeliveryReceiptLine({ receipt, index, line, name, effective, focused, language, paid }: {
+  receipt: string; index: number; line: QuantityLine; name: string; effective?: number; focused?: boolean; language: 'es' | 'en'; paid?: string;
 }) {
   const t = messages[language];
   const [value, setValue] = useState<string | null>(null);
@@ -53,6 +53,7 @@ export function DeliveryReceiptLine({ receipt, index, line, name, effective, foc
   return <View style={[styles.line, focused && styles.focused]}>
     <NavRow icon="cube-outline" title={name} subtitle={corrected ? `${t.adjusted} · ${measure(received)}` : measure(received)}
       onPress={() => router.push({ pathname: '/item/[id]', params: { id: item, delivery: receipt, line: String(index) } })} />
+    {paid ? <Text style={styles.detail}>{t.paid} · {paid}</Text> : null}
     {corrected ? <Text style={styles.detail}>{t.original} · {measure(line.quantity)}</Text> : null}
     {value === null ? <Button label={t.correct} variant="ghost" onPress={() => { save.reset(); setValue(String(received)); }} /> : <>
       <Text style={styles.detail}>{t.quantity} · {line.unit}</Text>
