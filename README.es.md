@@ -78,6 +78,7 @@ El servidor de HomeHoard (`python bridge/server.py`, solo en loopback, `127.0.0.
 
 - **Actualizar reserva** vuelve a comprobar una recogida abierta y asigna las existencias que han quedado disponibles. Las cantidades reservadas en otras recogidas siguen asignadas a ellas.
 - **Cambiar ubicación de la reserva** reasigna el material desde otra habitación o mueble. Conserva la dirección de la reserva y las cantidades ya recogidas.
+- **Buscar material en otras ubicaciones** muestra habitaciones que reducen los faltantes sin empeorar la cobertura de las demás líneas. Puedes usar una de ellas desde el resultado.
 - Al abrir una recogida guardada por su enlace se muestra directamente su contenido. **Volver a Kits** devuelve al listado y al editor.
 - **Pedir material que falta** crea un seguimiento de compra desde la reserva con el proyecto del plan. Muestra qué cantidades ya están en camino y enlaza los pedidos de la recogida.
 - Al recibir material de una reserva, el pedido propone su ubicación. El pedido y su justificante permiten abrir la reserva de origen.

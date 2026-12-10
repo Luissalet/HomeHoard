@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { ReservationAlternatives } from '../src/features/ReservationAlternatives';
 import { ReservationRestock } from '../src/features/ReservationRestock';
 import { LocationPicker, type LocationValue } from '../src/features/LocationPicker';
 import { FamilyArrival } from '../src/features/FamilyArrival';
@@ -251,6 +252,7 @@ export default function KitsScreen() {
     }
     await saved.refetch();
     void qc.invalidateQueries({ queryKey: ['reservation-restock', collectionId] });
+    void qc.invalidateQueries({ queryKey: ['reservation-alternatives', collectionId] });
     toast(reopen ? (english ? 'Reservation reopened' : 'Reserva reabierta') : destination
       ? (english ? 'Reservation location changed' : 'Ubicación de la reserva actualizada')
       : (english ? 'Reservation updated' : 'Reserva actualizada'));
@@ -363,6 +365,10 @@ export default function KitsScreen() {
           }} />
         : <Action label={english ? 'Change reservation location' : 'Cambiar ubicación de la reserva'}
           disabled={busy} onPress={() => setChangingLocation(true)} />
+        : null}
+      {finishedAt === null && collectionId && missingLines.length > 0
+        ? <ReservationAlternatives key={collectionId} collection={collectionId} place={reservation.place}
+          language={english ? 'en' : 'es'} busy={busy} onChoose={destination => refreshReservation(false, destination)} />
         : null}
       <FamilyRef value={stockRefLink(reservation.plan)} style={styles.help} />
       {collectionId ? <ReservationRestock key={collectionId} collection={collectionId} name={collectionName || unnamed}

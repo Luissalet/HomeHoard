@@ -104,6 +104,37 @@ class HouseholdWorkflowsTest(unittest.TestCase):
             self.assertEqual(tools.call(app.ctx, "home_delivery_transport", {"receipt": result["result"]["locator"].split(":")[1]}),
                              {"transport": None})
 
+    def test_reservation_alternatives_only_show_rooms_that_improve_the_current_shortages(self):
+        with tempdir() as tmp:
+            app, *_ = make_app(tmp, mirror=False)
+            app.store.merge(sample_records())
+            kitchen = app.store.get("rooms", "kitchen")
+            app.store.put("rooms", {**kitchen, "id": "other-room", "name": "Other room"})
+            torch = stock_ref("item", "torch")
+            boiler = stock_ref("item", "boiler")
+            app.store.put("items", {**app.store.get("items", "boiler"), "room_id": "storage", "container_id": "redbox"})
+            for ident, original, room in [("first-torch", "torch", "kitchen"), ("second-torch", "torch", "other-room"),
+                                          ("second-boiler", "boiler", "kitchen")]:
+                app.store.put("items", {**app.store.get("items", original), "id": ident, "quantity": 3,
+                    "stock_source": stock_ref("item", original)["uri"], "room_id": room, "container_id": None})
+            plan = stock_ref("plan", "demo", app="dantzig")
+            reserved = tools.call(app.ctx, "reserve_inventory", handoff("reservation", plan, {
+                "plan": plan, "location": stock_ref("container", "redbox"),
+                "parts": [{"line_id": "torch", "part_ref": torch, "unit": "ud", "quantity": 2},
+                          {"line_id": "boiler", "part_ref": boiler, "unit": "ud", "quantity": 1}],
+            }))
+            collection = {"collection": reserved["result"]["uri"]}
+            options = tools.call(app.ctx, "home_reservation_alternatives", collection)["alternatives"]
+            self.assertEqual(len(options), 1)
+            option = options[0]
+            self.assertEqual(option["place"], stock_ref("room", "kitchen"))
+            self.assertEqual(option["missing_lines"], 0)
+            self.assertEqual([(line["line_id"], line["previous_missing"], line["missing"]) for line in option["improved"]],
+                             [("torch", 1, 0)])
+            self.assertEqual(tools.call(app.ctx, "home_reservation_status", collection)["result"], reserved["result"])
+            changed = tools.call(app.ctx, "home_refresh_reservation", {**collection, "place": option["place"]})
+            self.assertTrue(all(not line["missing"] for line in changed["progress"]["reservation"]["lines"]))
+
     def test_move_reservation_reassigns_open_stock_and_keeps_previous_picks(self):
         with tempdir() as tmp:
             app, *_ = make_app(tmp, mirror=False)

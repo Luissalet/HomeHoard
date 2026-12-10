@@ -648,6 +648,41 @@ def t_reservation_status(ctx: Ctx, args: dict) -> dict:
                          "result": _stock_ref("collection", row)} for row in finished[:limit]], "has_more": len(finished) > limit}
 
 
+def t_reservation_alternatives(ctx: Ctx, args: dict) -> dict:
+    collection = _arg(args, "collection", str, required=True)
+    collection = _home_ref_id({"uri": collection}, "collection") or collection
+    with ctx.store.lock:
+        progress = _open_reservation(ctx, collection)
+        receipt = ctx.store.get("family_deliveries", collection)
+        if not receipt or receipt["operation"] != "reserve_inventory":
+            raise ToolError("not_found", "No se encuentra el plan original de la reserva.")
+        reservation = progress["reservation"]
+        parts = receipt["arguments"]["payload"]["parts"]
+        current = _handoff_place(ctx, reservation["place"])
+        options = {"exclude": collection, "picks": reservation.get("picks")}
+        baseline, _, _ = _reserve_parts(ctx, parts, current, **options)
+        if not any(line["missing"] for line in baseline):
+            return {"alternatives": []}
+
+        paths = _paths(ctx)
+        candidate_rooms = {item.get("room_id") for item in paths["items"].values()}
+        alternatives = []
+        for rid, room in paths["rooms"].items():
+            if rid == current["id"] or rid not in candidate_rooms:
+                continue
+            lines, _, _ = _reserve_parts(ctx, parts, {"id": rid}, **options)
+            if any(line["missing"] > previous["missing"] for previous, line in zip(baseline, lines)):
+                continue
+            improved = [{"line_id": line["line_id"], "name": line["name"], "unit": line["unit"],
+                         "missing": line["missing"], "previous_missing": previous["missing"]}
+                        for previous, line in zip(baseline, lines) if line["missing"] < previous["missing"]]
+            if improved:
+                alternatives.append({"place": _stock_ref("room", room), "label": _room_path(paths, room), "improved": improved,
+                                     "missing_lines": sum(line["missing"] > 0 for line in lines)})
+        alternatives.sort(key=lambda row: (row["missing_lines"], -len(row["improved"]), MT.fold(row["label"])))
+    return {"alternatives": alternatives}
+
+
 def t_pick_reservation(ctx: Ctx, args: dict) -> dict:
     collection_id = _arg(args, "collection", str, required=True)
     index = _arg(args, "line_index", int, required=True)
@@ -2625,6 +2660,10 @@ TOOLS: list[Tool] = [
          "Finished reservations keep their picked quantities, closure date and collection address.",
          "estado y fecha de reserva, reservas terminadas"), _obj({"collection": S("Collection ID or family URI"),
               "limit": I("Number of finished reservations to list")}), True, t_reservation_status),
+    Tool("home_reservation_alternatives", _d("Find rooms that improve stock coverage for an active reservation.",
+         "Uses the same allocation rules as updating the reservation and does not change it.",
+         "buscar material en otras ubicaciones, alternativas para una reserva"),
+         _obj({"collection": S("Reservation ID or family address")}, ("collection",)), True, t_reservation_alternatives),
     Tool("home_pick_reservation", _d("Record the quantity picked from one stock allocation in a reservation.",
          "Sets the picked total for the stock item and reservation line.", "anotar material recogido, recoger reserva"),
          _obj({"collection": S("Open reservation collection ID"), "line_index": I("Zero-based line index", minimum=0),
