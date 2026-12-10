@@ -469,6 +469,28 @@ class HouseholdWorkflowsTest(unittest.TestCase):
             self.assertEqual(delivery["restock_order"], {key: order[key] for key in ("id", "label", "ref")})
             self.assertEqual(delivery["line_refs"][1]["locator"], f"delivery:{receipt}:line:1")
 
+    def test_delivery_history_searches_purchase_names_and_keeps_custom_receipt_titles(self):
+        with tempdir() as tmp:
+            app, *_ = make_app(tmp, mirror=False)
+            app.store.merge(sample_records())
+            tools.call(app.ctx, "home_restock", {"action": "set", "item": "torch", "minimum": 4})
+            shipment = stock_ref("shipment", "shipment-id", app="hermes")
+            app.ctx.family_call = lambda _app, _tool, args, **_: {
+                "ok": True, "result": {"status": "done", "request_id": args["request_id"], "result": shipment},
+            }
+            tools.call(app.ctx, "home_track_restock", {"request_id": "waiting", "items": ["torch"], "currency": "EUR",
+                "order_ref": "Pedido de lámparas", "project": stock_ref("project", "sample", app="atlas"), "scope": {"sphere": "home"}})
+            payload = {"shipment": shipment, "place": stock_ref("container", "redbox"), "received_at": "2026-01-02T03:04:05Z",
+                "lines": [{"line_id": "torch", "item": stock_ref("item", "torch"), "unit": "ud", "quantity": 0.5}]}
+            tools.call(app.ctx, "receive_delivery_lines", handoff("first", shipment, payload))
+            tools.call(app.ctx, "receive_delivery_lines", handoff("second", shipment, {**payload, "label": "Bulto pequeño"}))
+            found = tools.call(app.ctx, "home_deliveries", {"q": "lamparas"})["deliveries"]
+            self.assertEqual({row["label"]: row["display_label"] for row in found},
+                             {"shipment-id": "Pedido de lámparas", "Bulto pequeño": "Bulto pequeño"})
+            receipts = tools.call(app.ctx, "home_restock_orders", {})["orders"][0]["lines"][0]["receipts"]
+            self.assertEqual({row["display_label"] for row in receipts}, {"Pedido de lámparas", "Bulto pequeño"})
+            self.assertTrue(all(row["received_at"] == payload["received_at"] for row in receipts))
+
     def test_delivery_line_links_distinguish_two_lines_for_the_same_item(self):
         with tempdir() as tmp:
             app, *_ = make_app(tmp, mirror=False)

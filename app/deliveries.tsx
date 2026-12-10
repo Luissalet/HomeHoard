@@ -10,7 +10,7 @@ import { DeliveryReceiptLine } from '../src/features/DeliveryReceiptLine';
 import { itemUri } from '../src/features/familyUri';
 import { LocationPicker, type LocationValue } from '../src/features/LocationPicker';
 import { flushLocal, openFamilyPaper, refreshFromServer, uiCall } from '../src/features/serverApi';
-import { receiptLineIndex, stockDeliveries, stockRefId, stockRefLink, type HandoffResult, type QuantityLine, type ReceiptTransport } from '../src/features/stockHandoffs';
+import { formatReceiptTime, receiptLineIndex, stockDeliveries, stockRefId, stockRefLink, type HandoffResult, type QuantityLine, type ReceiptTransport } from '../src/features/stockHandoffs';
 import { colors, fonts, space } from '../src/theme';
 import { Button, Input, NavRow } from '../src/ui/components';
 
@@ -23,7 +23,7 @@ const text = {
     reconcile: 'Conciliar bulto', restockOrder: 'Abrir pedido de reposición', reservation: 'Abrir reserva de origen',
     transport: 'Consultar transporte', transportLoading: 'Consultando transporte…', transportNone: 'El bulto no tiene transporte vinculado.',
     transportError: 'No se ha podido consultar el transporte.', openTransport: 'Abrir transporte', openTransportError: 'No se ha podido abrir el transporte.',
-    received: 'Recibido', history: 'Recepciones recientes', find: 'Buscar bultos por nombre, objeto o destino',
+    received: 'Recibido', history: 'Recepciones recientes', find: 'Buscar por bulto, pedido, objeto o destino',
     clear: 'Limpiar búsqueda', noResults: 'No hay recepciones que coincidan.', next: 'Siguientes', previous: 'Anteriores', emptyHere: 'Aún no hay recepciones en esta ubicación.',
     emptyItem: 'Aún no hay recepciones para este objeto.', addNew: 'Añadir un objeto nuevo', newName: 'Nombre del objeto', unitDefault: 'ud' },
   en: { title: 'Deliveries', receive: 'Receive package', back: 'Back', search: 'Search inventory', package: 'Package name',
@@ -34,7 +34,7 @@ const text = {
     reconcile: 'Reconcile delivery', restockOrder: 'Open replenishment order', reservation: 'Open source reservation',
     transport: 'Look up carrier shipment', transportLoading: 'Looking up carrier shipment…', transportNone: 'This receipt has no carrier shipment linked.',
     transportError: 'Could not look up the carrier shipment.', openTransport: 'Open carrier shipment', openTransportError: 'Could not open the carrier shipment.',
-    received: 'Received', history: 'Recent deliveries', find: 'Search packages by name, item or location',
+    received: 'Received', history: 'Recent deliveries', find: 'Search by package, order, item or location',
     clear: 'Clear search', noResults: 'No matching deliveries.', next: 'Next', previous: 'Previous', emptyHere: 'No deliveries have been received here yet.',
     emptyItem: 'This item has no deliveries yet.', addNew: 'Add a new item', newName: 'Item name', unitDefault: 'unit' },
 };
@@ -149,7 +149,7 @@ export default function DeliveriesScreen() {
   return (
     <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
       <Button label={t.back} variant="ghost" onPress={() => router.canGoBack() ? router.back() : router.replace('/')} />
-      <Text accessibilityRole="header" style={styles.heading}>{selected?.label || t.title}</Text>
+      <Text accessibilityRole="header" style={styles.heading}>{selected?.display_label || selected?.label || t.title}</Text>
       {!receipt && (preset || itemQuery.data) ? <Text style={styles.name}>{preset?.name || itemQuery.data?.name}</Text> : null}
       {!online ? <Text style={styles.detail}>{t.offline}</Text> : <>
         {!receipt && !form ? <>
@@ -198,7 +198,7 @@ export default function DeliveriesScreen() {
         {query.isPending ? <Text accessibilityLiveRegion="polite" style={styles.detail}>{t.loading}</Text> : query.isError ? <>
           <Text style={styles.error}>{t.error}</Text><Button label={t.retry} onPress={() => void query.refetch()} />
         </> : selected ? <View style={styles.panel}>
-          <Text style={styles.detail}>{t.received} · {new Date(selected.received_at).toLocaleString(language)}</Text>
+          <Text style={styles.detail}>{t.received} · {formatReceiptTime(selected.received_at, language)}</Text>
           <NavRow title={selected.place_name} icon="location-outline" onPress={() => {
             const id = stockRefId(selected.place);
             router.push(selected.place.uri.includes('/container/') ? `/container/${id}` : `/room/${id}`);
@@ -230,7 +230,8 @@ export default function DeliveriesScreen() {
             })}
         </View> : visible.length ? <>
           <Text style={styles.name}>{t.history}</Text>
-          {visible.map(entry => <NavRow key={entry.id} title={entry.label || t.received} subtitle={entry.place_name} icon="cube-outline"
+          {visible.map(entry => <NavRow key={entry.id} title={entry.display_label || entry.label || t.received}
+            subtitle={`${entry.place_name} · ${formatReceiptTime(entry.received_at, language)}`} icon="cube-outline"
             onPress={() => router.push({ pathname: '/deliveries', params: { receipt: entry.id } })} />)}
           {offset || query.data?.has_more ? <View style={styles.fields}>
             <View style={styles.field}><Button label={t.previous} variant="ghost" disabled={!offset} onPress={() => setOffset(value => value - pageSize)} /></View>

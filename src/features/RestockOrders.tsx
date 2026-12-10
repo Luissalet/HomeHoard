@@ -9,7 +9,7 @@ import { colors, space } from '../theme';
 import { Button, Input, NavRow } from '../ui/components';
 import { LocationPicker, type LocationValue } from './LocationPicker';
 import { flushLocal, refreshFromServer, openFamilyPaper as openFamilyReference, uiCall } from './serverApi';
-import { stockRefId, type HandoffResult, type QuantityLine, type ReceiptTransport, type RestockOrderLink, type StockRef } from './stockHandoffs';
+import { formatReceiptTime, stockRefId, type HandoffResult, type QuantityLine, type ReceiptTransport, type RestockOrderLink, type StockRef } from './stockHandoffs';
 
 const messages = {
   es: { title: 'Seguimientos de compra', create: 'Enviar faltantes a seguimiento', selection: 'Artículos que vas a reponer',
@@ -45,7 +45,7 @@ type OrderState = 'outstanding' | 'received' | 'unconfirmed';
 type OrderFilter = 'all' | OrderState;
 export type RestockOrder = RestockOrderLink & { response: HandoffResult<{ order_ref?: string }>; state: OrderState;
   lines: (QuantityLine & { name: string; received_quantity: number; pending_quantity: number;
-    receipts: { id: string; label: string; quantity: number; lines?: { index: number; quantity: number }[] }[] })[];
+    receipts: { id: string; label: string; display_label?: string; received_at?: string; quantity: number; lines?: { index: number; quantity: number }[] }[] })[];
   unfinished_receipts?: { request_id: string; place: string; receipt?: string | null; lines: { line_id: string; quantity: number }[] }[] };
 export const restockOrders = (order?: string) => uiCall<{ orders: RestockOrder[] }>('home_restock_orders', order ? { order } : {});
 
@@ -397,8 +397,9 @@ export function RestockOrders({ rows, order, language }: { rows: RestockRow[]; o
                 ? router.push({ pathname: '/item/[id]', params: { id: stockRefId(line.item) } })
                 : openReference(row.id, line.item)} />
             {line.receipts.flatMap(receipt => (receipt.lines ?? [{ index: undefined, quantity: receipt.quantity }]).map(entry =>
-              <NavRow key={`${receipt.id}:${entry.index ?? ''}`} icon="document-text-outline" title={`${t.receipt} · ${receipt.label}`}
-                subtitle={measure(entry.quantity, line.unit)} onPress={() => router.push({ pathname: '/deliveries',
+              <NavRow key={`${receipt.id}:${entry.index ?? ''}`} icon="document-text-outline" title={`${t.receipt} · ${receipt.display_label || receipt.label}`}
+                subtitle={[measure(entry.quantity, line.unit), receipt.received_at && formatReceiptTime(receipt.received_at, language)]
+                  .filter(Boolean).join(' · ')} onPress={() => router.push({ pathname: '/deliveries',
                   params: { receipt: receipt.id, ...(entry.index == null ? {} : { line: String(entry.index) }) } })} />))}
           </View>)}
           {row.response.status === 'done' ? <>

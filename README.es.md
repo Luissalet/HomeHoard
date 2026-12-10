@@ -45,6 +45,7 @@ El servidor de HomeHoard (`python bridge/server.py`, solo en loopback, `127.0.0.
 
 - Cada línea de un pedido de reposición muestra cuánto se ha recibido en el inventario, qué queda pendiente y qué justificantes aportaron las cantidades. Los ajustes del justificante actualizan el total.
 - Desde el pedido puedes abrir la línea correspondiente del justificante y volver al pedido desde la recepción.
+- En el historial puedes buscar por nombre del pedido. Si el justificante llega sin nombre propio, se muestra el del pedido junto con la fecha y el destino.
 - **Recibir en el inventario** registra todo o parte de un pedido en seguimiento y lo incorpora a la habitación o el mueble que elijas. Al terminar abre el justificante. Si queda pendiente, puedes reintentar desde el mismo pedido.
 - **Traer bulto registrado** muestra los bultos que ya figuran en el seguimiento y están pendientes de incorporar. Elige la ubicación para guardar el bulto y abrir su justificante.
 - En **Traer bulto registrado**, usa **Incorporar todos los bultos registrados** cuando haya varios para la misma ubicación. El resultado enlaza cada justificante y muestra qué bultos siguen pendientes.

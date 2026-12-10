@@ -23,10 +23,15 @@ export type Delivery = {
   place_name: string;
   received_at: string;
   label: string;
+  display_label?: string;
   item_names: Record<string, string>;
   adjustments: Record<string, number>;
   response: HandoffDone<{ applied: QuantityLine[] }>;
 };
+
+export function formatReceiptTime(date: string, language: 'es' | 'en') {
+  return new Date(date).toLocaleString(language === 'en' ? 'en-GB' : 'es-ES', { dateStyle: 'short', timeStyle: 'short' });
+}
 
 export function receiptLineIndex(value?: string): number | undefined {
   return value !== undefined && /^\d+$/.test(value) ? Number(value) : undefined;

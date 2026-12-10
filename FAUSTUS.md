@@ -41,6 +41,7 @@ Para localizar un objeto, usa `home_find_item` con su nombre o una descripción 
 - `home_restock_source_receipts` lista los bultos que ya figuran en el seguimiento y siguen pendientes de incorporar. Pasa el identificador de un bulto en `receipt` a `home_receive_restock_order` para aprovechar ese registro y elegir su destino.
 - `home_receive_restock_batch` incorpora los bultos registrados de un pedido a la ubicación indicada. Devuelve el estado y la referencia de cada justificante. Vuelve a indicar el mismo destino para recuperar los envíos pendientes.
 - `home_delivery_transport` consulta el paquete de transporte de un justificante de Home si el origen lo ha vinculado. `home_restock_source_receipts` incluye ese dato para los bultos pendientes.
+- `home_deliveries` busca también por nombre del pedido. `display_label` usa ese nombre cuando el bulto llega sin título propio.
 - El campo `state` de cada pedido en `home_restock_orders` indica si el seguimiento está sin confirmar (`unconfirmed`), si queda algo por recibir o confirmar (`outstanding`) o si la recepción está completa (`received`).
 - `home_restock_orders` incluye en cada justificante los índices y las cantidades efectivas de sus líneas. `home_deliveries` devuelve `restock_order` si el bulto procede de un pedido de Home.
 

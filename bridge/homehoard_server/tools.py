@@ -929,6 +929,13 @@ def _restock_order_link(ctx: Ctx, order: dict) -> dict:
     return link
 
 
+def _delivery_label(receipt: dict, order: Optional[dict]) -> str:
+    label = receipt["label"]
+    if order and (not label or label == _reference_id(receipt["shipment"])):
+        return order["label"]
+    return label
+
+
 def t_deliveries(ctx: Ctx, args: dict) -> dict:
     receipt = _arg(args, "receipt", str, "")
     item = _arg(args, "item", str, "")
@@ -947,7 +954,9 @@ def t_deliveries(ctx: Ctx, args: dict) -> dict:
                 _home_ref_id(row["place"], "room"), _home_ref_id(row["place"], "container"))):
             continue
         if words:
-            index = MT.fold(" ".join([row["label"], row["place_name"], *row["item_names"].values()]))
+            order = orders.get(row["shipment"]["uri"])
+            order_label = order["label"] if order else ""
+            index = MT.fold(" ".join([row["label"], order_label, row["place_name"], *row["item_names"].values()]))
             if not all(word in index for word in words):
                 continue
         rows.append(row)
@@ -960,7 +969,7 @@ def t_deliveries(ctx: Ctx, args: dict) -> dict:
         links = [_delivery_line_ref(line["item"], row["id"], index) for index, line in enumerate(lines)]
         order = orders.get(row["shipment"]["uri"])
         values.append({**{field: row[field] for field in fields}, "adjustments": row.get("adjustments", {}),
-                       "ref": _stock_ref("delivery", row), "line_refs": links,
+                       "ref": _stock_ref("delivery", row), "line_refs": links, "display_label": _delivery_label(row, order),
                        "restock_order": _restock_order_link(ctx, order) if order else None})
     return {"deliveries": values, "total": len(rows), "has_more": offset + len(page) < len(rows)}
 
@@ -1488,7 +1497,9 @@ def t_restock_orders(ctx: Ctx, args: dict) -> dict:
             for rid, contributions in receipts.items():
                 total = sum(contributions.values(), Decimal(0))
                 quantity += total
-                history.append({"id": rid, "label": deliveries[rid]["label"], "quantity": _stock_number(total),
+                delivery = deliveries[rid]
+                history.append({"id": rid, "label": delivery["label"], "display_label": _delivery_label(delivery, row),
+                                "received_at": delivery["received_at"], "quantity": _stock_number(total),
                                 "lines": [{"index": index, "quantity": _stock_number(amount)}
                                           for index, amount in contributions.items()]})
             pending = max(Decimal(0), Decimal(str(line["quantity"])) - quantity)
