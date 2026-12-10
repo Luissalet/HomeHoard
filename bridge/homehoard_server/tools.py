@@ -821,6 +821,15 @@ def t_purchase_choices(ctx: Ctx, args: dict) -> dict:
     return {"choices": choices[:10]}
 
 
+def t_purchase_balance(ctx: Ctx, args: dict) -> dict:
+    movement = _arg(args, "movement", str, required=True)
+    tx_id = _reference_id({"uri": movement}) if movement.startswith("hoard://ledger/tx/") else movement
+    data = _purchase_call(ctx, "ledger", "purchase_reconciliations", {"tx_id": tx_id})
+    if not isinstance(data.get("currency"), str) or not all(_amount(data.get(field)) for field in ("matched_minor", "remaining_minor")):
+        raise ToolError("unavailable", "No se ha podido consultar el saldo del movimiento.")
+    return {field: data[field] for field in ("currency", "matched_minor", "remaining_minor")}
+
+
 def t_reconcile_purchase(ctx: Ctx, args: dict) -> dict:
     operation = "reconcile_purchase"
     try:
@@ -2752,6 +2761,9 @@ TOOLS: list[Tool] = [
     Tool("home_purchase_choices", _d("Find a ledger movement or shared project for purchase reconciliation.",
          synonyms="buscar movimiento, elegir proyecto"), _obj({"kind": S("Choice type", enum=["movement", "project"]),
          "query": S("Search text")}, ("kind",)), True, t_purchase_choices),
+    Tool("home_purchase_balance", _d("Read a transaction's already matched and remaining amounts from the ledger.",
+         synonyms="saldo pendiente de conciliar, importe disponible del movimiento"),
+         _obj({"movement": S("Ledger transaction ID or family address")}, ("movement",)), True, t_purchase_balance),
     Tool("home_reconcile_purchase", _d("Send a purchase from a stock item or a delivery and save the ledger receipt.",
          synonyms="conciliar compra, asociar pago"), _handoff_schema(_obj({
              "lines": {"type": "array", "items": PURCHASE_LINE}, "document": HREF, "movement": HREF,

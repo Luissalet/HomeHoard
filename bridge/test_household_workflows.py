@@ -74,6 +74,19 @@ class HouseholdWorkflowsTest(unittest.TestCase):
             finished = next(row for row in orders if row["state"] == "received")
             self.assertEqual(tools.call(app.ctx, "home_restock_orders", {"order": finished["id"]})["orders"], [finished])
 
+    def test_purchase_balance_reads_the_native_transaction_and_returns_only_its_totals(self):
+        with tempdir() as tmp:
+            app, *_ = make_app(tmp, mirror=False)
+
+            def ledger(app_id, tool, args, **options):
+                self.assertEqual((app_id, tool, args), ("ledger", "purchase_reconciliations", {"tx_id": "demo movement"}))
+                return {"ok": True, "result": {"currency": "EUR", "matched_minor": 1250,
+                                                "remaining_minor": 3750, "receipts": [{"request_id": "demo"}]}}
+
+            app.ctx.family_call = ledger
+            balance = tools.call(app.ctx, "home_purchase_balance", {"movement": "hoard://ledger/tx/demo%20movement"})
+            self.assertEqual(balance, {"currency": "EUR", "matched_minor": 1250, "remaining_minor": 3750})
+
     def test_delivery_exposes_its_purchase_context_when_it_has_a_shared_project(self):
         with tempdir() as tmp:
             app, *_ = make_app(tmp, mirror=False)

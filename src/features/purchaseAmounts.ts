@@ -11,3 +11,9 @@ export function parsePurchaseMinor(value: string, currency: string): number | nu
   const minor = Number(whole + fraction.padEnd(digits, '0'));
   return Number.isSafeInteger(minor) && minor > 0 ? minor : null;
 }
+
+export function purchaseAmountInput(minor: number, currency: string, language: 'es' | 'en') {
+  if (!Number.isSafeInteger(minor) || minor <= 0) return '';
+  const digits = currencyFractionDigits(currency);
+  return (minor / 10 ** digits).toLocaleString(language, { useGrouping: false, maximumFractionDigits: digits });
+}
