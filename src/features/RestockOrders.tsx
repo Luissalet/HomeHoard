@@ -3,10 +3,12 @@ import { useRouter } from 'expo-router';
 import React, { useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { newId } from '../db/ids';
+import { useData } from '../db/provider';
 import { useSyncStatus } from '../db/useSync';
 import { colors, space } from '../theme';
 import { Button, Input, NavRow } from '../ui/components';
-import { flushLocal, openFamilyPaper as openFamilyReference, uiCall } from './serverApi';
+import { LocationPicker, type LocationValue } from './LocationPicker';
+import { flushLocal, refreshFromServer, openFamilyPaper as openFamilyReference, uiCall } from './serverApi';
 import { stockRefId, type HandoffResult, type QuantityLine, type StockRef } from './stockHandoffs';
 
 const messages = {
@@ -35,13 +37,108 @@ export type RestockRow = { id: string; name: string; minimum: number; available:
 type Project = { ref: StockRef; title: string; sphere: string };
 export type RestockOrder = { id: string; label: string; response: HandoffResult<{ order_ref?: string }>;
   lines: (QuantityLine & { name: string; received_quantity: number; pending_quantity: number;
-    receipts: { id: string; label: string; quantity: number }[] })[] };
+    receipts: { id: string; label: string; quantity: number }[] })[];
+  unfinished_receipts?: { request_id: string; place: string; lines: { line_id: string; quantity: number }[] }[] };
 export const restockOrders = (order?: string) => uiCall<{ orders: RestockOrder[] }>('home_restock_orders', order ? { order } : {});
 
 export function formatRestockAmount(quantity: number, unit: string | undefined, language: 'es' | 'en') {
   const defaultUnit = language === 'en' ? 'unit' : 'ud';
   const label = !unit || /^(u|ud|uds|unidad|unidades|unit|units)$/i.test(unit) ? defaultUnit : unit;
   return `${quantity.toLocaleString(language, { maximumFractionDigits: 12 })} ${label}`;
+}
+
+const receiving = {
+  es: { start: 'Recibir en el inventario', amount: 'Cantidad recibida', all: 'Rellenar con lo pendiente',
+    save: 'Registrar recepción', saving: 'Registrando recepción…', close: 'Cerrar',
+    unfinished: 'Recepción pendiente', retry: 'Reintentar recepción', failed: 'No se ha podido confirmar la recepción.',
+    purchase: 'El gestor de envíos todavía no ha confirmado la recepción.',
+    inventory: 'La recepción del envío está registrada. Queda por incorporar al inventario.' },
+  en: { start: 'Receive into inventory', amount: 'Received quantity', all: 'Fill with outstanding quantities',
+    save: 'Record receipt', saving: 'Recording receipt…', close: 'Close',
+    unfinished: 'Unconfirmed receipt', retry: 'Retry receipt', failed: 'The receipt could not be confirmed.',
+    purchase: 'The shipment tracker has yet to confirm the receipt.',
+    inventory: 'The shipment receipt is recorded. Adding it to inventory is still pending.' },
+};
+
+function ReceiveRestockOrder({ order, language }: { order: RestockOrder; language: 'es' | 'en' }) {
+  const t = receiving[language], data = useData(), router = useRouter(), client = useQueryClient();
+  const [form, setForm] = useState(false);
+  const [place, setPlace] = useState<LocationValue>({ roomId: null, containerId: null, label: '' });
+  const [amounts, setAmounts] = useState<Record<string, string>>({});
+  const attempt = useRef<{ key: string; id: string } | null>(null);
+  const lines = order.lines.map(line => ({ line_id: line.line_id, quantity: Number((amounts[line.line_id] ?? '').trim().replace(',', '.')) }));
+  const entered = lines.filter(line => Number.isFinite(line.quantity) && line.quantity > 0);
+  const invalid = lines.some(line => !Number.isFinite(line.quantity) || line.quantity < 0);
+  const save = useMutation({
+    mutationFn: async (retry?: string) => {
+      if (retry) return uiCall<HandoffResult<{ applied: QuantityLine[] }>>('home_receive_restock_order', { request_id: retry });
+      await flushLocal();
+      const destination = place.containerId ? await data.getContainer(place.containerId) : place.roomId ? await data.getRoom(place.roomId) : null;
+      if (!destination) throw new Error(t.failed);
+      const request = { order: order.id, lines: entered, place: {
+        uri: `hoard://homehoard/${place.containerId ? 'container' : 'room'}/${encodeURIComponent(destination.id)}`,
+        revision: String(destination.updated_at),
+      } };
+      const key = JSON.stringify(request);
+      if (attempt.current?.key !== key) attempt.current = { key, id: newId() };
+      return uiCall<HandoffResult<{ applied: QuantityLine[] }>>('home_receive_restock_order', {
+        ...request, request_id: attempt.current.id,
+      });
+    },
+    onSettled: async response => {
+      if (response?.status === 'done') {
+        setForm(false);
+        setAmounts({});
+        attempt.current = null;
+        void refreshFromServer().catch(() => undefined);
+        const receipt = response.result.locator?.split(':')[1];
+        if (receipt) router.push({ pathname: '/deliveries', params: { receipt } });
+        void client.invalidateQueries({ queryKey: ['deliveries'] });
+        void client.invalidateQueries({ queryKey: ['restock'] });
+        void client.invalidateQueries({ queryKey: ['stock-overview'] });
+      }
+      await client.invalidateQueries({ queryKey: ['restock-orders'] });
+    },
+  });
+  const unfinished = order.unfinished_receipts ?? [];
+  const resumable = unfinished.some(receipt => receipt.request_id === attempt.current?.id);
+  const problem = save.data?.status === 'failed' ? save.data.code : undefined;
+  const message = problem === 'inventory_receipt_unconfirmed' ? t.inventory
+    : problem === 'purchase_receipt_unconfirmed' ? t.purchase : t.failed;
+  return <View style={styles.container}>
+    {unfinished.map(receipt => <View key={receipt.request_id} style={styles.container}>
+      <Text style={styles.detail}>{t.unfinished} · {receipt.place}</Text>
+      {receipt.lines.map(line => {
+        const original = order.lines.find(candidate => candidate.line_id === line.line_id);
+        return <Text key={line.line_id} style={styles.detail}>
+          {original?.name ?? line.line_id} · {formatRestockAmount(line.quantity, original?.unit, language)}
+        </Text>;
+      })}
+      <Button label={save.isPending && save.variables === receipt.request_id ? t.saving : t.retry} variant="ghost"
+        disabled={save.isPending} onPress={() => save.mutate(receipt.request_id)} />
+    </View>)}
+    {form ? <>
+      {order.lines.some(line => line.pending_quantity > 0) ? <Button label={t.all} variant="ghost" disabled={save.isPending}
+        onPress={() => setAmounts(Object.fromEntries(order.lines.map(line => [line.line_id, line.pending_quantity ? String(line.pending_quantity) : ''])))} /> : null}
+      {order.lines.map(line => <View key={line.line_id} style={styles.container}>
+        <Text style={styles.detail}>{line.name} · {line.unit}</Text>
+        <Input accessibilityLabel={`${t.amount} · ${line.name}`} placeholder={t.amount} keyboardType="decimal-pad"
+          value={amounts[line.line_id] ?? ''} editable={!save.isPending}
+          onChangeText={value => setAmounts(current => ({ ...current, [line.line_id]: value }))} />
+      </View>)}
+      <LocationPicker value={place} onChange={value => { if (!save.isPending) setPlace(value); }} language={language} />
+      <Button label={save.isPending && !save.variables ? t.saving : t.save}
+        disabled={invalid || !entered.length || !place.roomId || save.isPending || resumable}
+        onPress={() => save.mutate(undefined)} />
+      <Button label={t.close} variant="ghost" disabled={save.isPending} onPress={() => setForm(false)} />
+    </> : <Button label={t.start} disabled={save.isPending} onPress={() => {
+      setAmounts({});
+      attempt.current = null;
+      setForm(true);
+      save.reset();
+    }} />}
+    {save.isError || problem ? <Text accessibilityRole="alert" style={styles.error}>{message}</Text> : null}
+  </View>;
 }
 
 export function RestockOrders({ rows, order, language }: { rows: RestockRow[]; order?: string; language: 'es' | 'en' }) {
@@ -145,6 +242,7 @@ export function RestockOrders({ rows, order, language }: { rows: RestockRow[]; o
         </View>)}
         {row.response.status === 'done' ? <>
           <Text style={styles.detail}>{t.done}</Text>
+          <ReceiveRestockOrder order={row} language={language} />
           <Button label={t.open} variant="ghost" onPress={() => {
             if (row.response.status !== 'done') return;
             setOpenError('');
