@@ -71,6 +71,7 @@ The HomeHoard server (`python bridge/server.py`, loopback only, `127.0.0.1:5196`
 - **Finished reservations** shows the picked quantities and closure date. Finishing a reservation releases the stock and keeps its collection address.
 
 - In a reservation, mark the whole allocation as picked or enter a partial quantity. Picked quantities remain recorded when you reopen or update the collection.
+- **Mark all reserved stock as picked** records all current allocations in one action. The list still shows shortages and stays open until you finish it.
 
 - **Update reservation** rechecks an open collection and allocates newly available stock. Existing allocations on other collections stay assigned to them.
 - **Reopen reservation** restores a finished list under the same address, keeps its picked quantities and reserves the stock available now.

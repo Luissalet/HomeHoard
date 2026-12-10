@@ -165,6 +165,27 @@ class HouseholdWorkflowsTest(unittest.TestCase):
             self.assertEqual(confirmed["result"]["locator"], "delivery:" + line["receipts"][0]["id"])
             self.assertEqual(app.store.get("items", "torch")["quantity"], 2.5)
 
+    def test_mark_reserved_stock_as_picked_keeps_shortages_and_reservations(self):
+        with tempdir() as tmp:
+            app, *_ = make_app(tmp, mirror=False)
+            app.store.merge(sample_records())
+            plan = stock_ref("plan", "packing-demo", app="dantzig")
+            request = handoff("packing", plan, {"plan": plan, "location": stock_ref("room", "kitchen"),
+                "parts": [{"line_id": name, "part_ref": stock_ref("item", item), "quantity": quantity, "unit": "ud"}
+                          for name, item, quantity in (("laundry", "washer", 2), ("heating", "boiler", 1))]})
+            original = tools.call(app.ctx, "reserve_inventory", request)
+            uri = original["result"]["uri"]
+            collection = uri.rsplit("/", 1)[-1]
+            tools.call(app.ctx, "home_pick_reservation", {"collection": collection, "item": "washer", "line_index": 0, "quantity": 0.5})
+            first = tools.call(app.ctx, "home_pick_reserved_stock", {"collection": uri})
+            self.assertEqual(first, tools.call(app.ctx, "home_pick_reserved_stock", {"collection": uri}))
+            progress = first["progress"]
+            self.assertEqual(progress["reservation"]["picks"]["0"]["washer"]["quantity"], 1)
+            self.assertEqual(progress["reservation"]["picks"]["1"]["boiler"]["quantity"], 1)
+            self.assertEqual(progress["reservation"]["lines"][0]["missing"], 1)
+            self.assertEqual(progress["reservations"], {"washer": 1, "boiler": 1})
+            self.assertEqual(tools.call(app.ctx, "home_reservation_status", {"collection": uri})["status"], "active")
+
     def test_finished_reservation_retains_picks_and_releases_stock(self):
         with tempdir() as tmp:
             app, *_ = make_app(tmp, mirror=False)

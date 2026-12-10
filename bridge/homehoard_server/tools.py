@@ -664,6 +664,28 @@ def t_pick_reservation(ctx: Ctx, args: dict) -> dict:
         return {"progress": progress, "result": _stock_ref("collection", progress)}
 
 
+def t_pick_reserved_stock(ctx: Ctx, args: dict) -> dict:
+    collection = _arg(args, "collection", str, required=True)
+    collection_id = _home_ref_id({"uri": collection}, "collection") or collection
+    with ctx.store.lock:
+        progress = _open_reservation(ctx, collection_id)
+        reservation = progress["reservation"]
+        previous = reservation.get("picks", {})
+        picks = {**previous}
+        for index, line in enumerate(reservation["lines"]):
+            line_key = str(index)
+            picked = {**previous.get(line_key, {})}
+            for allocation in line["allocations"]:
+                item_id = _home_ref_id(allocation["item"], "item")
+                if allocation["quantity"] > picked.get(item_id, {}).get("quantity", 0):
+                    picked[item_id] = allocation
+            if picked:
+                picks[line_key] = picked
+        if picks != previous:
+            progress = ctx.store.put("packing_progress", {**progress, "reservation": {**reservation, "picks": picks}})
+        return {"progress": progress, "result": _stock_ref("collection", progress)}
+
+
 def t_refresh_reservation(ctx: Ctx, args: dict, *, reopen: bool = False) -> dict:
     collection_id = _arg(args, "collection", str, required=True)
     with ctx.store.lock:
@@ -2481,6 +2503,9 @@ TOOLS: list[Tool] = [
          _obj({"collection": S("Open reservation collection ID"), "line_index": I("Zero-based line index", minimum=0),
                "item": S("Allocated stock item ID"), "quantity": {"type": "number", "minimum": 0}},
               ("collection", "line_index", "item", "quantity")), False, t_pick_reservation),
+    Tool("home_pick_reserved_stock", _d("Mark every current allocation in a reservation as picked.",
+         "Keeps earlier picks and leaves the reservation open.", "marcar todo lo reservado como recogido"),
+         _obj({"collection": S("Reservation ID or family address")}, ("collection",)), False, t_pick_reserved_stock),
     Tool("home_refresh_reservation", _d("Recheck an open reservation and allocates stock received since it was created.",
          "Keep the original handoff receipt and update the open packing list.", "actualizar reserva, comprobar material pendiente"),
          _obj({"collection": S("Open reservation collection ID")}, ("collection",)), False, t_refresh_reservation),

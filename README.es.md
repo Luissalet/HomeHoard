@@ -71,6 +71,7 @@ El servidor de HomeHoard (`python bridge/server.py`, solo en loopback, `127.0.0.
 - **Reservas terminadas** permite volver a una recogida con sus cantidades recogidas y su fecha de cierre. El cierre libera las existencias y conserva la dirección de la recogida.
 
 - En una reserva puedes marcar toda una asignación como recogida o anotar una cantidad parcial. Las marcas se conservan al recuperar o actualizar la recogida.
+- **Marcar todo lo reservado como recogido** anota las asignaciones actuales de una vez. La recogida sigue abierta y muestra el material que falta hasta que la termines.
 
 - **Actualizar reserva** vuelve a comprobar una recogida abierta y asigna las existencias que han quedado disponibles. Las cantidades reservadas en otras recogidas siguen asignadas a ellas.
 - **Reabrir reserva** recupera una recogida terminada con la misma dirección y lo que ya se recogió. Vuelve a asignar las existencias disponibles en ese momento.

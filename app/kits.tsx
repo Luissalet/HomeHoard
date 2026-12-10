@@ -14,7 +14,7 @@ import type { PackingKit } from '../src/db/types';
 import { useData } from '../src/db/provider';
 import { normalizeText, rankSearch } from '../src/db/searchUtil';
 import { useSyncStatus } from '../src/db/useSync';
-import { checkKits, checkPacking, deleteKit, getKit, listKits, listPackingProgress, packingProgress, recordReservationPick, refreshPackingReservation, reservationHistory, reservationStatus, saveKit, type KitSummary, type PackingCheck, type StockReservation } from '../src/features/packingKits';
+import { checkKits, checkPacking, deleteKit, getKit, listKits, listPackingProgress, packingProgress, pickReservedStock, recordReservationPick, refreshPackingReservation, reservationHistory, reservationStatus, saveKit, type KitSummary, type PackingCheck, type StockReservation } from '../src/features/packingKits';
 import { reconcileKitSelection } from '../src/features/kitSelection';
 import { colors, fonts, radius, space } from '../src/theme';
 import { Input, NavRow } from '../src/ui/components';
@@ -85,6 +85,9 @@ export default function KitsScreen() {
   const items = inventory.data || [];
   const itemById = useMemo(() => new Map(items.map(item => [item.id, item])), [items]);
   const matches = useMemo(() => rankSearch(items, search).filter(item => !requests.some(row => row.item_id === item.id)), [items, search, requests]);
+  const hasAllocations = reservation?.lines.some(line => line.allocations.length > 0) ?? false;
+  const hasUnpicked = reservation?.lines.some((line, index) => line.allocations.some(slot =>
+    slot.quantity > (reservation.picks?.[index]?.[stockRefId(slot.item)]?.quantity ?? 0))) ?? false;
   const gathered = check?.items.reduce((sum, item) => sum + (collected[item.item_id] ?? 0), 0) || 0;
   const collectable = check?.items.reduce((sum, row) => sum + Math.max(collected[row.item_id] ?? 0, row.to_pack ?? 0), 0) ?? 0;
   const clearCheck = () => {
@@ -193,6 +196,11 @@ export default function KitsScreen() {
       setReservation(result.progress.reservation ?? null);
     });
   };
+  const pickAll = () => run(async () => {
+    if (!collectionId) return;
+    const result = await pickReservedStock(collectionId);
+    setReservation(result.progress.reservation ?? null);
+  });
   const refreshReservation = (reopen = false) => run(async () => {
     if (!collectionId) return;
     const result = await refreshPackingReservation(collectionId, reopen);
@@ -294,6 +302,10 @@ export default function KitsScreen() {
         router.push(reservation.place.uri.includes('/container/') ? `/container/${id}` : `/room/${id}`);
       }} />
       <FamilyRef value={stockRefLink(reservation.plan)} style={styles.help} />
+      {finishedAt === null && hasAllocations ? hasUnpicked
+        ? <Action label={english ? 'Mark all reserved stock as picked' : 'Marcar todo lo reservado como recogido'} primary disabled={busy} onPress={pickAll} />
+        : <Text accessibilityLiveRegion="polite" style={styles.help}>{english ? 'All reserved stock is picked.' : 'Todo el material reservado está recogido.'}</Text>
+        : null}
       {reservation.lines.map((line, index) => {
         const picked = reservation.picks?.[index] ?? {};
         const assigned = new Map(line.allocations.map(slot => [stockRefId(slot.item), slot]));
