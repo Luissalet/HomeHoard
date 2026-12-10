@@ -739,9 +739,33 @@ def t_pick_reservation(ctx: Ctx, args: dict) -> dict:
         return {"progress": progress, "result": _stock_ref("collection", progress)}
 
 
+def t_reservation_rooms(ctx: Ctx, args: dict) -> dict:
+    collection = _arg(args, "collection", str, required=True)
+    collection_id = _home_ref_id({"uri": collection}, "collection") or collection
+    with ctx.store.lock:
+        reservation = _open_reservation(ctx, collection_id)["reservation"]
+        paths = _paths(ctx)
+        rooms = {}
+        for index, line in enumerate(reservation["lines"]):
+            picks = reservation.get("picks", {}).get(str(index), {})
+            for allocation in line["allocations"]:
+                item_id = _home_ref_id(allocation["item"], "item")
+                item = paths["items"].get(item_id) or {}
+                room = paths["rooms"].get(item.get("room_id"))
+                pending = Decimal(str(allocation["quantity"])) - Decimal(str(picks.get(item_id, {}).get("quantity", 0)))
+                if not room or pending <= 0:
+                    continue
+                section = rooms.setdefault(room["id"], {"room": _stock_ref("room", room), "label": _room_path(paths, room), "pending": []})
+                section["pending"].append({"line_index": index, "item": allocation["item"], "name": allocation["name"],
+                                           "unit": line["unit"], "quantity": _stock_number(pending)})
+    return {"rooms": sorted(rooms.values(), key=lambda row: MT.fold(row["label"]))}
+
+
 def t_pick_reserved_stock(ctx: Ctx, args: dict) -> dict:
     collection = _arg(args, "collection", str, required=True)
     collection_id = _home_ref_id({"uri": collection}, "collection") or collection
+    room = _arg(args, "room", str, "")
+    room_id = _home_ref_id({"uri": room}, "room") or room
     with ctx.store.lock:
         progress = _open_reservation(ctx, collection_id)
         reservation = progress["reservation"]
@@ -752,6 +776,10 @@ def t_pick_reserved_stock(ctx: Ctx, args: dict) -> dict:
             picked = {**previous.get(line_key, {})}
             for allocation in line["allocations"]:
                 item_id = _home_ref_id(allocation["item"], "item")
+                if room_id:
+                    item = ctx.store.get("items", item_id) or {}
+                    if item.get("deleted_at") is not None or item.get("room_id") != room_id:
+                        continue
                 if allocation["quantity"] > picked.get(item_id, {}).get("quantity", 0):
                     picked[item_id] = allocation
             if picked:
@@ -2746,9 +2774,14 @@ TOOLS: list[Tool] = [
          _obj({"collection": S("Open reservation collection ID"), "line_index": I("Zero-based line index", minimum=0),
                "item": S("Allocated stock item ID"), "quantity": {"type": "number", "minimum": 0}},
               ("collection", "line_index", "item", "quantity")), False, t_pick_reservation),
-    Tool("home_pick_reserved_stock", _d("Mark every current allocation in a reservation as picked.",
-         "Keeps earlier picks and leaves the reservation open.", "marcar todo lo reservado como recogido"),
-         _obj({"collection": S("Reservation ID or family address")}, ("collection",)), False, t_pick_reserved_stock),
+    Tool("home_reservation_rooms", _d("List the reserved items still to pick in each room.",
+         synonyms="recoger por habitación, material pendiente por lugar"),
+         _obj({"collection": S("Reservation ID or family address")}, ("collection",)), True, t_reservation_rooms),
+    Tool("home_pick_reserved_stock", _d("Mark current stock allocations in a reservation as picked.",
+         "Optionally restrict the action to one room. Keeps earlier picks and leaves the reservation open.",
+         "marcar lo reservado como recogido"),
+         _obj({"collection": S("Reservation ID or family address"), "room": S("Room ID or family address")}, ("collection",)),
+         False, t_pick_reserved_stock),
     Tool("home_refresh_reservation", _d("Recheck an open reservation and optionally change where it draws stock.",
          "Pass a location reference as place to reassign it, or whole_home to include all rooms in the current home.",
          "actualizar reserva, cambiar ubicación de la reserva, reservar en toda la vivienda"),

@@ -165,6 +165,33 @@ class HouseholdWorkflowsTest(unittest.TestCase):
             changed = tools.call(app.ctx, "home_refresh_reservation", {**collection, "place": option["place"]})
             self.assertTrue(all(not line["missing"] for line in changed["progress"]["reservation"]["lines"]))
 
+    def test_picking_one_room_only_marks_pending_allocations_in_that_room(self):
+        with tempdir() as tmp:
+            app, *_ = make_app(tmp, mirror=False)
+            app.store.merge(sample_records())
+            plan = stock_ref("plan", "demo", app="dantzig")
+            request = handoff("reservation", plan, {
+                "plan": plan, "location": stock_ref("room", "storage"),
+                "parts": [{"line_id": name, "part_ref": stock_ref("item", name), "unit": "ud", "quantity": 1}
+                          for name in ("washer", "torch")],
+            })
+            reserved = tools.call(app.ctx, "reserve_inventory", request)
+            collection = {"collection": reserved["result"]["uri"]}
+            tools.call(app.ctx, "home_refresh_reservation", {**collection, "whole_home": True})
+            tools.call(app.ctx, "home_pick_reservation", {"collection": collection["collection"].rsplit("/", 1)[1],
+                       "line_index": 1, "item": "torch", "quantity": 0.5})
+            by_room = tools.call(app.ctx, "home_reservation_rooms", collection)["rooms"]
+            self.assertEqual([(row["room"]["uri"], row["pending"][0]["quantity"]) for row in by_room],
+                [("hoard://homehoard/room/kitchen", 1), ("hoard://homehoard/room/storage", 0.5)])
+            action = {**collection, "room": "hoard://homehoard/room/kitchen"}
+            picked = tools.call(app.ctx, "home_pick_reserved_stock", action)
+            self.assertEqual(picked, tools.call(app.ctx, "home_pick_reserved_stock", action))
+            picks = picked["progress"]["reservation"]["picks"]
+            self.assertEqual(picks["0"]["washer"]["quantity"], 1)
+            self.assertEqual(picks["1"]["torch"]["quantity"], 0.5)
+            self.assertEqual(tools.call(app.ctx, "home_reservation_rooms", collection)["rooms"], by_room[1:])
+            self.assertEqual(tools.call(app.ctx, "home_reservation_status", collection)["status"], "active")
+
     def test_whole_home_reservation_combines_rooms_and_keeps_the_delivery_destination(self):
         with tempdir() as tmp:
             app, *_ = make_app(tmp, mirror=False)

@@ -4,6 +4,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { ReservationAlternatives } from '../src/features/ReservationAlternatives';
+import { ReservationRooms } from '../src/features/ReservationRooms';
 import { ReservationRestock } from '../src/features/ReservationRestock';
 import { LocationPicker, type LocationValue } from '../src/features/LocationPicker';
 import { FamilyArrival } from '../src/features/FamilyArrival';
@@ -227,12 +228,14 @@ export default function KitsScreen() {
     return run(async () => {
       const result = await recordReservationPick(collectionId, index, item, quantity);
       setReservation(result.progress.reservation ?? null);
+      void qc.invalidateQueries({ queryKey: ['reservation-rooms', collectionId] });
     });
   };
-  const pickAll = () => run(async () => {
+  const pickAll = (room?: string) => run(async () => {
     if (!collectionId) return;
-    const result = await pickReservedStock(collectionId);
+    const result = await pickReservedStock(collectionId, room);
     setReservation(result.progress.reservation ?? null);
+    void qc.invalidateQueries({ queryKey: ['reservation-rooms', collectionId] });
   });
   const refreshReservation = (reopen = false, destination?: LocationValue, wholeHome?: boolean) => run(async () => {
     if (!collectionId) return;
@@ -253,6 +256,7 @@ export default function KitsScreen() {
     await saved.refetch();
     void qc.invalidateQueries({ queryKey: ['reservation-restock', collectionId] });
     void qc.invalidateQueries({ queryKey: ['reservation-alternatives', collectionId] });
+    void qc.invalidateQueries({ queryKey: ['reservation-rooms', collectionId] });
     toast(reopen ? (english ? 'Reservation reopened' : 'Reserva reabierta') : destination
       ? (english ? 'Reservation location changed' : 'Ubicación de la reserva actualizada')
       : (english ? 'Reservation updated' : 'Reserva actualizada'));
@@ -382,8 +386,11 @@ export default function KitsScreen() {
         finished={finishedAt !== null} hasShortages={missingLines.length > 0}
         version={sync.version} language={english ? 'en' : 'es'} /> : null}
       {finishedAt === null && hasAllocations ? unpickedLines.length
-        ? <Action label={english ? 'Mark all reserved stock as picked' : 'Marcar todo lo reservado como recogido'} primary disabled={busy} onPress={pickAll} />
+        ? <Action label={english ? 'Mark all reserved stock as picked' : 'Marcar todo lo reservado como recogido'} primary disabled={busy} onPress={() => pickAll()} />
         : <Text accessibilityLiveRegion="polite" style={styles.help}>{english ? 'All reserved stock is picked.' : 'Todo el material reservado está recogido.'}</Text>
+        : null}
+      {finishedAt === null && collectionId && unpickedLines.length > 0
+        ? <ReservationRooms key={collectionId} collection={collectionId} language={english ? 'en' : 'es'} disabled={busy} onPick={pickAll} />
         : null}
       {finishedAt === null && reservationLines.length > 0 ? <View style={styles.selectionRow}>
         {filters.map(filter => {
