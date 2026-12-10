@@ -16,13 +16,14 @@ import { useData } from '../src/db/provider';
 import { normalizeText, rankSearch } from '../src/db/searchUtil';
 import { useSyncStatus } from '../src/db/useSync';
 import { checkKits, checkPacking, deleteKit, getKit, listKits, listPackingProgress, packingProgress, pickReservedStock, recordReservationPick, refreshPackingReservation, reservationHistory, reservationStatus, saveKit, type KitSummary, type PackingCheck, type StockReservation } from '../src/features/packingKits';
-import { reconcileKitSelection } from '../src/features/kitSelection';
+import { reconcileKitSelection, reservationLineProgress } from '../src/features/kitSelection';
 import { colors, fonts, radius, space } from '../src/theme';
 import { Input, NavRow } from '../src/ui/components';
 import { Field } from '../src/ui/form';
 import { useToast } from '../src/ui/ToastProvider';
 
 type RequestRow = {item_id: string; quantity: string};
+type ReservationFilter = 'all' | 'missing' | 'toPick';
 
 function Action({label, accessibilityLabel, onPress, disabled, primary, danger}: {
   label: string; accessibilityLabel?: string; onPress: () => void; disabled?: boolean; primary?: boolean; danger?: boolean;
@@ -57,6 +58,7 @@ export default function KitsScreen() {
   const [combining, setCombining] = useState(false), [selectedKits, setSelectedKits] = useState<KitSummary[]>([]);
   const [check, setCheck] = useState<PackingCheck | null>(null);
   const [reservation, setReservation] = useState<StockReservation | null>(null);
+  const [reservationFilter, setReservationFilter] = useState<ReservationFilter>('all');
   const [finishedAt, setFinishedAt] = useState<number | null>(null);
   const [showHistory, setShowHistory] = useState(false);
   const [historyLimit, setHistoryLimit] = useState(20);
@@ -86,14 +88,24 @@ export default function KitsScreen() {
   const items = inventory.data || [];
   const itemById = useMemo(() => new Map(items.map(item => [item.id, item])), [items]);
   const matches = useMemo(() => rankSearch(items, search).filter(item => !requests.some(row => row.item_id === item.id)), [items, search, requests]);
-  const hasAllocations = reservation?.lines.some(line => line.allocations.length > 0) ?? false;
-  const hasUnpicked = reservation?.lines.some((line, index) => line.allocations.some(slot =>
-    slot.quantity > (reservation.picks?.[index]?.[stockRefId(slot.item)]?.quantity ?? 0))) ?? false;
+  const reservationLines = reservationLineProgress(reservation);
+  const missingLines = reservationLines.filter(({ line }) => line.missing > 0);
+  const unpickedLines = reservationLines.filter(({ toPick }) => toPick);
+  const hasAllocations = reservationLines.some(({ line }) => line.allocations.length > 0);
+  const filters = [
+    { id: 'all', label: english ? 'All lines' : 'Todas las líneas', lines: reservationLines },
+    { id: 'missing', label: english ? 'Shortages' : 'Con faltantes', lines: missingLines },
+    { id: 'toPick', label: english ? 'To pick' : 'Por recoger', lines: unpickedLines },
+  ] as const;
+  const visibleReservationLines = finishedAt === null
+    ? filters.find(filter => filter.id === reservationFilter)?.lines ?? reservationLines
+    : reservationLines;
   const gathered = check?.items.reduce((sum, item) => sum + (collected[item.item_id] ?? 0), 0) || 0;
   const collectable = check?.items.reduce((sum, row) => sum + Math.max(collected[row.item_id] ?? 0, row.to_pack ?? 0), 0) ?? 0;
   const clearCheck = () => {
     setCheck(null);
     setReservation(null);
+    setReservationFilter('all');
     setFinishedAt(null);
     setCollected({});
     setStockChanged(false);
@@ -160,6 +172,7 @@ export default function KitsScreen() {
     }
     draftCollection.current = null;
     setMissingCollection(false);
+    if (collectionId !== progress.id) setReservationFilter('all');
     setCollectionId(progress.id);
     setCollectionName(progress.name);
     setCheck(current);
@@ -221,6 +234,7 @@ export default function KitsScreen() {
     if (reservation) {
       const closed = await reservationStatus(collectionId);
       setFinishedAt(closed.finished_at ?? null);
+      setReservationFilter('all');
       void qc.invalidateQueries({ queryKey: ['reservation-history'] });
     } else {
       clearAddress();
@@ -292,7 +306,7 @@ export default function KitsScreen() {
     ) : null}
     {!connected && <Text style={styles.notice}>Los kits se guardan en el ordenador. Abre HomeHoard conectado para crear listas y comprobar sus existencias. Tu inventario local sigue disponible.</Text>}
     {error && !combining ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
-    {(busy || addressedKit.isLoading) && <View style={styles.busy}><ActivityIndicator color={colors.accent}/><Text style={styles.help}>Procesando la lista…</Text></View>}
+    {(busy || addressedKit.isLoading) && <View style={styles.busy}><ActivityIndicator color={colors.accent}/><Text style={styles.help}>{english ? 'Loading the packing list…' : 'Procesando la lista…'}</Text></View>}
     {reservation ? <View style={styles.saved}>
       <FamilyArrival active={from === 'hoard'} title={collectionName || unnamed}>
         <Text accessibilityRole="header" style={styles.section}>{finishedAt === null ? (english ? 'Reserved stock' : 'Material reservado')
@@ -305,13 +319,26 @@ export default function KitsScreen() {
       }} />
       <FamilyRef value={stockRefLink(reservation.plan)} style={styles.help} />
       {collectionId ? <ReservationRestock key={collectionId} collection={collectionId} name={collectionName || unnamed}
-        finished={finishedAt !== null} hasShortages={reservation.lines.some(line => line.missing > 0)}
+        finished={finishedAt !== null} hasShortages={missingLines.length > 0}
         version={sync.version} language={english ? 'en' : 'es'} /> : null}
-      {finishedAt === null && hasAllocations ? hasUnpicked
+      {finishedAt === null && hasAllocations ? unpickedLines.length
         ? <Action label={english ? 'Mark all reserved stock as picked' : 'Marcar todo lo reservado como recogido'} primary disabled={busy} onPress={pickAll} />
         : <Text accessibilityLiveRegion="polite" style={styles.help}>{english ? 'All reserved stock is picked.' : 'Todo el material reservado está recogido.'}</Text>
         : null}
-      {reservation.lines.map((line, index) => {
+      {finishedAt === null && reservationLines.length > 0 ? <View style={styles.selectionRow}>
+        {filters.map(filter => {
+          const selected = filter.id === reservationFilter;
+          return <Pressable key={filter.id} accessibilityRole="button" accessibilityState={{ selected }}
+            onPress={() => setReservationFilter(filter.id)} style={[styles.action, selected && styles.primary]}>
+            <Text style={[styles.actionText, selected && { color: colors.onAccent }]}>{filter.label} · {filter.lines.length}</Text>
+          </Pressable>;
+        })}
+      </View> : null}
+      {!visibleReservationLines.length && reservationFilter !== 'all' ? <Text style={styles.help} accessibilityLiveRegion="polite">
+        {reservationFilter === 'missing' ? (english ? 'There are no shortages.' : 'No falta material.')
+          : (english ? 'There is no reserved stock left to pick.' : 'No queda material reservado por recoger.')}
+      </Text> : null}
+      {visibleReservationLines.map(({ line, index }) => {
         const picked = reservation.picks?.[index] ?? {};
         const assigned = new Map(line.allocations.map(slot => [stockRefId(slot.item), slot]));
         const slotIds = new Set([...assigned.keys(), ...Object.keys(picked)]);

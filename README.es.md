@@ -73,6 +73,7 @@ El servidor de HomeHoard (`python bridge/server.py`, solo en loopback, `127.0.0.
 
 - En una reserva puedes marcar toda una asignación como recogida o anotar una cantidad parcial. Las marcas se conservan al recuperar o actualizar la recogida.
 - **Marcar todo lo reservado como recogido** anota las asignaciones actuales de una vez. La recogida sigue abierta y muestra el material que falta hasta que la termines.
+- En una reserva abierta, **Con faltantes** muestra las líneas sin material suficiente y **Por recoger** las que todavía tienen material reservado pendiente de recoger. Cada filtro indica cuántas líneas hay.
 
 - **Actualizar reserva** vuelve a comprobar una recogida abierta y asigna las existencias que han quedado disponibles. Las cantidades reservadas en otras recogidas siguen asignadas a ellas.
 - **Pedir material que falta** crea un seguimiento de compra desde la reserva con el proyecto del plan. Muestra qué cantidades ya están en camino y enlaza los pedidos de la recogida.
