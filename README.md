@@ -37,7 +37,7 @@ The HomeHoard server (`python bridge/server.py`, loopback only, `127.0.0.1:5196`
 
 **Deliveries**
 
-- Open an item from a package line to see its receipt and effective quantity. The return link highlights the same line in the receipt.
+- Each line returned to a family app carries the item reference for that specific receipt line. Open an item from a package line to see its receipt and effective quantity. The return link highlights the same line in the receipt, and you can copy its address to share it.
 
 - Search delivery history by package name, item or destination. The history keeps the room, container or item filter you opened it with.
 

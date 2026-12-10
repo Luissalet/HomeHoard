@@ -37,7 +37,7 @@ El servidor de HomeHoard (`python bridge/server.py`, solo en loopback, `127.0.0.
 
 **Recepciones**
 
-- Al abrir una ficha desde una línea de un bulto, la ficha muestra el justificante y la cantidad efectiva de esa línea. El enlace de vuelta destaca la misma línea.
+- Cada línea que devuelve una recepción a otra aplicación lleva el localizador de su ficha en el justificante. Al abrir una ficha desde una línea de un bulto, la ficha muestra el justificante y la cantidad efectiva de esa línea. El enlace de vuelta destaca la misma línea y puedes copiar su dirección para compartirla.
 
 - El historial busca bultos por nombre, artículo o destino. La búsqueda conserva el filtro de la habitación, mueble o ficha desde el que se abrió.
 

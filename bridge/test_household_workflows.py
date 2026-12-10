@@ -49,7 +49,9 @@ class HouseholdWorkflowsTest(unittest.TestCase):
             original = tools.call(app.ctx, "receive_delivery_lines", request)
             receipt = original["result"]["locator"].split(":", 1)[1]
             entry = tools.call(app.ctx, "home_deliveries", {"receipt": receipt})["deliveries"][0]
-            self.assertEqual(entry["line_refs"], [{**original["result"], "locator": f"delivery:{receipt}:line:{i}"} for i in range(2)])
+            links = [{**original["result"], "locator": f"delivery:{receipt}:line:{i}"} for i in range(2)]
+            self.assertEqual(entry["line_refs"], links)
+            self.assertEqual([line["item"] for line in original["details"]["applied"]], links)
             self.assertEqual(tools.call(app.ctx, "receive_delivery_lines", request), original)
 
     def test_reconcile_multiple_delivery_lines_and_link_only_paid_items(self):
@@ -382,12 +384,12 @@ class HouseholdWorkflowsTest(unittest.TestCase):
             for response, room, container, amount in ((first, "bath", None, 0.75), (second, "storage", "redbox", 1.25)):
                 self.assertEqual(response["status"], "done")
                 ref = response["details"]["applied"][0]["item"]
-                self.assertEqual(ref, response["result"])
+                self.assertEqual(ref, {**response["result"], "locator": f"{response['result']['locator']}:line:0"})
                 stored = app.store.get("items", ref["uri"].rsplit("/", 1)[-1])
                 self.assertEqual((stored["room_id"], stored["container_id"], stored["quantity"], stored["stock_unit"]),
                                  (room, container, amount, "m"))
                 self.assertEqual(ref["revision"], str(stored["updated_at"]))
-                receipt = tools.call(app.ctx, "home_deliveries", {"receipt": ref["locator"].split(":", 1)[1]})["deliveries"][0]
+                receipt = tools.call(app.ctx, "home_deliveries", {"receipt": response["result"]["locator"].split(":", 1)[1]})["deliveries"][0]
                 self.assertEqual(receipt["response"], response)
 
 

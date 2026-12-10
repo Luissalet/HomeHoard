@@ -398,6 +398,10 @@ def _stock_identity(item: dict) -> str:
     return item.get("stock_source") or address("item", item["id"])
 
 
+def _delivery_line_ref(item: dict, receipt: str, index: int) -> dict:
+    return {**item, "locator": f"delivery:{receipt}:line:{index}"}
+
+
 def t_receive_delivery(ctx: Ctx, args: dict) -> dict:
     operation = "receive_delivery_lines"
     try:
@@ -441,9 +445,10 @@ def t_receive_delivery(ctx: Ctx, args: dict) -> dict:
                 changes.append((line_id, updated["id"], line["quantity"], unit))
                 names[updated["id"]] = item["name"]
             outputs = {iid: _stock_ref("item", record, locator=f"delivery:{key}") for iid, record in writes.items()}
+            applied = [{"line_id": lid, "item": _delivery_line_ref(outputs[iid], key, index), "quantity": quantity, "unit": unit}
+                       for index, (lid, iid, quantity, unit) in enumerate(changes)]
             response = {"status": "done", "request_id": args["request_id"], "result": next(iter(outputs.values())),
-                        "outputs": list(outputs.values()), "details": {"applied": [{"line_id": lid, "item": outputs[iid],
-                            "quantity": quantity, "unit": unit} for lid, iid, quantity, unit in changes]}}
+                        "outputs": list(outputs.values()), "details": {"applied": applied}}
             record = _handoff_record(ctx, key, operation, args, response, shipment=shipment, place=_location_ref(ctx, location),
                                      place_name=location["path"], received_at=received_at, item_names=names,
                                      label=payload.get("label") or unquote(urlsplit(shipment["uri"]).path.rsplit("/", 1)[-1]))
@@ -845,7 +850,7 @@ def t_deliveries(ctx: Ctx, args: dict) -> dict:
     values = []
     for row in page:
         lines = row["response"]["details"]["applied"]
-        links = [{**line["item"], "locator": f"delivery:{row['id']}:line:{i}"} for i, line in enumerate(lines)]
+        links = [_delivery_line_ref(line["item"], row["id"], index) for index, line in enumerate(lines)]
         values.append({**{field: row[field] for field in fields}, "adjustments": row.get("adjustments", {}),
                        "ref": _stock_ref("delivery", row), "line_refs": links})
     return {"deliveries": values, "total": len(rows), "has_more": offset + len(page) < len(rows)}
