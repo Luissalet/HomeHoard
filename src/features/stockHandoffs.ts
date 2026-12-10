@@ -5,12 +5,19 @@ export type QuantityLine = { line_id: string; item: StockRef; quantity: number; 
 export type HandoffDone<T> = { status: 'done'; request_id: string; result: StockRef; outputs: StockRef[]; details: T };
 export type HandoffResult<T> = HandoffDone<T> | { status: 'failed'; request_id: string; code: string; retryable: boolean }
   | { status: 'pending'; request_id: string };
+export type RestockOrderLink = {
+  id: string;
+  label: string;
+  ref: StockRef;
+  reservation?: { id: string; label: string; ref: StockRef;
+    destination?: { room_id: string; container_id: string | null; label: string } };
+};
 export type Delivery = {
   id: string;
   ref: StockRef;
   line_refs: StockRef[];
   shipment: StockRef;
-  restock_order?: { id: string; label: string; ref: StockRef } | null;
+  restock_order?: RestockOrderLink | null;
   place: StockRef;
   place_name: string;
   received_at: string;

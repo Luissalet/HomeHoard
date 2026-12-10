@@ -9,7 +9,7 @@ import { colors, space } from '../theme';
 import { Button, Input, NavRow } from '../ui/components';
 import { LocationPicker, type LocationValue } from './LocationPicker';
 import { flushLocal, refreshFromServer, openFamilyPaper as openFamilyReference, uiCall } from './serverApi';
-import { stockRefId, type HandoffResult, type QuantityLine, type StockRef } from './stockHandoffs';
+import { stockRefId, type HandoffResult, type QuantityLine, type RestockOrderLink, type StockRef } from './stockHandoffs';
 
 const messages = {
   es: { title: 'Seguimientos de compra', create: 'Enviar faltantes a seguimiento', selection: 'Artículos que vas a reponer',
@@ -20,7 +20,7 @@ const messages = {
     retry: 'Reintentar', retrySend: 'Reintentar envío', pending: 'Pendiente de respuesta',
     all: 'Todos', outstanding: 'Por recibir', receivedOrder: 'Recibidos', unconfirmed: 'Sin seguimiento',
     complete: 'Recepción completa', partial: 'Recepción parcial', emptyOrders: 'Aún no hay seguimientos de compra.',
-    emptyFilter: 'No hay pedidos en este estado.',
+    emptyFilter: 'No hay pedidos en este estado.', reservation: 'Abrir reserva de origen',
     error: 'No se ha podido completar la operación.', failed: 'El envío sigue pendiente y se puede reintentar.',
     ordered: 'Pedidas', received: 'Recibidas aquí', left: 'Pendientes', receipt: 'Justificante',
     shortages: 'La selección ya no tiene faltantes.', open: 'Abrir seguimiento de compra', missing: 'Este seguimiento no está disponible.' },
@@ -32,7 +32,7 @@ const messages = {
     retry: 'Retry', retrySend: 'Retry sending', pending: 'Awaiting a reply',
     all: 'All', outstanding: 'To receive', receivedOrder: 'Received', unconfirmed: 'Unconfirmed',
     complete: 'Fully received', partial: 'Partially received', emptyOrders: 'There are no tracked purchases yet.',
-    emptyFilter: 'There are no orders in this state.',
+    emptyFilter: 'There are no orders in this state.', reservation: 'Open source reservation',
     error: 'The operation could not be completed.', failed: 'This transfer is still pending and can be retried.',
     ordered: 'Ordered', received: 'Received here', left: 'Outstanding', receipt: 'Receipt',
     shortages: 'The selected items no longer have shortages.', open: 'Open purchase tracking', missing: 'This tracking order is unavailable.' },
@@ -43,7 +43,7 @@ export type RestockRow = { id: string; name: string; minimum: number; available:
 type Project = { ref: StockRef; title: string; sphere: string };
 type OrderState = 'outstanding' | 'received' | 'unconfirmed';
 type OrderFilter = 'all' | OrderState;
-export type RestockOrder = { id: string; label: string; response: HandoffResult<{ order_ref?: string }>; state: OrderState;
+export type RestockOrder = RestockOrderLink & { response: HandoffResult<{ order_ref?: string }>; state: OrderState;
   lines: (QuantityLine & { name: string; received_quantity: number; pending_quantity: number;
     receipts: { id: string; label: string; quantity: number; lines?: { index: number; quantity: number }[] }[] })[];
   unfinished_receipts?: { request_id: string; place: string; receipt?: string | null; lines: { line_id: string; quantity: number }[] }[] };
@@ -80,7 +80,11 @@ function ReceiveRestockOrder({ order, language }: { order: RestockOrder; languag
   const [receipt, setReceipt] = useState<SourceReceipt>();
   const source = useQuery({ queryKey: ['restock-source-receipts', order.id], enabled: mode === 'existing',
     queryFn: () => uiCall<{ receipts: SourceReceipt[] }>('home_restock_source_receipts', { order: order.id }) });
-  const [place, setPlace] = useState<LocationValue>({ roomId: null, containerId: null, label: '' });
+  const [place, setPlace] = useState<LocationValue>(() => {
+    const destination = order.reservation?.destination;
+    return { roomId: destination?.room_id ?? null, containerId: destination?.container_id ?? null,
+      label: destination?.label ?? '' };
+  });
   const [amounts, setAmounts] = useState<Record<string, string>>({});
   const attempt = useRef<{ key: string; id: string } | null>(null);
   const lines = order.lines.map(line => ({ line_id: line.line_id, quantity: Number((amounts[line.line_id] ?? '').trim().replace(',', '.')) }));
@@ -115,6 +119,7 @@ function ReceiveRestockOrder({ order, language }: { order: RestockOrder; languag
         void client.invalidateQueries({ queryKey: ['deliveries'] });
         void client.invalidateQueries({ queryKey: ['restock'] });
         void client.invalidateQueries({ queryKey: ['stock-overview'] });
+        if (order.reservation) void client.invalidateQueries({ queryKey: ['reservation-restock', order.reservation.id] });
       }
       await client.invalidateQueries({ queryKey: ['restock-orders'] });
     },
@@ -295,38 +300,43 @@ export function RestockOrders({ rows, order, language }: { rows: RestockRow[]; o
         </View>
         {!visible.length ? <Text accessibilityLiveRegion="polite" style={styles.detail}>{t.emptyFilter}</Text> : null}
       </> : null}
-      {visible.map(row => <View key={row.id} style={styles.card}>
-        <Text style={styles.title}>{row.label}</Text>
-        {row.response.status === 'done' ? <>
-          <Text style={styles.detail}>{row.state === 'received' ? t.complete
-            : !row.lines.some(line => line.pending_quantity > 0) ? t.pending
-            : row.lines.some(line => line.received_quantity > 0) ? t.partial : t.outstanding}</Text>
-          <ReceiveRestockOrder order={row} language={language} />
-        </> : null}
-        {row.lines.map(line => <View key={line.line_id} style={styles.container}>
-          <NavRow icon="cube-outline" title={line.name} subtitle={row.response.status === 'done' ? [
-            `${t.ordered} · ${measure(line.quantity, line.unit)}`, `${t.received} · ${measure(line.received_quantity, line.unit)}`,
-            `${t.left} · ${measure(line.pending_quantity, line.unit)}`,
-          ].join('  ·  ') : measure(line.quantity, line.unit)}
-            onPress={() => line.item.uri.startsWith('hoard://homehoard/item/')
-              ? router.push({ pathname: '/item/[id]', params: { id: stockRefId(line.item) } })
-              : openReference(row.id, line.item)} />
-          {line.receipts.flatMap(receipt => (receipt.lines ?? [{ index: undefined, quantity: receipt.quantity }]).map(entry =>
-            <NavRow key={`${receipt.id}:${entry.index ?? ''}`} icon="document-text-outline" title={`${t.receipt} · ${receipt.label}`}
-              subtitle={measure(entry.quantity, line.unit)} onPress={() => router.push({ pathname: '/deliveries',
-                params: { receipt: receipt.id, ...(entry.index == null ? {} : { line: String(entry.index) }) } })} />))}
-        </View>)}
-        {row.response.status === 'done' ? <>
-          <Button label={t.open} variant="ghost" onPress={() => {
-            if (row.response.status === 'done') openReference(row.id, row.response.result);
-          }} />
-        </> : <>
-          <Text style={styles.detail}>{row.response.status === 'pending' ? t.pending : row.response.retryable ? t.failed : t.error}</Text>
-          {row.response.status === 'pending' || row.response.retryable ? <Button label={t.retrySend} variant="ghost" disabled={send.isPending}
-            onPress={() => send.mutate({ request_id: row.response.request_id })} /> : null}
-        </>}
-        {openError === row.id ? <Text accessibilityRole="alert" style={styles.error}>{t.error}</Text> : null}
-      </View>)}
+      {visible.map(row => {
+        const reservation = row.reservation;
+        return <View key={row.id} style={styles.card}>
+          <Text style={styles.title}>{row.label}</Text>
+          {reservation ? <NavRow icon="bag-handle-outline" title={t.reservation} subtitle={reservation.label}
+            onPress={() => router.navigate({ pathname: '/kits', params: { collection: reservation.id } })} /> : null}
+          {row.response.status === 'done' ? <>
+            <Text style={styles.detail}>{row.state === 'received' ? t.complete
+              : !row.lines.some(line => line.pending_quantity > 0) ? t.pending
+              : row.lines.some(line => line.received_quantity > 0) ? t.partial : t.outstanding}</Text>
+            <ReceiveRestockOrder order={row} language={language} />
+          </> : null}
+          {row.lines.map(line => <View key={line.line_id} style={styles.container}>
+            <NavRow icon="cube-outline" title={line.name} subtitle={row.response.status === 'done' ? [
+              `${t.ordered} · ${measure(line.quantity, line.unit)}`, `${t.received} · ${measure(line.received_quantity, line.unit)}`,
+              `${t.left} · ${measure(line.pending_quantity, line.unit)}`,
+            ].join('  ·  ') : measure(line.quantity, line.unit)}
+              onPress={() => line.item.uri.startsWith('hoard://homehoard/item/')
+                ? router.push({ pathname: '/item/[id]', params: { id: stockRefId(line.item) } })
+                : openReference(row.id, line.item)} />
+            {line.receipts.flatMap(receipt => (receipt.lines ?? [{ index: undefined, quantity: receipt.quantity }]).map(entry =>
+              <NavRow key={`${receipt.id}:${entry.index ?? ''}`} icon="document-text-outline" title={`${t.receipt} · ${receipt.label}`}
+                subtitle={measure(entry.quantity, line.unit)} onPress={() => router.push({ pathname: '/deliveries',
+                  params: { receipt: receipt.id, ...(entry.index == null ? {} : { line: String(entry.index) }) } })} />))}
+          </View>)}
+          {row.response.status === 'done' ? <>
+            <Button label={t.open} variant="ghost" onPress={() => {
+              if (row.response.status === 'done') openReference(row.id, row.response.result);
+            }} />
+          </> : <>
+            <Text style={styles.detail}>{row.response.status === 'pending' ? t.pending : row.response.retryable ? t.failed : t.error}</Text>
+            {row.response.status === 'pending' || row.response.retryable ? <Button label={t.retrySend} variant="ghost" disabled={send.isPending}
+              onPress={() => send.mutate({ request_id: row.response.request_id })} /> : null}
+          </>}
+          {openError === row.id ? <Text accessibilityRole="alert" style={styles.error}>{t.error}</Text> : null}
+        </View>;
+      })}
     </> : <Text style={styles.detail}>{order ? t.missing : t.emptyOrders}</Text>}
   </View>;
 }

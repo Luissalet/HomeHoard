@@ -856,6 +856,27 @@ def t_correct_delivery_quantity(ctx: Ctx, args: dict) -> dict:
         return response
 
 
+def _restock_order_link(ctx: Ctx, order: dict) -> dict:
+    link = {"id": order["id"], "label": order["label"], "ref": order["outgoing"]["origin"]}
+    collection = order.get("collection")
+    progress = ctx.store.get("packing_progress", collection) if collection else None
+    if progress and progress.get("reservation"):
+        reservation = progress["reservation"]
+        summary = {"id": collection, "label": progress["name"], "ref": _stock_ref("collection", progress)}
+        place = reservation["place"]
+        container_id = _home_ref_id(place, "container")
+        room_id = _home_ref_id(place, "room")
+        if container_id:
+            container = ctx.store.get("containers", container_id)
+            if container and container.get("deleted_at") is None:
+                room_id = container["room_id"]
+        room = ctx.store.get("rooms", room_id) if room_id else None
+        if room and room.get("deleted_at") is None:
+            summary["destination"] = {"room_id": room_id, "container_id": container_id, "label": reservation["place_name"]}
+        link["reservation"] = summary
+    return link
+
+
 def t_deliveries(ctx: Ctx, args: dict) -> dict:
     receipt = _arg(args, "receipt", str, "")
     item = _arg(args, "item", str, "")
@@ -864,8 +885,8 @@ def t_deliveries(ctx: Ctx, args: dict) -> dict:
     offset = max(0, _arg(args, "offset", int, 0))
     limit = _arg(args, "limit", int)
     records = ctx.store.alive("family_deliveries")
-    orders = {row["response"]["result"]["uri"]: {"id": row["id"], "label": row["label"], "ref": row["outgoing"]["origin"]}
-              for row in records if row["operation"] == "track_purchase_lines" and row["response"]["status"] == "done"}
+    orders = {row["response"]["result"]["uri"]: row for row in records
+              if row["operation"] == "track_purchase_lines" and row["response"]["status"] == "done"}
     rows = []
     for row in records:
         if row["operation"] != "receive_delivery_lines" or (receipt and row["id"] != receipt):
@@ -885,9 +906,10 @@ def t_deliveries(ctx: Ctx, args: dict) -> dict:
     for row in page:
         lines = row["response"]["details"]["applied"]
         links = [_delivery_line_ref(line["item"], row["id"], index) for index, line in enumerate(lines)]
+        order = orders.get(row["shipment"]["uri"])
         values.append({**{field: row[field] for field in fields}, "adjustments": row.get("adjustments", {}),
                        "ref": _stock_ref("delivery", row), "line_refs": links,
-                       "restock_order": orders.get(row["shipment"]["uri"])})
+                       "restock_order": _restock_order_link(ctx, order) if order else None})
     return {"deliveries": values, "total": len(rows), "has_more": offset + len(page) < len(rows)}
 
 
@@ -1386,7 +1408,7 @@ def t_restock_orders(ctx: Ctx, args: dict) -> dict:
             state = "outstanding"
         else:
             state = "received"
-        values.append({"id": row["id"], "label": row["label"], "ref": row["outgoing"]["origin"], "response": response,
+        values.append({**_restock_order_link(ctx, row), "response": response,
                        "lines": lines, "unfinished_receipts": attempts, "state": state})
     return {"orders": values}
 

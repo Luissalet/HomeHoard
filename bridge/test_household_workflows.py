@@ -113,6 +113,41 @@ class HouseholdWorkflowsTest(unittest.TestCase):
             self.assertEqual(fresh["orders"], tools.call(app.ctx, "home_restock_orders", {"collection": collection})["orders"])
             self.assertEqual(tools.call(app.ctx, "home_track_restock", {**args, "request_id": "another"})["code"], "no_shortages")
 
+    def test_reservation_order_and_its_receipt_return_the_origin_and_suggested_place(self):
+        with tempdir() as tmp:
+            app, *_ = make_app(tmp, mirror=False)
+            app.store.merge(sample_records())
+            plan = stock_ref("plan", "demo", app="dantzig")
+            place = stock_ref("container", "redbox")
+            torch = stock_ref("item", "torch")
+            original = tools.call(app.ctx, "reserve_inventory", handoff("reservation", plan, {
+                "plan": plan, "label": "Weekend kit", "location": place,
+                "parts": [{"line_id": "torch", "part_ref": torch, "unit": "ud", "quantity": 3}],
+            }))
+            shipment = stock_ref("shipment", "incoming-demo", app="hermes")
+            app.ctx.family_call = lambda _app, _tool, args, **_: {
+                "ok": True, "result": {"status": "done", "request_id": args["request_id"], "result": shipment},
+            }
+            collection = original["result"]["uri"]
+            tools.call(app.ctx, "home_track_restock", {"request_id": "order", "collection": collection,
+                "items": ["0"], "currency": "EUR", "order_ref": "Demo order"})
+            order = tools.call(app.ctx, "home_restock_orders", {"collection": collection})["orders"][0]
+            linked = order["reservation"]
+            self.assertEqual(linked["ref"], original["result"])
+            self.assertEqual(linked["label"], "Weekend kit")
+            self.assertEqual(linked["destination"]["room_id"], "storage")
+            self.assertEqual(linked["destination"]["container_id"], "redbox")
+            self.assertTrue(linked["destination"]["label"].endswith("Caja roja"))
+            received = tools.call(app.ctx, "receive_delivery_lines", handoff("parcel", shipment, {
+                "shipment": shipment, "place": place, "received_at": "2026-01-02T03:04:05Z",
+                "lines": [{"line_id": "0", "item": torch, "unit": "ud", "quantity": 2}],
+            }))
+            receipt = received["result"]["locator"].split(":")[1]
+            delivery = tools.call(app.ctx, "home_deliveries", {"receipt": receipt})["deliveries"][0]
+            self.assertEqual(delivery["restock_order"]["reservation"], linked)
+            refreshed = tools.call(app.ctx, "home_refresh_reservation", {"collection": linked["id"]})
+            self.assertEqual(refreshed["progress"]["reservation"]["lines"][0]["missing"], 0)
+
     def test_restock_imports_an_existing_package_without_recording_it_again(self):
         with tempdir() as tmp:
             app, *_ = make_app(tmp, mirror=False)

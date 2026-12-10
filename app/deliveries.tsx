@@ -20,7 +20,7 @@ const text = {
     empty: 'Aún no hay recepciones.', missing: 'No se encuentra el justificante.', loading: 'Cargando recepciones…',
     error: 'No se ha podido cargar la recepción.', failed: 'No se ha podido registrar la recepción.', retry: 'Reintentar',
     offline: 'Abre HomeHoard en el ordenador para ver y registrar recepciones.', noMatches: 'No hay objetos con ese nombre.',
-    reconcile: 'Conciliar bulto', restockOrder: 'Abrir pedido de reposición', received: 'Recibido', history: 'Recepciones recientes', find: 'Buscar bultos por nombre, objeto o destino',
+    reconcile: 'Conciliar bulto', restockOrder: 'Abrir pedido de reposición', reservation: 'Abrir reserva de origen', received: 'Recibido', history: 'Recepciones recientes', find: 'Buscar bultos por nombre, objeto o destino',
     clear: 'Limpiar búsqueda', noResults: 'No hay recepciones que coincidan.', next: 'Siguientes', previous: 'Anteriores', emptyHere: 'Aún no hay recepciones en esta ubicación.',
     emptyItem: 'Aún no hay recepciones para este objeto.', addNew: 'Añadir un objeto nuevo', newName: 'Nombre del objeto', unitDefault: 'ud' },
   en: { title: 'Deliveries', receive: 'Receive package', back: 'Back', search: 'Search inventory', package: 'Package name',
@@ -28,7 +28,7 @@ const text = {
     empty: 'There are no deliveries yet.', missing: 'The receipt could not be found.', loading: 'Loading deliveries…',
     error: 'Could not load the delivery.', failed: 'Could not record the delivery.', retry: 'Retry',
     offline: 'Open HomeHoard on the computer to see and record deliveries.', noMatches: 'There are no items with that name.',
-    reconcile: 'Reconcile delivery', restockOrder: 'Open replenishment order', received: 'Received', history: 'Recent deliveries', find: 'Search packages by name, item or location',
+    reconcile: 'Reconcile delivery', restockOrder: 'Open replenishment order', reservation: 'Open source reservation', received: 'Received', history: 'Recent deliveries', find: 'Search packages by name, item or location',
     clear: 'Clear search', noResults: 'No matching deliveries.', next: 'Next', previous: 'Previous', emptyHere: 'No deliveries have been received here yet.',
     emptyItem: 'This item has no deliveries yet.', addNew: 'Add a new item', newName: 'Item name', unitDefault: 'unit' },
 };
@@ -128,6 +128,7 @@ export default function DeliveriesScreen() {
   const visible = query.data?.deliveries ?? [];
   const selected = receipt ? visible[0] : undefined;
   const restockOrder = selected?.restock_order;
+  const reservation = restockOrder?.reservation;
   return (
     <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
       <Button label={t.back} variant="ghost" onPress={() => router.canGoBack() ? router.back() : router.replace('/')} />
@@ -188,6 +189,8 @@ export default function DeliveriesScreen() {
           {!selected.shipment.uri.startsWith('hoard://homehoard/receiving/') ? <FamilyRef value={stockRefLink(selected.shipment)} style={styles.detail} /> : null}
           {restockOrder ? <NavRow title={t.restockOrder} subtitle={restockOrder.label} icon="receipt-outline"
             onPress={() => router.navigate({ pathname: '/restock', params: { order: restockOrder.id } })} /> : null}
+          {reservation ? <NavRow title={t.reservation} subtitle={reservation.label} icon="bag-handle-outline"
+            onPress={() => router.navigate({ pathname: '/kits', params: { collection: reservation.id } })} /> : null}
           <Button label={t.reconcile} variant="ghost" onPress={() => router.push({ pathname: '/purchase-reconciliation', params: { receipt: selected.id } })} />
           {selected.response.details.applied.map((line, index) => ({ line, index }))
             .sort((a, b) => Number(b.index === focusedLine) - Number(a.index === focusedLine)).map(({ line, index }) => {
