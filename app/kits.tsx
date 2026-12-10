@@ -41,18 +41,19 @@ export default function KitsScreen() {
   const sync = useSyncStatus(), {width} = useWindowDimensions();
   const connected = sync.mode === 'online';
   const english = Intl.DateTimeFormat().resolvedOptions().locale.startsWith('en');
-  const saved = useQuery({ queryKey: ['packingProgress', sync.version], placeholderData: previous => previous, enabled: connected, queryFn: listPackingProgress });
   const { kit: addressId, collection, from, resume: resumeParam } =
     useLocalSearchParams<{ kit?: string; collection?: string; from?: string; resume?: string }>();
   const addressCollection = collection || (resumeParam === '1' ? 'active' : undefined);
-  const addressedKit = useQuery({ queryKey: ['packingKitAddress', addressId], enabled: connected && !!addressId,
+  const saved = useQuery({ queryKey: ['packingProgress', sync.version], placeholderData: previous => previous,
+    enabled: connected && !addressCollection, queryFn: listPackingProgress });
+  const addressedKit = useQuery({ queryKey: ['packingKitAddress', addressId], enabled: connected && !!addressId && !addressCollection,
     queryFn: () => getKit(addressId!) });
   const appliedAddress = useRef<string | null>(null);
   const [kitQuery, setKitQuery] = useState(''), [kitOffset, setKitOffset] = useState(0);
   const pageSize = 10;
-  const kits = useQuery({queryKey: ['packingKits', sync.version, kitQuery, kitOffset], enabled: connected,
+  const kits = useQuery({queryKey: ['packingKits', sync.version, kitQuery, kitOffset], enabled: connected && !addressCollection,
     queryFn: () => listKits(kitQuery, kitOffset, pageSize)});
-  const inventory = useQuery({queryKey: ['kitInventory'], queryFn: () => data.searchItems('')});
+  const inventory = useQuery({queryKey: ['kitInventory'], enabled: !addressCollection, queryFn: () => data.searchItems('')});
   const [kitId, setKitId] = useState<string | null>(null);
   const [name, setName] = useState(''), [notes, setNotes] = useState(''), [search, setSearch] = useState('');
   const [requests, setRequests] = useState<RequestRow[]>([]);
@@ -64,7 +65,7 @@ export default function KitsScreen() {
   const [finishedAt, setFinishedAt] = useState<number | null>(null);
   const [showHistory, setShowHistory] = useState(false);
   const [historyLimit, setHistoryLimit] = useState(20);
-  const history = useQuery({ queryKey: ['reservation-history', sync.version, historyLimit], enabled: connected && showHistory,
+  const history = useQuery({ queryKey: ['reservation-history', sync.version, historyLimit], enabled: connected && showHistory && !addressCollection,
     placeholderData: previous => previous, queryFn: () => reservationHistory(historyLimit) });
   const historyTitle = english ? 'Finished reservations' : 'Reservas terminadas';
   const [collected, setCollected] = useState<Record<string, number>>({});
@@ -73,6 +74,9 @@ export default function KitsScreen() {
   const [collectionId, setCollectionId] = useState<string | null>(null);
   const draftCollection = useRef<string | null>(null);
   const [missingCollection, setMissingCollection] = useState(false);
+  const [openedCollection, setOpenedCollection] = useState<string>();
+  const collectionLoad = useRef(0);
+  const collectionReady = !addressCollection || openedCollection === addressCollection;
   const unnamed = english ? 'Untitled packing list' : 'Recogida sin nombre';
   const [busy, setBusy] = useState(false), [error, setError] = useState(''), [confirmDelete, setConfirmDelete] = useState(false);
   const scroll = useRef<ScrollView>(null);
@@ -86,7 +90,7 @@ export default function KitsScreen() {
       if (!collectionId && check?.kits) clearCheck();
     }
   }, [kits.data, selectedKits, kitQuery, kitOffset]);
-  useEffect(() => {if (check && checkTop) scroll.current?.scrollTo({y: Math.max(0, checkTop - 12), animated: false});}, [check, checkTop]);
+  useEffect(() => {if (!addressCollection && check && checkTop) scroll.current?.scrollTo({y: Math.max(0, checkTop - 12), animated: false});}, [addressCollection, check, checkTop]);
   const items = inventory.data || [];
   const itemById = useMemo(() => new Map(items.map(item => [item.id, item])), [items]);
   const matches = useMemo(() => rankSearch(items, search).filter(item => !requests.some(row => row.item_id === item.id)), [items, search, requests]);
@@ -105,6 +109,7 @@ export default function KitsScreen() {
   const gathered = check?.items.reduce((sum, item) => sum + (collected[item.item_id] ?? 0), 0) || 0;
   const collectable = check?.items.reduce((sum, row) => sum + Math.max(collected[row.item_id] ?? 0, row.to_pack ?? 0), 0) ?? 0;
   const clearCheck = () => {
+    collectionLoad.current += 1;
     setCheck(null);
     setReservation(null);
     setChangingLocation(false);
@@ -113,6 +118,7 @@ export default function KitsScreen() {
     setCollected({});
     setStockChanged(false);
     setMissingCollection(false);
+    setOpenedCollection(undefined);
     setCollectionName(null);
     setCollectionId(null);
     draftCollection.current = null;
@@ -164,23 +170,32 @@ export default function KitsScreen() {
   const inspect = () => run(async () => {clearCheck(); setCheck(await checkPacking(requestValues()));});
   const inspectKits = () => run(async () => {clearCheck(); setCheck(await checkKits(selectedKits.map(kit => kit.id)));});
   const resume = (id: string) => run(async () => {
-    const { progress: open, check: current } = await packingProgress({ collection: id });
-    const archive = open ? undefined : await reservationStatus(id);
-    const progress = open ?? archive?.progress;
+    const load = ++collectionLoad.current;
+    const response = await (async () => {
+      const { progress: open, check: current } = await packingProgress({ collection: id });
+      const archive = open ? undefined : await reservationStatus(id);
+      return { progress: open ?? archive?.progress, current, finished: archive?.finished_at };
+    })().catch(error => {
+      if (load !== collectionLoad.current) return null;
+      throw error;
+    });
+    if (!response || load !== collectionLoad.current) return;
+    const { progress, current, finished } = response;
     if (!progress || (!current && !progress.reservation)) {
       clearCheck();
+      setOpenedCollection(id);
       setMissingCollection(true);
-      await saved.refetch();
       return;
     }
     draftCollection.current = null;
+    setOpenedCollection(id);
     setMissingCollection(false);
     if (collectionId !== progress.id) setReservationFilter('all');
     setCollectionId(progress.id);
     setCollectionName(progress.name);
     setCheck(current);
     setReservation(progress.reservation ?? null);
-    setFinishedAt(archive?.finished_at ?? null);
+    setFinishedAt(finished ?? null);
     setCollected(progress.collected ?? {});
     setStockChanged(current?.items.some(row => row.available !== progress.availability[row.item_id]) ?? false);
   });
@@ -201,11 +216,11 @@ export default function KitsScreen() {
   const requestedResume = useRef<string | null>(null);
   useEffect(() => {
     if (!addressCollection) requestedResume.current = null;
-    if (connected && addressCollection && requestedResume.current !== addressCollection) {
+    if (connected && !busy && addressCollection && requestedResume.current !== addressCollection) {
       requestedResume.current = addressCollection;
       void resume(addressCollection);
     }
-  }, [connected, addressCollection]);
+  }, [connected, busy, addressCollection]);
   const recordPick = async (index: number, item: string, quantity: number) => {
     if (!collectionId) return false;
     return run(async () => {
@@ -265,12 +280,19 @@ export default function KitsScreen() {
     await deleteKit(kitId!); startNew(); await qc.invalidateQueries({queryKey: ['packingKits']}); toast('Kit borrado');
   });
   const editable = connected && !busy && (!addressId || kitId === addressId);
-  if (addressId && addressedKit.isError && kitId !== addressId) {
+  if (!addressCollection && addressId && addressedKit.isError && kitId !== addressId) {
     const missing = addressedKit.error instanceof ServerError && addressedKit.error.code === 'not_found';
     return <FamilyDetailState back={clearAddress} retry={missing ? undefined : () => { void addressedKit.refetch(); }} />;
   }
 
   return <ScrollView ref={scroll} style={styles.screen} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
+    {addressCollection ? <View style={styles.actions}>
+      <Action label={english ? 'Back to kits' : 'Volver a Kits'} onPress={() => {
+        clearAddress();
+        clearCheck();
+        setError('');
+      }} />
+    </View> : <>
     <View style={styles.heading}>
       <View style={{flex: 1}}><Text accessibilityRole="header" style={styles.title}>Kits y equipo</Text>
         <Text style={styles.help}>Guarda una lista para un viaje, una reparación o una actividad y encuentra cada objeto antes de salir.</Text></View>
@@ -291,10 +313,7 @@ export default function KitsScreen() {
           {saved.data.collections.map(row => (
             <Action key={row.id} label={row.name || unnamed} disabled={busy}
               primary={collectionId === row.id}
-              onPress={() => {
-                if (addressId || addressCollection) clearAddress();
-                void resume(row.id);
-              }} />
+              onPress={() => router.setParams({ kit: '', collection: row.id, resume: '', from: '' })} />
           ))}
         </View>
       </View>
@@ -312,15 +331,21 @@ export default function KitsScreen() {
       {showHistory && history.data?.has_more ? <Action label={english ? 'Show older reservations' : 'Ver reservas anteriores'}
         disabled={history.isFetching} onPress={() => setHistoryLimit(value => value + 20)} /> : null}
     </View> : null}
-    {missingCollection ? (
+    </>}
+    {collectionReady && missingCollection ? (
       <Text accessibilityLiveRegion="polite" style={styles.notice}>
         {english ? 'This packing list is no longer available.' : 'Esta recogida ya no está disponible.'}
       </Text>
     ) : null}
-    {!connected && <Text style={styles.notice}>Los kits se guardan en el ordenador. Abre HomeHoard conectado para crear listas y comprobar sus existencias. Tu inventario local sigue disponible.</Text>}
-    {error && !combining ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
-    {(busy || addressedKit.isLoading) && <View style={styles.busy}><ActivityIndicator color={colors.accent}/><Text style={styles.help}>{english ? 'Loading the packing list…' : 'Procesando la lista…'}</Text></View>}
-    {reservation ? <View style={styles.saved}>
+    {!connected && sync.mode !== 'connecting' ? <Text style={styles.notice}>{english
+      ? 'Open HomeHoard on the computer to load packing lists.'
+      : 'Abre HomeHoard en el ordenador para cargar las recogidas.'}</Text> : null}
+    {error && (!combining || addressCollection) ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
+    {addressCollection && !collectionReady && error && connected && !busy
+      ? <Action label={english ? 'Retry' : 'Reintentar'} onPress={() => void resume(addressCollection)} /> : null}
+    {(busy || addressedKit.isLoading || (!collectionReady && !error && (connected || sync.mode === 'connecting')))
+      ? <View style={styles.busy}><ActivityIndicator color={colors.accent}/><Text style={styles.help}>{english ? 'Loading the packing list…' : 'Procesando la lista…'}</Text></View> : null}
+    {collectionReady && reservation ? <View style={styles.saved}>
       <FamilyArrival active={from === 'hoard'} title={collectionName || unnamed}>
         <Text accessibilityRole="header" style={styles.section}>{finishedAt === null ? (english ? 'Reserved stock' : 'Material reservado')
           : (english ? 'Finished reservation' : 'Reserva terminada')} · {collectionName || unnamed}</Text>
@@ -376,7 +401,7 @@ export default function KitsScreen() {
         <Action label={english ? 'Finish and release stock' : 'Terminar y liberar existencias'} disabled={busy} onPress={finishCollection} />
       </View> : <Action label={english ? 'Reopen reservation' : 'Reabrir reserva'} primary disabled={busy} onPress={() => refreshReservation(true)} />}
     </View> : null}
-    <View style={[styles.columns, width >= 850 && styles.wide]}>
+    {!addressCollection ? <View style={[styles.columns, width >= 850 && styles.wide]}>
       <View style={[styles.saved, width >= 850 && {width: 245}]}>
         <Text accessibilityRole="header" style={styles.section}>Kits guardados</Text>
         <Field label="Buscar kits guardados"><Input accessibilityLabel="Buscar kits guardados" value={kitQuery} maxLength={200}
@@ -449,8 +474,8 @@ export default function KitsScreen() {
           {confirmDelete && <Action label="Cancelar borrado" onPress={() => setConfirmDelete(false)} disabled={busy}/>}
         </View>
       </View>}
-    </View>
-    {check && <View style={styles.check} onLayout={event => setCheckTop(event.nativeEvent.layout.y)}>
+    </View> : null}
+    {collectionReady && check && <View style={styles.check} onLayout={event => setCheckTop(event.nativeEvent.layout.y)}>
       <FamilyArrival active={from === 'hoard' && !!addressCollection && addressCollection === collectionId}
         title={collectionName || unnamed}>
         <Text accessibilityRole="header" style={styles.section}>{english ? 'Packing list' : 'Lista de recogida'}</Text>
