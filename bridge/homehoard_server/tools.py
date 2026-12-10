@@ -1475,6 +1475,27 @@ def t_track_restock(ctx: Ctx, args: dict) -> dict:
     return response
 
 
+def t_restock_to_shopping(ctx: Ctx, args: dict) -> dict:
+    """Send selected shortages to the kitchen shopping list; each line comes back with its own address."""
+    requested = {rid for rid in _arg(args, "items", list, []) if isinstance(rid, str)}
+    with ctx.store.lock:
+        rows = [row for row in t_restock(ctx, {}, with_coverage=False)["items"]
+                if row["missing"] and (not requested or row["id"] in requested)]
+    if not rows:
+        return {"status": "failed", "code": "no_shortages", "lines": []}
+    items = [{"name": row["name"], "qty": float(row["missing"]), "unit": row["unit"] or "unit",
+              "source": {"uri": row["uri"], "title": row["name"]}} for row in rows]
+    raw = (ctx.family_call or family.call)("cookhoard", "shopping_add_lines", {"items": items}, timeout=25)
+    result = raw.get("result") if raw.get("ok") else None
+    if not isinstance(result, dict) or not isinstance(result.get("lines"), list):
+        return {"status": "failed", "code": "destination_unavailable", "retryable": True, "lines": []}
+    lines = []
+    for row, line in zip(rows, result["lines"]):
+        lines.append({"item": row["id"], "name": row["name"], "missing": row["missing"], "unit": row["unit"],
+                      "status": line.get("status"), "ref": line.get("ref")})
+    return {"status": "done", "list": result.get("list"), "lines": lines}
+
+
 def _tracked_order(ctx: Ctx, order_id: str) -> Optional[dict]:
     row = ctx.store.get("family_deliveries", order_id)
     if row and row["operation"] == "track_purchase_lines" and row["response"]["status"] == "done":
@@ -3018,6 +3039,10 @@ TOOLS: list[Tool] = [
              "scope": {"type": "object"}, "currency": S("ISO 4217 currency"), "order_ref": S("Order label"),
              "uncovered_only": B("Send only shortages without confirmed order coverage")}, ("request_id",)),
          False, t_track_restock),
+    Tool("home_restock_to_shopping", _d("Send inventory shortages to the kitchen shopping list.",
+         "Pass item IDs to send only those shortages; without items every current shortage is sent. Each result line returns the shopping-line address. Repeating it never duplicates lines.",
+         "enviar faltantes a la lista de la compra, apuntar para comprar"),
+         _obj({"items": {"type": "array", "items": S("Inventory item ID")}}), False, t_restock_to_shopping),
     Tool("home_restock_source_receipts", _d("Find purchase receipts already recorded by the shipment tracker and still to be added to inventory.",
          synonyms="bultos registrados, traer recepción"), _obj({"order": S("Home replenishment order ID")}, ("order",)),
          True, t_restock_source_receipts),

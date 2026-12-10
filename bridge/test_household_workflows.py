@@ -16,6 +16,28 @@ def handoff(request_id, origin, payload):
 
 
 class HouseholdWorkflowsTest(unittest.TestCase):
+    def test_shortages_go_to_the_kitchen_list_with_their_line_address(self):
+        with tempdir() as tmp:
+            app, *_ = make_app(tmp, mirror=False)
+            app.store.merge(sample_records())
+            tools.call(app.ctx, "home_restock", {"action": "set", "item": "torch", "minimum": 6})
+            calls = []
+
+            def kitchen(app_id, tool, args, **options):
+                calls.append((app_id, tool, args))
+                return {"ok": True, "result": {"list": {"uri": "hoard://cookhoard/shopping/current"}, "lines": [
+                    {"status": "added", "ref": {"uri": "hoard://cookhoard/shopping/current", "locator": "item:line_torch"}}
+                    for _ in args["items"]]}}
+
+            app.ctx.family_call = kitchen
+            sent = tools.call(app.ctx, "home_restock_to_shopping", {"items": ["torch"]})
+            self.assertEqual(calls[0][:2], ("cookhoard", "shopping_add_lines"))
+            self.assertEqual(calls[0][2]["items"][0]["qty"], 5)
+            self.assertEqual(calls[0][2]["items"][0]["source"]["uri"], "hoard://homehoard/item/torch")
+            self.assertEqual((sent["status"], sent["lines"][0]["ref"]["locator"]), ("done", "item:line_torch"))
+            app.ctx.family_call = lambda *_a, **_k: {"ok": False}
+            self.assertTrue(tools.call(app.ctx, "home_restock_to_shopping", {})["retryable"])
+
     def test_restock_exposes_confirmed_coverage_and_orders_only_the_uncovered_amount(self):
         with tempdir() as tmp:
             app, *_ = make_app(tmp, mirror=False)

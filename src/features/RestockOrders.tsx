@@ -23,7 +23,8 @@ const messages = {
     emptyFilter: 'No hay pedidos en este estado.', reservation: 'Abrir reserva de origen',
     error: 'No se ha podido completar la operación.', failed: 'El envío sigue pendiente y se puede reintentar.',
     ordered: 'Pedidas', received: 'Recibidas aquí', left: 'Pendientes', receipt: 'Justificante',
-    shortages: 'La selección ya no tiene faltantes.', open: 'Abrir seguimiento de compra', missing: 'Este seguimiento no está disponible.' },
+    shortages: 'La selección ya no tiene faltantes.', open: 'Abrir seguimiento de compra', missing: 'Este seguimiento no está disponible.',
+    toShopping: 'Añadir faltantes a la lista de la compra', sentShopping: 'En la lista de la compra' },
   en: { title: 'Purchase tracking', create: 'Send shortages to purchase tracking', selection: 'Items to replenish',
     include: 'Include quantities already ordered', exclude: 'Show only quantities still to order',
     covered: 'Incoming orders cover the shortages on this list.',
@@ -35,7 +36,8 @@ const messages = {
     emptyFilter: 'There are no orders in this state.', reservation: 'Open source reservation',
     error: 'The operation could not be completed.', failed: 'This transfer is still pending and can be retried.',
     ordered: 'Ordered', received: 'Received here', left: 'Outstanding', receipt: 'Receipt',
-    shortages: 'The selected items no longer have shortages.', open: 'Open purchase tracking', missing: 'This tracking order is unavailable.' },
+    shortages: 'The selected items no longer have shortages.', open: 'Open purchase tracking', missing: 'This tracking order is unavailable.',
+    toShopping: 'Add shortages to the shopping list', sentShopping: 'On the shopping list' },
 };
 
 export type RestockRow = { id: string; name: string; minimum: number; available: number | null; missing: number | null;
@@ -292,6 +294,13 @@ export function RestockOrders({ rows, order, language }: { rows: RestockRow[]; o
       void client.invalidateQueries({ queryKey: ['stock-overview'] });
     },
   });
+  const shopping = useMutation({
+    mutationFn: async (items: string[]) => {
+      await flushLocal();
+      return uiCall<{ status: string; code?: string; lines: { item: string; name: string; status: string; ref?: StockRef | null }[] }>(
+        'home_restock_to_shopping', { items });
+    },
+  });
   const shortages = rows.filter(row => (row.missing ?? 0) > 0);
   const uncovered = shortages.filter(row => (row.to_order ?? row.missing ?? 0) > 0);
   const eligible = includeCovered ? shortages : uncovered;
@@ -327,6 +336,13 @@ export function RestockOrders({ rows, order, language }: { rows: RestockRow[]; o
   ];
   return <View style={styles.container}>
     {!order && shortages.length && !form ? <Button label={t.create} onPress={showForm} /> : null}
+    {!order && shortages.length && !form ? <Button label={shopping.isPending ? t.sending : t.toShopping} variant="ghost"
+      disabled={shopping.isPending} onPress={() => shopping.mutate(shortages.map(row => row.id))} /> : null}
+    {shopping.data?.status === 'done' ? shopping.data.lines.map(line => line.ref
+      ? <NavRow key={line.item} icon="cart-outline" title={line.name} subtitle={t.sentShopping}
+        onPress={() => openReference('shopping', line.ref as StockRef)} /> : null) : null}
+    {shopping.isError || (shopping.data?.status === 'failed' && shopping.data.code !== 'no_shortages') || openError === 'shopping'
+      ? <Text accessibilityRole="alert" style={styles.error}>{t.error}</Text> : null}
     {form ? <View style={styles.card}>
       <Text accessibilityRole="header" style={styles.title}>{t.selection}</Text>
       {eligible.length ? null : <Text style={styles.detail}>{t.covered}</Text>}
