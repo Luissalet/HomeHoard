@@ -71,6 +71,7 @@ The HomeHoard server (`python bridge/server.py`, loopback only, `127.0.0.1:5196`
 - In a reservation, mark the whole allocation as picked or enter a partial quantity. Picked quantities remain recorded when you reopen or update the collection.
 
 - **Update reservation** rechecks an open collection and allocates newly available stock. Existing allocations on other collections stay assigned to them.
+- **Reopen reservation** restores a finished list under the same address, keeps its picked quantities and reserves the stock available now.
 
 - A plan sent through `reserve_inventory` opens as a saved packing list with the reserved quantity, shortages and links to the stock items. Finishing the list releases its reservation.
 - Compare requested quantities with recorded stock (`home_check_list`): repeated ids are combined and shortages are shown with full locations. The check reads one snapshot and changes nothing.

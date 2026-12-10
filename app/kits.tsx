@@ -193,12 +193,16 @@ export default function KitsScreen() {
       setReservation(result.progress.reservation ?? null);
     });
   };
-  const refreshReservation = () => run(async () => {
+  const refreshReservation = (reopen = false) => run(async () => {
     if (!collectionId) return;
-    const result = await refreshPackingReservation(collectionId);
+    const result = await refreshPackingReservation(collectionId, reopen);
     setReservation(result.progress.reservation ?? null);
+    if (reopen) {
+      setFinishedAt(null);
+      void qc.invalidateQueries({ queryKey: ['reservation-history'] });
+    }
     await saved.refetch();
-    toast(english ? 'Reservation updated' : 'Reserva actualizada');
+    toast(reopen ? (english ? 'Reservation reopened' : 'Reserva reabierta') : (english ? 'Reservation updated' : 'Reserva actualizada'));
   });
   const finishCollection = () => run(async () => {
     if (!collectionId) return;
@@ -302,9 +306,9 @@ export default function KitsScreen() {
         </View>;
       })}
       {finishedAt === null ? <View style={styles.actions}>
-        <Action label={english ? 'Update reservation' : 'Actualizar reserva'} primary disabled={busy} onPress={refreshReservation} />
+        <Action label={english ? 'Update reservation' : 'Actualizar reserva'} primary disabled={busy} onPress={() => refreshReservation()} />
         <Action label={english ? 'Finish and release stock' : 'Terminar y liberar existencias'} disabled={busy} onPress={finishCollection} />
-      </View> : null}
+      </View> : <Action label={english ? 'Reopen reservation' : 'Reabrir reserva'} primary disabled={busy} onPress={() => refreshReservation(true)} />}
     </View> : null}
     <View style={[styles.columns, width >= 850 && styles.wide]}>
       <View style={[styles.saved, width >= 850 && {width: 245}]}>

@@ -664,10 +664,18 @@ def t_pick_reservation(ctx: Ctx, args: dict) -> dict:
         return {"progress": progress, "result": _stock_ref("collection", progress)}
 
 
-def t_refresh_reservation(ctx: Ctx, args: dict) -> dict:
+def t_refresh_reservation(ctx: Ctx, args: dict, *, reopen: bool = False) -> dict:
     collection_id = _arg(args, "collection", str, required=True)
     with ctx.store.lock:
-        progress = _open_reservation(ctx, collection_id)
+        if reopen:
+            collection_id = _home_ref_id({"uri": collection_id}, "collection") or collection_id
+            progress = ctx.store.get("packing_progress", collection_id)
+            if not progress or not progress.get("reservation"):
+                raise ToolError("not_found", "La reserva ya no está disponible.")
+            if progress.get("deleted_at") is None:
+                return {"progress": progress, "result": _stock_ref("collection", progress)}
+        else:
+            progress = _open_reservation(ctx, collection_id)
         receipt = ctx.store.get("family_deliveries", collection_id)
         if not receipt or receipt["operation"] != "reserve_inventory":
             raise ToolError("not_found", "No se encuentra el plan original de la reserva.")
@@ -675,8 +683,9 @@ def t_refresh_reservation(ctx: Ctx, args: dict) -> dict:
         location = _handoff_place(ctx, original["location"])
         lines, booked, _ = _reserve_parts(ctx, original["parts"], location, exclude=collection_id)
         reservation = {**progress["reservation"], "place": _location_ref(ctx, location), "place_name": location["path"], "lines": lines}
-        if reservation != progress["reservation"] or booked != progress["reservations"]:
-            progress = ctx.store.put("packing_progress", {**progress, "reservation": reservation, "reservations": booked})
+        if reopen or reservation != progress["reservation"] or booked != progress["reservations"]:
+            progress = ctx.store.put("packing_progress", {**progress, "reservation": reservation, "reservations": booked,
+                                                          "deleted_at": None})
         return {"progress": progress, "result": _stock_ref("collection", progress)}
 
 
@@ -2411,6 +2420,9 @@ TOOLS: list[Tool] = [
          _handoff_schema(_obj({"shipment": HREF, "lines": {"type": "array", "items": DELIVERY_LINE},
              "received_at": S("Reception time in ISO 8601"), "place": HREF, "label": S("Package name")},
              ("shipment", "lines", "received_at", "place"))), False, t_receive_delivery),
+    Tool("home_reopen_reservation", _d("Reopen a finished reservation with its picked quantities and the stock currently available.",
+         synonyms="reabrir reserva, continuar recogida"), _obj({"collection": S("Reservation ID or family address")}, ("collection",)),
+         False, lambda ctx, args: t_refresh_reservation(ctx, args, reopen=True)),
     Tool("home_reservation_status", _d("Read the current reservation or list recently finished reservations.",
          "Finished reservations keep their picked quantities, closure date and collection address.",
          "estado y fecha de reserva, reservas terminadas"), _obj({"collection": S("Collection ID or family URI"),

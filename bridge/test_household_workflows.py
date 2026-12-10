@@ -116,6 +116,30 @@ class HouseholdWorkflowsTest(unittest.TestCase):
             fresh = tools.call(app.ctx, "reserve_inventory", {**request, "request_id": "reservation-reuse"})
             self.assertEqual(fresh["details"]["lines"][0]["reserved"], 1)
 
+    def test_reopen_reservation_keeps_its_address_and_picks_and_rechecks_available_stock(self):
+        with tempdir() as tmp:
+            app, *_ = make_app(tmp, mirror=False)
+            app.store.merge(sample_records())
+            plan = stock_ref("plan", "reopen-demo", app="dantzig")
+            request = handoff("first", plan, {"plan": plan, "location": stock_ref("container", "redbox"),
+                "parts": [{"line_id": "torch", "part_ref": stock_ref("item", "torch"), "quantity": 1, "unit": "ud"}]})
+            previous = tools.call(app.ctx, "reserve_inventory", request)
+            uri = previous["result"]["uri"]
+            collection = uri.rsplit("/", 1)[-1]
+            tools.call(app.ctx, "home_pick_reservation", {"collection": collection, "item": "torch", "line_index": 0, "quantity": 0.5})
+            tools.call(app.ctx, "home_packing_progress", {"collection": collection, "action": "clear"})
+            tools.call(app.ctx, "reserve_inventory", {**request, "request_id": "other"})
+            args = {"collection": uri}
+            reopened = tools.call(app.ctx, "home_reopen_reservation", args)
+            self.assertEqual(reopened, tools.call(app.ctx, "home_reopen_reservation", args))
+            self.assertEqual(reopened["result"]["uri"], uri)
+            self.assertEqual(tools.call(app.ctx, "home_reservation_status", args)["status"], "active")
+            self.assertEqual(tools.call(app.ctx, "home_reservation_status", {})["history"], [])
+            reservation = reopened["progress"]["reservation"]
+            self.assertEqual(reservation["picks"]["0"]["torch"]["quantity"], 0.5)
+            self.assertEqual((reservation["lines"][0]["reserved"], reservation["lines"][0]["missing"]), (0, 1))
+            self.assertEqual(tools.call(app.ctx, "reserve_inventory", request), previous)
+
     def test_delivery_line_links_distinguish_two_lines_for_the_same_item(self):
         with tempdir() as tmp:
             app, *_ = make_app(tmp, mirror=False)
