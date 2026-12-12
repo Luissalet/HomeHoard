@@ -54,6 +54,15 @@ class ServerHttpTest(unittest.TestCase):
             status, body = post(url, fixture(), {"Origin": "http://evil.example"})
             self.assertEqual(status, 403)
 
+    def test_house3d_stock_map(self):
+        with Running(self.app) as base:
+            self.app.store.merge(sample_records())
+            status, _, raw = get(base + "/api/house3d/stock?item=torch")
+            self.assertEqual(status, 200)
+            result = json.loads(raw)
+            self.assertEqual(result["map3d"]["totals"]["movable"], 1)
+            self.assertEqual(result["locations"][0]["point"]["floor_id"], "floor")
+
     def test_home_state_sync_version_and_photos(self):
         with Running(self.app) as base:
             _, _, raw = get(base + "/api/health")

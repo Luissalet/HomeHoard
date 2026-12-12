@@ -433,6 +433,9 @@ def make_handler(app: App) -> type[BaseHTTPRequestHandler]:
                 elif path == "/api/house3d/scene":
                     home = (parse_qs(url.query).get("home") or [""])[0]
                     self._json(200, T.call(app.ctx, "home_3d_scene", {"detail": True, **({"home": home} if home else {})}))
+                elif path == "/api/house3d/stock":
+                    item = (parse_qs(url.query).get("item") or [""])[0]
+                    self._json(200, T.call(app.ctx, "home_stock_locations", {"item": item, "map3d": True}))
                 elif path == "/api/house3d/locate":
                     q = parse_qs(url.query)
                     query = (q.get("q") or q.get("query") or q.get("item") or [""])[0]

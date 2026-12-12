@@ -117,6 +117,21 @@ html.embed .brand { display: none; }
 .label.item.overdue { border-color: var(--danger); }
 .label.item.due { border-color: var(--warn); }
 .label.item.found { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.label.item.stock-pin { background: none; padding: 0; border: 0; pointer-events: auto; z-index: 1; }
+.stock-pin button { background: var(--surface); color: var(--accent); border-color: var(--accent); min-height: 34px;
+  padding: 0 10px; max-width: 42vw; overflow: hidden; text-overflow: ellipsis; box-shadow: var(--shadow); }
+.stock-pin.current button, .stock-pin button:hover { color: var(--accent-ink); background: var(--accent); }
+.stock-open #card:not([hidden]) { display: flex; flex-direction: column; }
+.stock-open #card > :not(.stock-list) { flex-shrink: 0; }
+#card .stock-list { min-height: 100px; overflow-y: auto; overscroll-behavior: contain; }
+.stock-total { color: var(--accent); font-weight: 600; margin-top: 10px; font-size: 15px; }
+#card .stock-list li { padding: 4px 0; }
+#card .stock-list li > * { width: 100%; padding: 8px; overflow-wrap: anywhere; line-height: 1.4; }
+#card .stock-list button:hover, #card .stock-list [aria-pressed=true] { background: var(--hover); }
+#card .stock-list [aria-pressed=true] { box-shadow: inset 3px 0 var(--accent); }
+#card .stock-list strong { display: block; color: var(--accent); font-size: 13px; font-weight: 600; }
+#card .stock-list span { display: block; color: var(--muted); font-size: 12px; }
+#card .stock-help { margin: 10px 0 0; font-size: 12px; }
 .label.alert { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font-size: 12.5px; font-weight: 800; color: #fff;
   background: #d8432f; box-shadow: 0 0 0 2px var(--bg); transform: translate(-50%, -100%); margin-top: -4px; }
 .label.alert.due { background: #c9992e; }
@@ -141,6 +156,12 @@ html.embed .brand { display: none; }
 #empty p { color: var(--muted); max-width: 460px; line-height: 1.5; margin: 4px 0 14px; }
 
 @media (max-width: 720px) {
+  .stock-open #card { box-shadow: none; max-height: 46vh; }
+  .stock-open #card .kind, .stock-open #card .stock-help { display: none; }
+  .stock-open #card p { font-size: 12px; margin-bottom: 4px; }
+  .stock-open #card .stock-total { margin-top: 3px; }
+  .stock-open #card .stock-list li > * { padding-block: 4px; }
+  .stock-pin button, #card .actions button { min-height: 40px; }
   #card { top: auto; bottom: 56px; right: 8px; left: 8px; width: auto; max-height: 44vh; }
   #hint { display: none; }
   #alerts { bottom: 8px; }

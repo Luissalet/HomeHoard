@@ -22,6 +22,7 @@ The HomeHoard server (`python bridge/server.py`, loopback only, `127.0.0.1:5196`
 - An empty first launch; a sample home loads only when you select it.
 
 **Plan and 3D**
+- Select an object in **Casa 3D** and choose **Existencias en el plano**. Numbered markers show movable stock. The list includes reserved and loaned quantities and records outside the open plan. Select a location to focus it, or **Ver conjunto** to see the group again. To move part of the stock, open the selected record and choose **Existencias por ubicación**. Only records for the same material and unit are grouped.
 - Editable SVG floor plan with rooms and furniture: zoom, drag, corner resizing, grid snapping.
 - In the computer’s web app, open **Plano → Casa 3D** or go to `/casa3d`. Walk through or orbit the saved floor plan, find objects, open their records, edit doors and windows, and download a GLB. `home_3d_locate` returns the camera position and a link that opens the view focused on the object. `home_3d_export` saves GLB or OBJ and can send an OBJ to Vulcan's Hoard through the Hub.
 

@@ -37,10 +37,23 @@ Use `Authorization: Bearer <token>` for `POST /api/agent/call` and `GET /api/fam
 | `GET /casa3d` | browser viewer. `?objeto=<id>` focuses an item and `?embed=1` opens the embedded view |
 | `GET /api/house3d/scene` | full geometry, optionally for `?home=<id or name>` |
 | `GET /api/house3d/locate` | search by `q` or item ID and return matches with camera positions and links |
+| `GET /api/house3d/stock?item=<id>` | return the same stock group, totals and 3D locations as `home_stock_locations(item, map3d=true)` |
 | `GET /api/house3d/export.glb`, `GET /api/house3d/export.obj` | download the model. Optional query fields are `home`, `items` and `scale` (OBJ only) |
 | `POST /api/house3d/export` | save a model under the data directory. Accepts the same arguments as `home_3d_export` |
 | `GET /api/house3d/vulcan` | whether Vulcan's Hoard can accept an export through the Hub |
 | `POST /api/house3d/openings` | read or edit doors, windows and wall settings. Accepts the same arguments as `home_plan_openings` |
+
+Stock groups use the material source and unit, so matching names alone never
+merge quantities. `map3d.totals` covers all matching records including those
+outside the open home. Each of `quantity`, `movable`, `reserved` and `loaned`
+is null when its sum is unknown. Use `locations[].movable` when choosing how
+much to transfer from an individual record.
+
+`map3d.url` opens the group in Casa 3D. Each location has a `point` with
+its floor, scene coordinates and a URL focusing that record within the group.
+`automatic` marks a room or cabinet positioned by the layout engine. A null
+point means that the record is outside the current plan. The links show the
+current stock when opened.
 
 ## Agent
 

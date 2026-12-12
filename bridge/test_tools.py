@@ -33,6 +33,29 @@ class ToolsTest(unittest.TestCase):
                                      "maintenance_list", "maintenance_templates", "home_3d_scene", "home_3d_locate",
                                      "ha_list_entities", "ha_get_state", "family_delivery_get", "home_delivery_transport", "home_deliveries", "home_purchase_choices", "home_purchase_balance", "home_purchase_documents", "home_purchase_reconciliations", "home_stock_locations", "home_restock_orders", "home_restock_source_receipts", "home_reservation_restock", "home_reservation_alternatives", "home_reservation_rooms", "home_stock_overview", "home_reservation_status"})
 
+    def test_stock_map_respects_units_source_and_off_plan_items(self):
+        torch = self.app.store.get("items", "torch")
+        source = T.address("item", "torch")
+        self.app.store.merge({"items": [
+            {**torch, "id": "different", "quantity": 8},
+            {**torch, "id": "litres", "stock_source": source, "stock_unit": "l", "quantity": 9},
+            {**torch, "id": "missing", "stock_source": source, "stock_unit": "ud", "quantity": 2,
+             "room_id": None, "container_id": None},
+        ]})
+        ordinary = self.call("home_stock_locations", item="torch")
+        self.assertNotIn("map3d", ordinary)
+        self.assertNotIn("point", ordinary["locations"][0])
+        self.call("home_loans", action="lend", loan="loan-demo", item="torch", borrower="Demo", quantity=1)
+        data = self.call("home_stock_locations", item="torch", map3d=True)
+        self.assertEqual([row["id"] for row in data["locations"]], ["torch", "missing"])
+        self.assertEqual(data["map3d"]["totals"], {"quantity": 3, "loaned": 1, "movable": 2, "reserved": 0})
+        self.assertEqual((data["map3d"]["located"], data["map3d"]["outside"]), (1, 1))
+        self.assertIsNone(data["locations"][1]["point"])
+        point = data["locations"][0]["point"]
+        self.assertTrue(point["url"].endswith("/casa3d?material=torch&objeto=torch"))
+        self.assertTrue(point["automatic"])
+        self.assertEqual(point["position"], self.call("home_3d_locate", query="torch")["best"]["position"])
+
     def test_existing_tools_read_the_live_home(self):
         found = self.call("home_find_item", query="¿Dónde está la linterna phillips?")
         self.assertEqual(found["status"], "found")

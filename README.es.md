@@ -22,6 +22,7 @@ El servidor de HomeHoard (`python bridge/server.py`, solo en loopback, `127.0.0.
 - Primer arranque vacío; la casa de ejemplo solo se carga si la eliges.
 
 **Plano y 3D**
+- En **Casa 3D**, selecciona un objeto y pulsa **Existencias en el plano**. Los puntos numerados muestran la cantidad disponible para trasladar. La lista separa las reservas y préstamos e incluye las fichas fuera del plano. Pulsa una ubicación para acercarte o **Ver conjunto** para volver al grupo. Para mover una parte abre la ficha elegida y entra en **Existencias por ubicación**. Solo se agrupan fichas del mismo material y unidad.
 - Plano SVG editable con habitaciones y muebles: zoom, arrastre, redimensionado por esquinas y ajuste a cuadrícula.
 - En la web del ordenador, abre **Plano → Casa 3D** o entra en `/casa3d`. Puedes recorrer el plano guardado o girar a su alrededor, buscar objetos, abrir sus fichas, editar puertas y ventanas y descargar un GLB. `home_3d_locate` devuelve la posición de la cámara y un enlace que abre la vista centrada en el objeto. `home_3d_export` guarda GLB u OBJ y puede enviar un OBJ a Vulcan's Hoard a través del Hub.
 

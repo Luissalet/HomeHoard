@@ -25,6 +25,8 @@ async function api(path, body) {
 const canvas = $('view');
 const labelsEl = $('labels');
 const state = { data: null, version: null, mode: 'orbit', walls: 'cut', tags: false, floor: null, edit: null, selected: null, hovered: null, found: null };
+let stock = null, stockRequest = 0;
+const stockRows = new Map();
 const STATUS_COLOR = { ok: 0x3d8fd6, due: 0xd4a843, overdue: 0xd8432f };
 const FURNITURE_COLOR = { fridge: 0xcfd6d8, box: 0xb9995f, shelf: 0x96693f, wardrobe: 0x8e6238, closet: 0x8e6238, chest: 0x7d5a38, nightstand: 0xa57a4c };
 const KIND_LABEL = { wardrobe: 'Armario', dresser: 'Cómoda', drawer: 'Cajón', shelf: 'Estantería', cabinet: 'Alacena', box: 'Caja', fridge: 'Nevera',
@@ -69,9 +71,11 @@ function frameAll(instant) {
   if (!b) return;
   orbitGoal.target.set((b.min.x + b.max.x) / 2, b.min.y + 0.3, (b.min.z + b.max.z) / 2);
   const sphere = 0.5 * Math.hypot(b.max.x - b.min.x, b.max.z - b.min.z, b.max.y - b.min.y);
-  const aspect = Math.max(0.4, canvas.clientWidth / Math.max(1, canvas.clientHeight));
+  const aspect = canvas.clientWidth / Math.max(1, canvas.clientHeight);
   const half = THREE.MathUtils.degToRad(ORBIT_FOV / 2);
-  orbitGoal.radius = Math.min(Math.max(sphere / Math.sin(Math.min(half, Math.atan(Math.tan(half) * aspect))) * 0.9, 5), 140);
+  const fraction = stock ? availableStockView().span : Math.min(1, Math.max(0.4, aspect));
+  const fit = Math.atan(Math.tan(half) * fraction);
+  orbitGoal.radius = Math.min(Math.max(sphere / Math.sin(fit) * (stock ? 1 : 0.9), 5), 140);
   orbitGoal.theta = 0.5;
   orbitGoal.phi = 0.8;
   if (instant) copyOrbit(orbit, orbitGoal);
@@ -273,7 +277,7 @@ function buildWorld(data) {
       const due = data.items.filter((i) => i.room_id === room.id && i.status === 'overdue').length + (room.status === 'overdue' ? 1 : 0);
       addLabel('room', `<b>${esc(room.name)}</b><span>${room.items === 1 ? '1 objeto' : room.items + ' objetos'}${due ? ` · <span class="warn">${due} vencida${due > 1 ? 's' : ''}</span>` : ''}</span>`,
         new THREE.Vector3(room.center[0], floor.elevation + 0.02, room.center[2]),
-        () => floorShown(floor.id) && !state.edit, () => select('room', room.id, true))
+        () => floorShown(floor.id) && !state.edit && !stock, () => select('room', room.id, true))
         .walkPos = new THREE.Vector3(room.center[0], floor.elevation + 2.15, room.center[2]);
     }
     for (const wall of floor.walls) {
@@ -345,12 +349,13 @@ function buildWorld(data) {
     const anchor = new THREE.Vector3(item.position[0], item.position[1] + 0.36, item.position[2]);
     const entry = { item, floor, group, head: headMesh, pulse, anchor };
     itemsById.set(item.id, entry);
-    addLabel('item ' + item.status, esc(item.name), anchor, () => floorShown(item.floor_id) && (state.tags || state.hovered?.id === item.id
+    addLabel('item ' + item.status, esc(item.name), anchor, () => !stock && floorShown(item.floor_id) && (state.tags || state.hovered?.id === item.id
       || (state.selected?.kind === 'item' && state.selected.id === item.id)) && state.found !== item.id);
-    addLabel('item found', esc(item.name), anchor, () => floorShown(item.floor_id) && state.found === item.id);
+    entry.tag = addLabel('item found', esc(item.name), anchor,
+      () => floorShown(item.floor_id) && (stockRows.has(item.id) || state.found === item.id)).el;
     if (item.status !== 'ok') {
       addLabel('alert' + (item.status === 'due' ? ' due' : ''), '!', anchor,
-        () => floorShown(item.floor_id) && !state.tags && state.hovered?.id !== item.id && state.found !== item.id
+        () => !stock && floorShown(item.floor_id) && !state.tags && state.hovered?.id !== item.id && state.found !== item.id
           && !(state.selected?.kind === 'item' && state.selected.id === item.id));
     }
   }
@@ -444,6 +449,7 @@ function showCard(inner) {
 function renderCard() {
   const sel = state.selected, d = state.data;
   if (!sel) { $('card').hidden = true; return; }
+  if (stock) return renderStock(sel.kind === 'item' ? sel.id : null);
   if (sel.kind === 'item') {
     const e = itemsById.get(sel.id);
     if (!e) return select(null);
@@ -451,7 +457,9 @@ function renderCard() {
     showCard(`<div class="kind">Objeto</div><h2>${esc(i.name)}${i.quantity > 1 ? ` × ${i.quantity}` : ''}</h2><div class="where">${esc(i.location)}</div>`
       + (i.photo ? `<img src="${esc(i.photo)}" alt="">` : '') + (i.note ? `<p>${esc(i.note)}</p>` : '')
       + (i.tasks.length ? `<h3>Mantenimiento</h3><ul>${taskRows(i.tasks)}</ul>` : '')
-      + `<div class="actions"><button class="primary" type="button" data-open="/item/${esc(i.id)}">Abrir ficha</button><button type="button" data-go="${esc(i.id)}">Llevarme hasta él</button></div>`);
+      + `<div class="actions"><button class="primary" type="button" data-open="/item/${esc(i.id)}">Abrir ficha</button><button type="button" data-go="${esc(i.id)}">Llevarme hasta él</button>`
+      + '<button type="button" id="stock-map">Existencias en el plano</button></div>');
+    $('stock-map').onclick = () => openStock(i.id);
   } else if (sel.kind === 'container') {
     const e = furnitureById.get(sel.id);
     if (!e) return select(null);
@@ -499,9 +507,117 @@ function furnitureOf(containerId) {
   return item ? item.furniture_id : null;
 }
 
+// The material stays fixed when the camera moves between its stock records.
+function measureStock(value) {
+  if (value == null) return 'Sin cantidad';
+  return Number(value).toLocaleString('es-ES', { maximumFractionDigits: 12 }) + ' ' + (stock.unit || 'ud');
+}
+
+function availableStockView() {
+  const w = canvas.clientWidth || 1, h = canvas.clientHeight || 1;
+  const box = $('card').getBoundingClientRect();
+  const top = $('bar').getBoundingClientRect().bottom;
+  const narrow = window.matchMedia('(max-width: 720px)').matches;
+  const right = narrow ? w : box.left, bottom = narrow ? box.top : h;
+  return { x: (w - right) / 2, y: (h - top - bottom) / 2,
+    span: Math.max(0.2, Math.min(right, bottom - top) / h) };
+}
+
+function centerStockView() {
+  if (!stock) return;
+  const { x, y } = availableStockView();
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  if (w && h) camera.setViewOffset(w, h, x, y, w, h);
+}
+
+function installStock(report) {
+  for (const id of stockRows.keys()) {
+    const entry = itemsById.get(id);
+    if (entry) {
+      entry.tag.textContent = entry.item.name;
+      entry.tag.classList.remove('stock-pin', 'current');
+    }
+  }
+  stockRows.clear();
+  stock = report;
+  root.classList.toggle('stock-open', !!stock);
+  if (!stock) {
+    camera.clearViewOffset();
+    return;
+  }
+  $('toast').hidden = true;
+  stock.locations.forEach((row, index) => {
+    const entry = itemsById.get(row.id);
+    if (!row.point || !entry) return;
+    stockRows.set(row.id, row);
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.tabIndex = -1; // The card provides keyboard access outside the decorative label layer.
+    button.textContent = `${index + 1} · ${measureStock(row.movable)}`;
+    button.title = row.location;
+    button.setAttribute('aria-label', `Ir a ${row.location}, disponible ${measureStock(row.movable)}`);
+    button.onclick = () => focusItem(row.id);
+    entry.tag.classList.add('stock-pin');
+    entry.tag.replaceChildren(button);
+  });
+}
+
+function stockOverview() {
+  setMode('orbit');
+  select('stock', stock.item_id);
+  setFloor(null);
+}
+
+async function openStock(id, target) {
+  const seq = ++stockRequest;
+  try {
+    const report = await api('/api/house3d/stock?item=' + encodeURIComponent(id));
+    if (seq !== stockRequest) return;
+    installStock(report);
+    if (target && stockRows.has(target)) await focusItem(target);
+    else stockOverview();
+  } catch (error) {
+    if (seq === stockRequest) toast(error.message, true);
+  }
+}
+
+function renderStock(current) {
+  const { totals, outside } = stock.map3d;
+  const available = amount => amount == null ? 'Disponibilidad desconocida'
+    : `${esc(measureStock(amount))} ${amount === 1 ? 'disponible' : 'disponibles'}`;
+  const describe = row => [`${esc(measureStock(row.quantity))} en total`,
+    row.reserved ? `${esc(measureStock(row.reserved))} en reserva` : '',
+    row.loaned ? `${esc(measureStock(row.loaned))} en préstamo` : ''].filter(Boolean).join(' · ');
+  const rows = stock.locations.map((row, index) => {
+    const placed = stockRows.has(row.id);
+    if (placed) itemsById.get(row.id).tag.classList.toggle('current', row.id === current);
+    const detail = !placed ? 'Fuera del plano' : row.point.automatic ? 'Posición aproximada' : '';
+    const text = `<b>${index + 1} · ${esc(row.location || 'Sin ubicación')}</b>`
+      + `<strong>${available(row.movable)}</strong>`
+      + `<span>${describe(row)}${detail ? ' · ' + detail : ''}</span>`;
+    return `<li>${placed ? `<button type="button" data-go="${esc(row.id)}" aria-pressed="${row.id === current}">${text}</button>`
+      : `<div>${text}</div>`}</li>`;
+  }).join('');
+  const item = current || stock.item_id;
+  showCard(`<div class="kind">Existencias en el plano</div><h2>${esc(stock.name)}</h2>`
+    + `<div class="stock-total">${available(totals.movable)}</div><p>${describe(totals)}</p>`
+    + (outside ? `<p>Fuera del plano · ${outside} de ${stock.locations.length} fichas incluidas en el total.</p>` : '')
+    + `<ul class="stock-list">${rows}</ul><div class="actions">`
+    + `<button type="button" data-open="/item/${esc(item)}">Abrir ficha</button>`
+    + '<button type="button" id="stock-all">Ver conjunto</button></div>'
+    + '<p class="stock-help">Para mover una parte, abre la ficha y elige «Existencias por ubicación».</p>');
+  $('stock-all').onclick = stockOverview;
+  $('card').scrollTop = 0;
+  const active = $('card').querySelector('[aria-pressed=true]');
+  if (active) active.scrollIntoView({ block: 'nearest' });
+  centerStockView();
+}
+
 function select(kind, id, fly) {
+  stockRequest++;
+  if (stock && kind !== 'stock' && !(kind === 'item' && stockRows.has(id))) installStock(null);
   state.selected = kind ? { kind, id } : null;
-  if (!kind || kind !== 'item') { state.found = null; setBeam(null); }
+  if (kind !== 'item' || state.found !== id) { state.found = null; setBeam(null); }
   highlight();
   renderCard();
   if (!fly || !kind) return;
@@ -549,7 +665,7 @@ async function focusItem(id, known) {
   setBeam(loc.position);
   if (state.mode === 'orbit') flyOrbit(orbitFromPose(loc.camera.position, loc.camera.target));
   else teleport(loc.walk.position, loc.walk.target, loc.floor?.id);
-  toast(`${loc.name}: ${loc.where}`);
+  if (!stock) toast(`${loc.name}: ${loc.where}`);
 }
 
 let searchTimer = 0, searchSeq = 0, lastMatches = [];
@@ -883,6 +999,12 @@ $('empty-link').addEventListener('click', (e) => { if (EMBED) { e.preventDefault
 // ---------------------------------------------------------------------------- datos
 async function reload() {
   const data = await api('/api/house3d/scene');
+  const previous = stock;
+  if (previous) {
+    const report = await api('/api/house3d/stock?item=' + encodeURIComponent(previous.item_id))
+      .catch(() => null);
+    if (stock === previous) installStock(report);
+  }
   state.data = data;
   $('home-name').textContent = data.home?.name || 'Casa en 3D';
   document.title = `${data.home?.name || 'HomeHoard'} · Casa en 3D`;
@@ -890,9 +1012,12 @@ async function reload() {
   if (data.empty) $('empty-text').textContent = (data.message || '') + ' Dibuja las habitaciones en el plano y aquí aparecerán levantadas, con sus muebles y objetos.';
   if (state.floor && !data.floors.some((f) => f.id === state.floor)) state.floor = null;
   buildWorld(data);
-  if (state.selected && state.selected.kind !== 'alerts') {
+  if (stock) installStock(stock);
+  if (state.selected?.kind === 'stock' && !stock) state.selected = null;
+  if (state.selected && !['alerts', 'stock'].includes(state.selected.kind)) {
     const maps = { item: itemsById, container: furnitureById, room: roomsById, opening: openingsById };
-    if (!maps[state.selected.kind]?.has(state.selected.id)) state.selected = null;
+    if (stock && !stockRows.has(state.selected.id)) state.selected = { kind: 'stock', id: stock.item_id };
+    else if (!maps[state.selected.kind]?.has(state.selected.id)) state.selected = null;
   }
   if (state.found && itemsById.has(state.found)) setBeam(itemsById.get(state.found).item.position); else state.found = null;
   highlight();
@@ -915,6 +1040,7 @@ function resize() {
   renderer.setSize(w, h, false);
   camera.aspect = w / Math.max(h, 1);
   camera.updateProjectionMatrix();
+  centerStockView();
 }
 window.addEventListener('resize', resize);
 
@@ -989,7 +1115,8 @@ async function start() {
     api('/api/house3d/vulcan').then((v) => { $('vulcan').hidden = !v.available; }).catch(() => {});
     const wanted = params.get('objeto') || params.get('buscar');
     if (params.get('modo') === 'paseo' && !data.empty) enterWalk();
-    if (wanted && !data.empty) { $('search').value = params.get('buscar') || ''; await focusItem(wanted); }
+    if (params.get('material')) await openStock(params.get('material'), wanted);
+    else if (wanted && !data.empty) { $('search').value = params.get('buscar') || ''; await focusItem(wanted); }
   } catch (e) {
     $('empty').hidden = false;
     $('empty').querySelector('h1').textContent = 'Sin conexión con el ordenador';

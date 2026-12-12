@@ -480,6 +480,35 @@ def _movable_stock(row: dict, loaned: dict, reserved: dict) -> Optional[Decimal]
     return max(Decimal(0), Decimal(str(quantity)) - loaned.get(key, 0) - reserved.get(key, Decimal(0)))
 
 
+def _stock_map(ctx: Ctx, item_id: str, stocks: list[dict]) -> dict:
+    """Project the stock snapshot onto the open 3D home without inventing measured positions."""
+    scene = scene_of(ctx)
+    points = {i["id"]: i for i in scene["items"]}
+    rooms = {r["id"]: r for floor in scene["floors"] for r in floor["rooms"]}
+    furniture = {f["id"]: f for floor in scene["floors"] for f in floor["furniture"]}
+    url = scene["url"] + "?material=" + quote(item_id, safe="")
+    located = 0
+    for row in stocks:
+        point = points.get(row["id"])
+        row["point"] = None
+        if not point:
+            continue
+        room = rooms[point["room_id"]]
+        cabinet = furniture.get(point["furniture_id"])
+        automatic = not room["placed"] or bool(row["container_id"] and not (cabinet and cabinet["placed"]))
+        row["point"] = {
+            "floor_id": point["floor_id"], "position": point["position"], "automatic": automatic,
+            "url": url + "&objeto=" + quote(row["id"], safe=""),
+        }
+        located += 1
+    totals = {}
+    for key in ("quantity", "movable", "loaned", "reserved"):
+        amounts = [row[key] for row in stocks]
+        totals[key] = (_stock_number(sum(Decimal(str(value)) for value in amounts))
+                       if all(_amount(value) for value in amounts) else None)
+    return {"url": url, "located": located, "outside": len(stocks) - located, "totals": totals}
+
+
 def t_stock_locations(ctx: Ctx, args: dict) -> dict:
     with ctx.store.lock:
         item = _resolve_item(ctx, _arg(args, "item", str, required=True))
@@ -495,7 +524,10 @@ def t_stock_locations(ctx: Ctx, args: dict) -> dict:
                            "loaned": loaned.get(row["id"], 0), "reserved": _stock_number(reserved.get(row["id"], Decimal(0))),
                            "movable": _stock_number(movable) if movable is not None else None})
         stocks.sort(key=lambda row: (row["id"] != item["id"], MT.fold(row["location"]), row["id"]))
-        return {"item_id": item["id"], "name": item["name"], "unit": item.get("stock_unit"), "locations": stocks}
+        result = {"item_id": item["id"], "name": item["name"], "unit": item.get("stock_unit"), "locations": stocks}
+        if _arg(args, "map3d", bool, False):
+            result["map3d"] = _stock_map(ctx, item["id"], stocks)
+        return result
 
 
 def t_transfer_stock(ctx: Ctx, args: dict) -> dict:
@@ -2932,8 +2964,11 @@ TOOLS: list[Tool] = [
     Tool("family_delivery_get", _d("Look up the committed receipt for a family request.",
          synonyms="justificante, entrega anterior"), _obj({"request_id": S("Family request ID")}, ("request_id",)),
          True, t_family_delivery_get),
-    Tool("home_stock_locations", _d("Find each stock record of the same material and unit.",
-         synonyms="existencias por ubicación, sitios del mismo material"), _obj({"item": S("Item ID or name")}, ("item",)),
+    Tool("home_stock_locations", _d("Find each stock record of the same material and unit, optionally on the 3D plan.",
+         "With map3d, totals include off-plan records. Each point has a camera link. A null point means outside the "
+         "open home. Automatic placements are approximate. Null totals mean incomplete quantities.",
+         synonyms="existencias por ubicación, sitios del mismo material, mapa de existencias en 3D"),
+         _obj({"item": S("Item ID or name"), "map3d": B("Include stock totals and positions on the open house plan.")}, ("item",)),
          True, t_stock_locations),
     Tool("home_transfer_stock", _d("Move part of the stock to another room or container.",
          "Keep the source record. A repeat with the same request ID returns the same committed references.",

@@ -920,6 +920,8 @@ class HouseholdWorkflowsTest(unittest.TestCase):
             args = handoff("hold", plan, {"plan": plan, "location": stock_ref("room", "storage"), "parts": [
                 {"line_id": "torch", "part_ref": stock_ref("item", "torch"), "quantity": 2.25, "unit": "m"}]})
             tools.call(app.ctx, "reserve_inventory", args)
+            before = tools.call(app.ctx, "home_stock_locations", {"item": "torch", "map3d": True})
+            self.assertEqual(before["map3d"]["totals"], {"quantity": 4.5, "loaned": 0, "movable": 2.25, "reserved": 2.25})
             move = {"item": "torch", "location": "bath", "quantity": 2.5, "request_id": "move-stock"}
             self.assertEqual(tools.call(app.ctx, "home_transfer_stock", move), {"status": "insufficient", "movable": 2.25})
             move["quantity"] = 1.75
@@ -927,6 +929,10 @@ class HouseholdWorkflowsTest(unittest.TestCase):
             self.assertEqual(result["status"], "done")
             self.assertEqual(tools.call(app.ctx, "home_transfer_stock", move), result)
             destination = result["destination"]["uri"].rsplit("/", 1)[-1]
+            mapped = tools.call(app.ctx, "home_stock_locations", {"item": destination, "map3d": True})
+            self.assertEqual(mapped["map3d"]["totals"], before["map3d"]["totals"])
+            self.assertEqual(mapped["map3d"]["located"], 2)
+            self.assertTrue(mapped["locations"][1]["point"]["url"].endswith(f"?material={destination}&objeto=torch"))
             places = tools.call(app.ctx, "home_stock_locations", {"item": destination})["locations"]
             self.assertEqual([(row["id"], row["quantity"], row["movable"]) for row in places],
                              [(destination, 1.75, 1.75), ("torch", 2.75, 0.5)])
