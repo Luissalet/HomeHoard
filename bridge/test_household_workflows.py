@@ -38,6 +38,23 @@ class HouseholdWorkflowsTest(unittest.TestCase):
             app.ctx.family_call = lambda *_a, **_k: {"ok": False}
             self.assertTrue(tools.call(app.ctx, "home_restock_to_shopping", {})["retryable"])
 
+    def test_lines_of_one_foreign_order_stay_apart_and_add_to_the_item_of_that_name(self):
+        with tempdir() as tmp:
+            app, *_ = make_app(tmp, mirror=False)
+            app.store.merge(sample_records())
+            drawer = tools.call(app.ctx, "home_list_location", {"location": "drawer"})["location"]
+            shipment = {"uri": "hoard://hermes/shipment/s1", "locator": "receipt:a", "revision": "1"}
+            order = "hoard://cookhoard/menu-purchase/one"
+            line = lambda key, label, units: {"line_id": key, "label": label, "item": {"uri": order, "locator": "line:" + key, "revision": "1"},
+                                              "quantity": units, "unit": "ud"}
+            parcel = handoff("foreign", shipment, {"shipment": shipment, "place": {"uri": drawer["uri"], "revision": "1"},
+                             "received_at": "2026-12-16T10:00:00+01:00",
+                             "lines": [line("t", "linterna philips", 2), line("a", "Example tape", 3), line("b", "Example glue", 4)]})
+            self.assertEqual(tools.call(app.ctx, "receive_delivery_lines", parcel)["status"], "done")
+            stock = {row["name"]: row["quantity"] for row in tools.call(app.ctx, "home_list_location", {"location": "drawer"})["items"]}
+            self.assertEqual(stock, {"Linterna Philips": 2, "Example tape": 3, "Example glue": 4})
+            self.assertEqual(len(tools.call(app.ctx, "home_stock_locations", {"item": "torch"})["locations"]), 2)
+
     def test_shortages_count_the_same_material_in_every_room(self):
         with tempdir() as tmp:
             app, *_ = make_app(tmp, mirror=False)
@@ -372,7 +389,7 @@ class HouseholdWorkflowsTest(unittest.TestCase):
             sent = calls[0]
             self.assertEqual({key: sent[key] for key in ("flow_id", "scope", "project")},
                              {key: request[key] for key in ("flow_id", "scope", "project")})
-            self.assertEqual(sent["payload"]["lines"][1], {"line_id": "1", "item": part, "quantity": 1.5, "unit": "m"})
+            self.assertEqual(sent["payload"]["lines"][1], {"line_id": "1", "title": sent["payload"]["lines"][1]["title"], "item": part, "quantity": 1.5, "unit": "m"})
             fresh = tools.call(app.ctx, "home_reservation_restock", {"collection": collection})
             self.assertEqual([(line["missing"], line["on_order"], line["to_order"]) for line in fresh["items"]], [(2, 2, 0), (1.5, 1.5, 0)])
             self.assertEqual(fresh["orders"], tools.call(app.ctx, "home_restock_orders", {"collection": collection})["orders"])
@@ -852,7 +869,7 @@ class HouseholdWorkflowsTest(unittest.TestCase):
             self.assertEqual(second["result"], result)
             self.assertEqual(calls[0], calls[1])
             self.assertEqual(calls[0][:2], ("hermes", "track_purchase_lines"))
-            self.assertEqual(calls[0][2]["payload"]["lines"], [{"line_id": "torch", "item": stock_ref("item", "torch"),
+            self.assertEqual(calls[0][2]["payload"]["lines"], [{"line_id": "torch", "title": "Linterna Philips", "item": stock_ref("item", "torch"),
                                                                "quantity": 3, "unit": "unit"}])
             self.assertEqual(tools.call(app.ctx, "home_track_restock", args), second)
             self.assertEqual(len(calls), 2)

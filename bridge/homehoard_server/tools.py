@@ -398,6 +398,14 @@ def _stock_identity(item: dict) -> str:
     return item.get("stock_source") or address("item", item["id"])
 
 
+def _stocked_item(items: dict, label: str, unit: str) -> Optional[dict]:
+    """The item a delivered line adds to when its address belongs to another app: the one material with that name and unit."""
+    name = MT.fold(label)
+    found = [item for item in items.values() if name and MT.fold(item["name"]) == name
+             and _stock_unit(item.get("stock_unit") or "unit") == _stock_unit(unit)]
+    return found[0] if len({_stock_identity(item) for item in found}) == 1 else None
+
+
 def _delivery_line_ref(item: dict, receipt: str, index: int) -> dict:
     return {**item, "locator": f"delivery:{receipt}:line:{index}"}
 
@@ -428,12 +436,14 @@ def t_receive_delivery(ctx: Ctx, args: dict) -> dict:
                 line_id = _arg(line, "line_id", str, required=True)
                 quantity = _positive_quantity(line.get("quantity"))
                 unit = _arg(line, "unit", str, required=True)
-                existing = items.get(_home_ref_id(source, "item"))
-                identity = _stock_identity(existing) if existing else source["uri"]
+                label = line.get("label") or line.get("title") or ""
+                existing = items.get(_home_ref_id(source, "item")) or _stocked_item(items, label, unit)
+                # The lines of one order can share its address; the locator tells them apart.
+                identity = _stock_identity(existing) if existing else source["uri"] + (f"#{source['locator']}" if source.get("locator") else "")
                 slot = (identity, _stock_unit(unit))
                 item = slots.get(slot)
                 if item is None:
-                    name = (existing or {}).get("name") or line.get("label") or unquote(urlsplit(source["uri"]).path.rsplit("/", 1)[-1]) or source["uri"]
+                    name = (existing or {}).get("name") or label or unquote(urlsplit(source["uri"]).path.rsplit("/", 1)[-1]) or source["uri"]
                     item = {"id": str(uuid.uuid4()), "household_id": (existing or {}).get("household_id")
                             or _household(ctx),
                             "name": name, "description": None, "quantity": 0, "photo_uri": None,
@@ -1490,7 +1500,7 @@ def t_track_restock(ctx: Ctx, args: dict) -> dict:
             if not restock:
                 return _handoff_failure(args, "no_shortages")
             origin = {"uri": address("restock", key), "revision": str(ctx.now_ms())}
-            rows = [{"line_id": row["id"], "item": row["ref"], "quantity": row[amount_key], "unit": row["unit"] or "unit"}
+            rows = [{"line_id": row["id"], "title": row["name"], "item": row["ref"], "quantity": row[amount_key], "unit": row["unit"] or "unit"}
                     for row in restock]
             payload = {"lines": rows, "currency": currency, "order_ref": label}
             outgoing = {"v": 1, "request_id": request_id, "flow_id": flow_id, "origin": origin,
