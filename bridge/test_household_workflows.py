@@ -38,6 +38,21 @@ class HouseholdWorkflowsTest(unittest.TestCase):
             app.ctx.family_call = lambda *_a, **_k: {"ok": False}
             self.assertTrue(tools.call(app.ctx, "home_restock_to_shopping", {})["retryable"])
 
+    def test_shortages_count_the_same_material_in_every_room(self):
+        with tempdir() as tmp:
+            app, *_ = make_app(tmp, mirror=False)
+            app.store.merge(sample_records())
+            tools.call(app.ctx, "home_restock", {"action": "set", "item": "torch", "minimum": 4})
+            drawer = tools.call(app.ctx, "home_list_location", {"location": "drawer"})["location"]
+            torch = {"uri": "hoard://homehoard/item/torch", "revision": "1"}
+            parcel = handoff("second-room", {"uri": "hoard://hermes/shipment/s1", "locator": "receipt:a", "revision": "1"}, {
+                "shipment": {"uri": "hoard://hermes/shipment/s1", "locator": "receipt:a", "revision": "1"},
+                "place": {"uri": drawer["uri"], "revision": "1"}, "received_at": "2026-12-16T10:00:00+01:00",
+                "lines": [{"line_id": "torch", "item": torch, "quantity": 2, "unit": "unit"}]})
+            self.assertEqual(tools.call(app.ctx, "receive_delivery_lines", parcel)["status"], "done")
+            [row] = tools.call(app.ctx, "home_restock", {})["items"]
+            self.assertEqual((row["id"], row["available"], row["places"], row["missing"]), ("torch", 3, 2, 1))
+
     def test_restock_exposes_confirmed_coverage_and_orders_only_the_uncovered_amount(self):
         with tempdir() as tmp:
             app, *_ = make_app(tmp, mirror=False)

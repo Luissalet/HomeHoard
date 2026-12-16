@@ -1385,11 +1385,20 @@ def t_restock(ctx: Ctx, a: dict[str, Any], *, with_coverage: bool = True) -> dic
         levels = {row["id"]: row["minimum"] for row in ctx.store.alive("reorder_levels")}
         coverage = _restock_coverage(ctx) if with_coverage and (item or levels) else {}
         loaned = _loaned_quantities(ctx)
+        # The minimum covers the whole home: a delivery stored in another room counts too.
+        stock: dict[tuple[str, str], list] = {}
+        for row in paths["items"].values():
+            units = _available(row.get("quantity", 1), loaned.get(row["id"], 0))
+            if units is not None:
+                stock.setdefault(_stock_key(row), []).append(Decimal(str(units)))
         rows = []
         for rid in ([item["id"]] if item else levels):
             row = paths["items"].get(rid)
             if row:
                 available = _available(row.get("quantity", 1), loaned.get(rid, 0))
+                places = stock.get(_stock_key(row), [])
+                if available is not None:
+                    available = _stock_number(sum(places, Decimal(0)))
                 minimum = levels.get(rid, 0)
                 missing = _stock_number(max(Decimal(0), Decimal(minimum) - Decimal(str(available)))) if available is not None else None
                 if item or missing:
@@ -1398,7 +1407,8 @@ def t_restock(ctx: Ctx, a: dict[str, Any], *, with_coverage: bool = True) -> dic
                     uncovered = max(Decimal(0), Decimal(str(missing)) - on_order) if missing is not None else None
                     rows.append({"id": rid, "uri": address("item", rid), "ref": _stock_ref("item", row),
                                  "name": row["name"], "minimum": minimum, "unit": unit,
-                                 "available": available, "missing": missing, "on_order": _stock_number(on_order),
+                                 "available": available, "places": len([units for units in places if units > 0]),
+                                 "missing": missing, "on_order": _stock_number(on_order),
                                  "to_order": _stock_number(uncovered) if uncovered is not None else None, "location": _item_path(paths, row)})
         rows.sort(key=lambda row: (-(row["missing"] or 0), MT.fold(row["name"])))
         return {"items": rows}
@@ -1523,7 +1533,7 @@ def t_restock_to_shopping(ctx: Ctx, args: dict) -> dict:
         return {"status": "failed", "code": "destination_unavailable", "retryable": True, "lines": []}
     lines = []
     for row, line in zip(rows, result["lines"]):
-        lines.append({"item": row["id"], "name": row["name"], "missing": row["missing"], "unit": row["unit"],
+        lines.append({"item": row["id"], "name": row["name"], "missing": row["missing"], "unit": row["unit"] or "unit",
                       "status": line.get("status"), "ref": line.get("ref")})
     return {"status": "done", "list": result.get("list"), "lines": lines}
 
