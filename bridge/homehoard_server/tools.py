@@ -17,6 +17,7 @@ from typing import Any, Callable, Optional
 
 import inventory
 
+from . import APP_ID, VERSION
 from . import house3d as H3
 from . import house3d_export as HX
 from . import maintenance as MT
@@ -2919,6 +2920,9 @@ def t_ha_watch(ctx: Ctx, a: dict[str, Any]) -> dict[str, Any]:
     raise ToolError("invalid", "action es list, save, delete, run o events.")
 
 
+LINK_HEALTH = "homehoard_link_health"
+
+
 TOOLS: list[Tool] = [
     Tool("receive_delivery_lines", _d("Receive effective quantities into a room or container.",
          "Returns exact stock references and a repeatable receipt.", "recibir bulto, entrega parcial"),
@@ -3013,6 +3017,9 @@ TOOLS: list[Tool] = [
              "location": S("Original destination room or container ID"), "q": S("Words in the package, destination or item names"),
              "offset": I("Matching rows to skip"), "limit": I("Maximum matching rows to return")}),
          True, t_deliveries),
+    Tool(LINK_HEALTH, _d("Check the HTTP tool connection. Comprobar la conexión HTTP de herramientas.",
+                         synonyms="sonda HTTP, salud del enlace"),
+         _obj({}), True, lambda ctx, args: {"ok": True, "app": APP_ID, "version": VERSION}),
     Tool("home_find_item", _d("Find household objects by name, tag or location and give the full path. ¿Dónde está…? Buscar objeto.",
                               "Accepts Spanish questions and small spelling errors. If there is no match, say so; never invent a location. "
                               "exported_at is the time of the last change to the home on this computer.",

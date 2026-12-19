@@ -194,3 +194,5 @@ License: AGPL-3.0-or-later.
 ## Central memory
 
 The manifest's `x-knowledge` block declares central-memory writes (`appliance`) and events available for indexing (`homehoard.item.created`, `homehoard.maintenance.done`).
+
+The read-only `homehoard_link_health` tool takes no arguments. Its authenticated HTTP call returns the app ID and version without reading the inventory or contacting home services.

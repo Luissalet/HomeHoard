@@ -169,6 +169,27 @@ class ServerHttpTest(unittest.TestCase):
             status, _ = post(base + "/api/home/sync", {"records": {}}, {"Sec-Fetch-Site": "cross-site", "Sec-Fetch-Mode": "cors"})
             self.assertEqual(status, 403)
 
+    def test_link_health_does_not_access_inventory_or_emit_events(self):
+        from homehoard_server import APP_ID, VERSION
+        from homehoard_server.hoard_link import family
+
+        class Offline:
+            def __getattr__(self, name):
+                raise AssertionError(f"Health accessed {name}")
+
+        with Running(self.app) as base, patch.object(self.app, "ctx", Offline()), patch.object(
+            family, "record_call", side_effect=AssertionError("Health emitted an event")
+        ):
+            catalogue = json.loads(get(base + "/api/agent/tools")[2])["tools"]
+            probe = next(row for row in catalogue if row["name"] == "homehoard_link_health")
+            self.assertTrue(probe["annotations"]["readOnlyHint"])
+            self.assertFalse(probe["inputSchema"].get("required"))
+            request = {"name": probe["name"], "arguments": {}}
+            self.assertEqual(post(base + "/api/agent/call", request)[0], 401)
+            status, result = post(base + "/api/agent/call", request, {"Authorization": "Bearer " + self.app.token})
+            self.assertEqual(status, 200)
+            self.assertEqual(result, {"ok": True, "app": APP_ID, "version": VERSION})
+
     def test_agent_contract_needs_the_token(self):
         self.app.store.merge(sample_records(1_000))
         with Running(self.app) as base:

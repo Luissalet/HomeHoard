@@ -84,6 +84,7 @@
     ]
   },
   "x-family": {
+    "link_check": {"health_tool": "homehoard_link_health"},
     "isolated_instance": {
       "data_env": "HOMEHOARD_DATA_DIR",
       "port_env": "HOMEHOARD_PORT"

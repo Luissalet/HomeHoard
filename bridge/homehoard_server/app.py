@@ -528,6 +528,9 @@ def make_handler(app: App) -> type[BaseHTTPRequestHandler]:
                 return
             body = self._body()
             name = str((body or {}).get("name") or (body or {}).get("tool") or "")
+            if name == T.LINK_HEALTH:
+                self._json(200, T.call(app.ctx, name, (body or {}).get("arguments")))
+                return
             started = time.monotonic()
             try:
                 result = T.call(app.ctx, name, (body or {}).get("arguments"))

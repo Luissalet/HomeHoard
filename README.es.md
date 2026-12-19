@@ -194,3 +194,5 @@ Licencia: AGPL-3.0-or-later.
 ## Memoria central
 
 El bloque `x-knowledge` del manifiesto declara los tipos de escritura en la memoria central (`appliance`) y los eventos que se pueden indexar (`homehoard.item.created`, `homehoard.maintenance.done`).
+
+La herramienta de solo lectura `homehoard_link_health` acepta una llamada HTTP autenticada sin argumentos. Devuelve el ID y la versión de la app sin leer el inventario ni consultar servicios domésticos.
