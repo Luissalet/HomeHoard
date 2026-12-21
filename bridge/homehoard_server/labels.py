@@ -84,7 +84,7 @@ def _short_place(p: dict[str, Any], kind: str, row: dict[str, Any]) -> str:
         return (floor or {}).get("name") or ""
     room = (p["rooms"].get(row.get("room_id")) or {}).get("name") or ""
     inside = p["containers"].get(row.get("container_id") if kind == "item" else row.get("parent_container_id"))
-    return " · ".join(x for x in (room, (inside or {}).get("name")) if x)
+    return ", ".join(x for x in (room, (inside or {}).get("name")) if x)
 
 
 def resolve_targets(ctx: T.Ctx, a: dict[str, Any]) -> list[tuple[str, dict[str, Any]]]:
@@ -201,7 +201,7 @@ def _history(ctx: T.Ctx, item: dict[str, Any], card: dict[str, Any], limit: int 
     for log in ctx.store.alive("maintenance_log"):
         if log.get("task_id") in tasks:
             cost = f"{log['cost']:.2f} €".replace(".", ",") if log.get("cost") else ""
-            add(log.get("done_at"), "done", tasks[log["task_id"]].get("title"), " · ".join(x for x in (log.get("note"), log.get("who"), cost) if x))
+            add(log.get("done_at"), "done", tasks[log["task_id"]].get("title"), ", ".join(x for x in (log.get("note"), log.get("who"), cost) if x))
     for fault in ctx.store.alive("faults"):
         if fault.get("item_id") == rid:
             add(fault.get("created_at"), "fault", fault.get("title"), fault.get("note"))
@@ -408,7 +408,7 @@ def t_faults(ctx: T.Ctx, a: dict[str, Any]) -> dict[str, Any]:
         card = T.details_of(ctx, fault["item_id"])
         what = T._arg(a, "part", str, "") or fault["title"]
         maker = " ".join(x for x in (card.get("brand"), card.get("model")) if x) or (item or {}).get("name") or ""
-        name = f"{what} · {maker}"[:160] if maker else what
+        name = f"{what}, {maker}"[:160] if maker else what
         raw = (ctx.family_call or family.call)("cookhoard", "shopping_add_lines", {"items": [
             {"name": name, "qty": float(T._arg(a, "quantity", int, 1)), "unit": "unit", "source": {"uri": address("fault", fault["id"]), "title": name}}]}, timeout=25)
         lines = (raw.get("result") or {}).get("lines") if raw.get("ok") and isinstance(raw.get("result"), dict) else None
@@ -735,7 +735,7 @@ def choices(ctx: T.Ctx) -> dict[str, Any]:
     for kind in ("room", "container", "item"):
         for row in p[TABLE[kind]].values():
             label = labels.get((kind, row["id"])) or {}
-            rows.append({"kind": kind, "id": row["id"], "name": row.get("name") or "", "where": _near(p, kind, row), "room": row["id"] if kind == "room" else row.get("room_id"),
+            rows.append({"kind": kind, "id": row["id"], "name": row.get("name") or "", "where": _near(p, kind, row), "near": _short_place(p, kind, row), "room": row["id"] if kind == "room" else row.get("room_id"),
                          "code": label.get("id"), "printed": _day(label.get("printed_at")), "medium": label.get("medium")})
     rows.sort(key=lambda r: (MT.fold(r["where"]), {"room": 0, "container": 1, "item": 2}[r["kind"]], MT.fold(r["name"])))
     return {"things": rows, "rooms": [{"id": r["id"], "name": T._room_path(p, r)} for r in p["rooms"].values()],

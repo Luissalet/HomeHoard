@@ -82,24 +82,24 @@ function warrantyLine(w, basis) {
 function taskRow(t) {
   const late = t.days !== null && t.days < 0;
   const when = t.days === null ? L.noDate : late ? L.late(days(-t.days)) : t.days === 0 ? L.today : L.inDays(days(t.days));
-  return `<li class="row ${late ? 'late' : ''}" data-task="${t.id}"><div><strong>${esc(t.title)}</strong><span>${when}${t.last_done ? ` · ${L.lastDone(day(t.last_done))}` : ''}</span></div>${button('done', L.done, 'check', late ? 'primary' : '', `data-id="${t.id}"`)}</li>`;
+  return `<li class="row ${late ? 'late' : ''}" data-task="${t.id}"><div><strong>${esc(t.title)}</strong><span>${when}</span>${t.last_done ? `<span>${L.lastDone(day(t.last_done))}</span>` : ''}</div>${button('done', L.done, 'check', late ? 'primary' : '', `data-id="${t.id}"`)}</li>`;
 }
 function partRow(p, fault = '') {
-  const meta = [p.recipe_text, p.size_mm ? p.size_mm.map((v) => num(Math.round(v * 10) / 10)).join(' × ') + ' mm' : '', p.last_print ? L.printedOn(day(p.last_print)) : ''].filter(Boolean).join(' · ');
-  return `<li class="row part">${p.thumb ? `<img src="${p.thumb}" alt="" loading="lazy">` : `<span class="noimg">${icon('cube')}</span>`}<div><strong>${esc(p.label || p.name || L.part)}</strong><span>${esc(meta)}</span></div>${button('print', L.print, 'print', fault ? 'primary' : '', `data-ref="${esc(p.ref)}" data-name="${esc(p.label || p.name || '')}" data-fault="${fault}"`)}</li>`;
+  const meta = [p.recipe_text, p.size_mm ? p.size_mm.map((v) => num(Math.round(v * 10) / 10)).join(' × ') + ' mm' : '', p.last_print ? L.printedOn(day(p.last_print)) : ''].filter(Boolean).map((x) => `<span>${esc(x)}</span>`).join('');
+  return `<li class="row part">${p.thumb ? `<img src="${p.thumb}" alt="" loading="lazy">` : `<span class="noimg">${icon('cube')}</span>`}<div><strong>${esc(p.label || p.name || L.part)}</strong>${meta}</div>${button('print', L.print, 'print', fault ? 'primary' : '', `data-ref="${esc(p.ref)}" data-name="${esc(p.label || p.name || '')}" data-fault="${fault}"`)}</li>`;
 }
 function faultCard(f) {
-  const steps = f.steps.map((s) => `<li>${esc(L.step[s.what] || s.what)}${s.text ? `: ${esc(s.text)}` : ''} <time>${day(new Date(s.at).toISOString().slice(0, 10))}</time></li>`).join('');
-  return `<article class="fault"><h3>${esc(f.title)}</h3><p class="muted">${L.brokenSince(day(f.opened))}${f.note ? ` · ${esc(f.note)}` : ''}</p>${steps ? `<ul class="steps">${steps}</ul>` : ''}
+  const steps = f.steps.map((s) => `<li><span>${esc(L.step[s.what] || s.what)}${s.text ? `: ${esc(s.text)}` : ''}</span><time>${day(new Date(s.at).toISOString().slice(0, 10))}</time></li>`).join('');
+  return `<article class="fault"><h3>${esc(f.title)}</h3><p class="muted">${L.brokenSince(day(f.opened))}</p>${f.note ? `<p>${esc(f.note)}</p>` : ''}${steps ? `<ul class="steps">${steps}</ul>` : ''}
     <div class="actions">${button('repair', L.findPart, 'cube', '', `data-id="${f.id}"`)}${button('order', L.order, 'cart', '', `data-id="${f.id}"`)}${button('fix', L.fixed, 'check', 'primary', `data-id="${f.id}"`)}</div></article>`;
 }
 
 // ------------------------------------------------------------------ una cosa
 function drawItem(v) {
-  const bits = [amount(v), v.loaned ? L.lent(num(v.loaned)) : ''].filter(Boolean).join(' · ');
-  const card = [[L.model, [v.card.brand, v.card.model].filter(Boolean).join(' ')], [L.serial, v.card.serial], [L.bought, [v.card.purchase_date && day(v.card.purchase_date), v.card.store, v.card.price != null && num(v.card.price, 2) + ' €'].filter(Boolean).join(' · ')]]
-    .filter(([, x]) => x).map(([k, x]) => `<dt>${k}</dt><dd>${esc(x)}</dd>`).join('');
-  const spare = v.consumables.map((c) => `<li>${esc([c.name, c.spec].filter(Boolean).join(' · '))}${c.qty ? ` × ${c.qty}` : ''}</li>`).join('');
+  const bits = [amount(v), v.loaned ? L.lent(num(v.loaned)) : ''].filter(Boolean).join(', ');
+  const card = [[L.model, [v.card.brand, v.card.model].filter(Boolean).join(' ')], [L.serial, v.card.serial], [L.bought, [v.card.purchase_date && day(v.card.purchase_date), v.card.store, v.card.price != null && num(v.card.price, 2) + ' €'].filter(Boolean)]]
+    .filter(([, x]) => x?.length).map(([k, x]) => `<dt>${k}</dt><dd>${[x].flat().map((y) => `<span>${esc(y)}</span>`).join('')}</dd>`).join('');
+  const spare = v.consumables.map((c) => `<li>${esc([c.name, c.spec].filter(Boolean).join(', '))}${c.qty ? ` × ${c.qty}` : ''}</li>`).join('');
   main.innerHTML = `
     <header class="thing">${v.photo ? `<button type="button" class="photo" data-do="photo" aria-label="${L.changePhoto}"><img src="${esc(v.photo)}" alt="${esc(v.name)}"></button>` : ''}
       <div><h1>${esc(v.name)}</h1>${bits ? `<p class="qty">${bits}</p>` : ''}<p class="crumbs">${icon('pin')}<span>${crumbs(v.place)}</span></p>
@@ -112,8 +112,8 @@ function drawItem(v) {
     ${section('piezas', L.parts, `<div id="parts-body">${v.parts.length ? `<ul class="list">${v.parts.map((p) => partRow(p)).join('')}</ul>` : `<p class="muted">${L.loading}</p>`}</div>`)}
     ${card || spare || v.note ? section('ficha', L.card, `${v.note ? `<p>${esc(v.note)}</p>` : ''}<dl>${card}</dl>${spare ? `<h3>${L.spares}</h3><ul class="plain">${spare}</ul>` : ''}`) : ''}
     ${section('historial', L.history, `<ul class="history">${v.history.map((h) => `<li><time>${day(h.day)}</time><span>${esc(L.event[h.what] ? L.event[h.what](h.text, h.detail) : h.text)}</span></li>`).join('')}</ul>`)}
-    <p class="code">${esc(v.code)}${v.full ? ` · <a href="/item/${encodeURIComponent(v.id)}">${L.openFull}</a>` : ''}</p>`;
-  bar.innerHTML = button('broken', L.broken, 'broken') + button('move', L.store, 'box') + button('read', L.read, 'scan', 'primary');
+    <p class="code"><span>${esc(v.code)}</span>${v.full ? `<a href="/item/${encodeURIComponent(v.id)}">${L.openFull}</a>` : ''}</p>`;
+  bar.innerHTML = button('broken', L.broken, 'broken') + button('move', L.store, 'box') + button('read', L.read, 'scan');
   if (document.getElementById('manual-body')) drawManual(v);
   loadLater(v);
 }
@@ -123,7 +123,7 @@ async function loadLater(v) {
     if (!still()) return;
     papers = p;
     const box = document.getElementById('papers-body');
-    box.innerHTML = p.ok ? (p.documents.length ? `<ul class="list">${p.documents.map((d) => `<li><button type="button" class="row" data-do="paper" data-doc="${esc(d.id)}">${icon(d.kind === 'manual' ? 'book' : 'paper')}<div><strong>${esc(L.paper[d.kind] || d.kind_label || d.title)}</strong><span>${esc([d.title, d.issue_date && day(d.issue_date)].filter(Boolean).join(' · '))}</span></div></button></li>`).join('')}</ul>` : `<p class="muted">${L.noPapers}</p>`)
+    box.innerHTML = p.ok ? (p.documents.length ? `<ul class="list">${p.documents.map((d) => `<li><button type="button" class="row" data-do="paper" data-doc="${esc(d.id)}">${icon(d.kind === 'manual' ? 'book' : 'paper')}<div><strong>${esc(L.paper[d.kind] || d.kind_label || d.title)}</strong>${[d.title, d.issue_date && day(d.issue_date)].filter(Boolean).map((x) => `<span>${esc(x)}</span>`).join('')}</div></button></li>`).join('')}</ul>` : `<p class="muted">${L.noPapers}</p>`)
       : `<p class="muted">${esc(p.reason === 'hub_down' ? L.hubDown : L.kafkaDown)}</p>${button('retry', L.retry)}`;
     if (p.warranty) document.getElementById('warranty').innerHTML = warrantyLine(p.warranty, p.warranty_basis);
     drawManual(v);
@@ -181,12 +181,12 @@ function openPage(doc, page, label = '') {
 // ------------------------------------------------------------------ un cajón, una caja, una habitación
 function drawPlace(v) {
   const s = session.get();
-  const row = (i) => `<li><button type="button" class="row" data-do="go" data-kind="item" data-id="${esc(i.id)}" data-code="${i.code || ''}">${i.photo ? `<img src="${esc(i.photo)}" alt="" loading="lazy">` : `<span class="noimg">${icon('box')}</span>`}<div><strong>${esc(i.name)}</strong><span>${[amount(i), i.broken ? L.isBroken : '', i.due ? L.isDue : ''].filter(Boolean).join(' · ')}</span></div></button></li>`;
+  const row = (i) => `<li><button type="button" class="row" data-do="go" data-kind="item" data-id="${esc(i.id)}" data-code="${i.code || ''}">${i.photo ? `<img src="${esc(i.photo)}" alt="" loading="lazy">` : `<span class="noimg">${icon('box')}</span>`}<div><strong>${esc(i.name)}</strong>${[amount(i), i.broken ? L.isBroken : '', i.due ? L.isDue : ''].filter(Boolean).map((x) => `<span>${x}</span>`).join('')}</div></button></li>`;
   main.innerHTML = `<header class="thing"><div><h1>${esc(v.name)}</h1>${v.place.length ? `<p class="crumbs">${icon('pin')}<span>${crumbs(v.place)}</span></p>` : ''}</div></header>
     ${section('tareas', L.maintenance, v.tasks.length ? `<ul class="list">${v.tasks.map(taskRow).join('')}</ul>` : '')}
     ${section('dentro', v.kind === 'room' ? L.loose : L.inside, v.items.length ? `<ul class="list">${v.items.map(row).join('')}</ul>` : v.containers.length ? '' : `<p class="muted">${L.empty}</p>`)}
     ${section('muebles', L.containers, v.containers.length ? `<ul class="list">${v.containers.map((c) => `<li><button type="button" class="row" data-do="go" data-kind="container" data-id="${esc(c.id)}" data-code="${c.code || ''}"><span class="noimg">${icon('drawer')}</span><div><strong>${esc(c.name)}</strong><span>${L.things(c.count)}</span></div></button></li>`).join('')}</ul>` : '')}
-    <p class="code">${esc(v.code)}${v.full ? ` · <a href="/${v.kind}/${encodeURIComponent(v.id)}">${L.openFull}</a>` : ''}</p>`;
+    <p class="code"><span>${esc(v.code)}</span>${v.full ? `<a href="/${v.kind}/${encodeURIComponent(v.id)}">${L.openFull}</a>` : ''}</p>`;
   bar.innerHTML = button('take-out', L.takeOut, 'out') + button('put-in', s && !s.out && s.id === v.id ? L.keepReading : L.putHere, 'in', 'primary');
 }
 

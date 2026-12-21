@@ -90,7 +90,7 @@ class LabelTest(unittest.TestCase):
         self.assertEqual((seen["name"], [s["name"] for s in seen["place"]]), ("Frontal", ["Cocina"]))
         self.assertEqual(self.code("Frontal"), code)
         moved = next(h for h in seen["history"] if h["what"] == "moved")
-        self.assertEqual((moved["text"], moved["detail"]), ("Cocina", "Trastero · Caja roja"))
+        self.assertEqual((moved["text"], moved["detail"]), ("Cocina", "Trastero, Caja roja"))
 
     def test_labels_printed_before_still_open(self):
         seen = self.call("home_label_read", code="homehoard:///item/washer")
@@ -204,7 +204,7 @@ class LabelTest(unittest.TestCase):
         self.assertEqual(self.call("home_phone_access")["lost"], [f"https://{NAME}:{self.app.port}"])
 
     def test_every_size_holds_its_text_and_code(self):
-        label = {"code": "7KQ2M", "link": codes.label_link(f"https://{NAME}:5196", "7KQ2M"), "title": "Transformador del árbol de Navidad (balcón)", "lines": ["Trastero · Caja roja"]}
+        label = {"code": "7KQ2M", "link": codes.label_link(f"https://{NAME}:5196", "7KQ2M"), "title": "Transformador del árbol de Navidad (balcón)", "lines": ["Trastero, Caja roja"]}
         for name, t in LS.TEMPLATES.items():
             d = LS.design(label, t["w"], t["h"])
             self.assertTrue(-1e-6 <= d["x"] and d["x"] + d["code"]["width_mm"] <= t["w"] + 1e-6 and d["y"] + d["code"]["height_mm"] <= t["h"] + 1e-6, name)

@@ -236,7 +236,7 @@ class HomeStore:
             tables = self.state["tables"]
             parts = [(tables["rooms"].get(row.get("room_id") or "") or {}).get("name"),
                      (tables["containers"].get(row.get("container_id") or "") or {}).get("name")]
-            return " · ".join(p for p in parts if p)
+            return ", ".join(p for p in parts if p)
         now, rid = self.now_ms(), uuid.uuid4().hex
         self.state["tables"]["item_events"][rid] = {"id": rid, "item_id": rec["id"], "at": now, "what": "moved", "text": place(rec), "detail": place(old),
                                                     "created_at": now, "updated_at": now, "deleted_at": None}

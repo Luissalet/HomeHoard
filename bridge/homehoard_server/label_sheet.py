@@ -50,7 +50,7 @@ _BOLD = [278, 333, 474, 556, 556, 889, 722, 238, 333, 333, 389, 584, 278, 333, 2
 def printable(text: Any) -> str:
     """``text`` with only characters Helvetica has: accents stay, the rest loses its marks or becomes ``?``."""
     out = []
-    for char in " ".join(str(text or "").replace("›", "·").split()):
+    for char in " ".join(str(text or "").replace("›", ",").split()):
         try:
             char.encode("cp1252")
             out.append(char)
