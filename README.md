@@ -136,11 +136,20 @@ HomeHoard listens only on this computer until you turn it on in **Labels › Pho
 Use Node.js 18.18 or newer for the app and Python 3.11+ for the server. The server uses the standard library. The stdio MCP bridge requires `mcp`; `pip install -r bridge/requirements.txt` installs `mcp` and `httpx`.
 
 ```sh
+git clone https://github.com/Luissalet/HomeHoard.git
+cd HomeHoard
 npm install
 npm run build:web
 python bridge/server.py   # http://127.0.0.1:5196
-npm run web     # browser development on localhost; finds the server on its default port
-npm start       # start the Expo development server
+```
+
+On Linux and macOS, use `python3` instead of `python`.
+
+To work on the web or phone app:
+
+```sh
+npm run web     # in the browser; finds the server on its default port
+npm start       # Expo development server
 npm run android
 npm run ios
 ```
