@@ -69,6 +69,8 @@ class Ctx:
     family_call: Optional[Callable[..., dict[str, Any]]] = None         # call a tool of another Hoard through the hub (default: the family library)
     ha: Any = None                                                      # the Home Assistant gateway (entities, services, rules)
     phone: Any = None                                                   # the way in for phones and the address printed on labels
+    collecting: Any = None                                              # the collections (data/collections.db)
+    ocr: Optional[Callable[..., dict[str, Any]]] = None                 # reads the text of a photo (default: Kafka through the hub)
 
     def spawn(self, fn: Callable[[], Any]) -> None:
         def safe() -> None:
@@ -1204,6 +1206,8 @@ def t_find(ctx: Ctx, a: dict[str, Any]) -> dict[str, Any]:
         row.update(uri=address("item", row["id"]), stock_unit=item.get("stock_unit"), updated_at=item.get("updated_at"))
         row["loaned"] = loaned.get(row["id"], 0)
         row["available"] = _available(row.get("quantity"), row["loaned"])
+    if ctx.collecting is not None and (kept := _collecting_kept(ctx, a["query"], max(1, min(limit, 20)))):
+        result["collected"] = kept
     return result
 
 
@@ -1225,6 +1229,9 @@ def t_list_location(ctx: Ctx, a: dict[str, Any]) -> dict[str, Any]:
                     row.update(_location_ref(ctx, row))
             for row in result["items"]:
                 row["uri"] = address("item", row["id"])
+            place = result.get("location")
+            if place and ctx.collecting is not None and (kept := _collecting_inside(ctx, place["kind"], place["id"])):
+                result["collections"] = kept
             return result
     except ValueError as exc:
         raise ToolError("invalid", str(exc)) from exc
@@ -3322,6 +3329,11 @@ TOOLS += INTAKE_TOOLS
 from .labels import LABEL_TOOLS  # noqa: E402 - labels, phone page, faults and printable parts build on everything above
 
 TOOLS += LABEL_TOOLS
+from .collecting import catalog as _collecting  # noqa: E402 - the collections
+from .collecting.desk import inside as _collecting_inside, kept as _collecting_kept  # noqa: E402
+
+TOOLS += _collecting.TOOLS
+INSTRUCTIONS += _collecting.INSTRUCTIONS
 TOOLS_BY_NAME = {t.name: t for t in TOOLS}
 assert len(TOOLS_BY_NAME) == len(TOOLS)
 

@@ -122,3 +122,19 @@ The server can be framed inside the Faustus App Dock: a framed navigation (`ifra
 The bridge test suite (`npm run test:server`) supplies its own loopback Faustus for relay tests and a reserved,
 non-listening port for the 503 checks. Both use a stubbed Hub placement response. The framing test supplies
 its own parent origin and temporary placement cache, so it can run against any local Faustus configuration.
+
+## Collections
+
+Also served on the port of the home network. Tools and rules: [COLLECTIONS.md](COLLECTIONS.md).
+
+| Route | What it does |
+|---|---|
+| `GET /colecciones[/<id>]?pieza=&serie=&ver=missing\|repeated\|watched&meter=1` | the page of the collections |
+| `GET /colecciones/pieza/<id>`, `/colecciones/ejemplar/<id>` | goes to the album of that piece or copy |
+| `GET /colecciones/<id>/informe?lang=&desde=` | the printable report, optionally only from an amount |
+| `GET /api/collecting` | the collections with their progress and value, the places of the home and the phone address |
+| `GET /api/collecting/<id>` | one collection whole: series, pieces with their copies, lots and last changes |
+| `POST /api/collecting/call` | `{tool, arguments}` for the `collection*` tools |
+| `POST /api/collecting/photo` | `{collection, image, boxes, codes, series}`: which piece is in each box of a photo; the photo is not kept |
+| `POST /api/collecting/table` | `{name, data}`: the first sheet of an `.xlsx` or `.ods` as tab-separated text |
+| `GET /api/collecting/photo/<name>` | the picture of a copy |

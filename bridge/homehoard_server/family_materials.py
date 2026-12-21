@@ -14,6 +14,7 @@ from urllib.parse import parse_qs, quote
 from . import APP_ID
 from . import maintenance as MT
 from . import tools as T
+from .collecting import family as CF
 from .family_related import address
 from .hoard_link import fam_materials as fm
 
@@ -142,11 +143,13 @@ class Things:
                 if rooms or q.id:
                     rows.append(fm.thing("home", home["id"], self._home_name(home), updated=max([home.get("updated_at") or 0, *[r.get("updated_at") or 0 for r in rooms + boxes]]),
                                          revision=_digest([home, rooms, boxes]), summary=", ".join(r["name"] for r in rooms)))
-        return rows
+        return rows + CF.things(ctx, q)
 
     # ------------------------------------------------------------------ preview
     def preview(self, ref: Any) -> Optional[list[dict[str, Any]]]:
         ctx = self.app.ctx
+        if ref.kind in CF.KINDS:
+            return CF.preview(ctx, ref)
         p = T._paths(ctx)
         if ref.kind == "item":
             item = p["items"].get(ref.id)
@@ -215,6 +218,8 @@ class Things:
     # ------------------------------------------------------------------ exports
     def material(self, ref: Any, type_: str) -> Optional[dict[str, Any]]:
         ctx = self.app.ctx
+        if ref.kind in CF.KINDS:
+            return CF.material(ctx, ref, type_)
         p = T._paths(ctx)
         if ref.kind == "item":
             item = p["items"].get(ref.id)

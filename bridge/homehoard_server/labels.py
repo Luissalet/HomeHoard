@@ -272,6 +272,9 @@ def view(ctx: T.Ctx, text: str) -> dict[str, Any]:
             cid = (p["containers"].get(cid) or {}).get("parent_container_id")
     out["containers"] = [{"id": c["id"], "name": c.get("name"), "count": count.get(c["id"], 0), "code": labels.get(("container", c["id"]))}
                          for c in sorted(inner, key=lambda c: MT.fold(c["name"]))]
+    if ctx.collecting is not None:
+        from .collecting.desk import inside
+        out["collections"] = inside(ctx, kind, row["id"])
     return out
 
 

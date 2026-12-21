@@ -31,12 +31,26 @@ The HomeHoard server (`python bridge/server.py`, loopback only, `127.0.0.1:5196`
 - **Labels** (`/etiquetas`) makes a PDF for sticker sheets of 8 to 189 per page, rolls or other sizes, starting at the first free slot, and shows the sheet before printing. It also asks Vulcan for 3D labels: raised, two-colour or sunken, with a hole or a recess for adhesive, several per plate.
 - When the link does not fit in a readable QR, the label carries only the code in a Data Matrix. The scanner of the page opens it; the phone camera does not.
 
+**Collections**
+
+- A collection has series, and each series its pieces: the ones at home and the ones that are missing. It opens at `/colecciones`, on the computer or on the phone.
+- **Album**: the pieces in order, with what is missing in its slot, the repeats and the offer that has been seen. **List**: a row per piece, sortable, with condition, place, cost and value.
+- **Import a list** from CSV, Excel, ODS or pasted text (“12 Name (version) x2”, with the series as headings). It recognises the columns, shows what is going to happen, and importing the same list again repeats nothing.
+- **Add pieces**, many at once: typing “12, 14, 20-27, two of 31” or “all except 3 and 40-44”, tapping the slots, scanning barcodes or with a photo of several. The photo is cropped by itself, Kafka reads the text on this computer and each crop is compared with the list. Everything is confirmed at a glance before it is saved.
+- For each copy: condition, language, place in the home, page or pocket, cost, date, origin, photo and note. Looking for where something is also finds the pieces of the collections, and the label of a box says which ones it keeps.
+- **Do I have it?** answers for the title of an advert, a number or a barcode: whether it is already there, which slot it fills, which half-owned lot brings it and what each new piece of a lot comes out at.
+- **Look for the missing ones** asks Hermes to watch shops or second-hand listings with a highest price. What turns up shows in its slot. Putting the piece in stops the search.
+- **Lots**: what is sold together, how many of its pieces are already at home and which are new.
+- **Swap with someone** compares their list with yours and records the swap. **Sell** prepares a listing per copy in Mercator, with its photo and condition; it publishes nothing.
+- **Value**: every figure has its date and where it comes from. What has no source is counted apart. **Printable report** makes the list for the insurance.
+- Any change can be undone. Details and tools: [docs/COLLECTIONS.md](docs/COLLECTIONS.md).
+
 **Phone access**
 
 HomeHoard listens only on this computer until you turn it on in **Labels › Phone access**. Nothing is published on the internet.
 
 - **Private network**: opens the app to your devices with Tailscale (`tailscale serve`), over HTTPS, at home and away. The page can use the live camera.
-- **Home network**: opens another port (8196) that serves only the label pages, and only to private addresses. Without HTTPS the browser does not allow the live camera: use the phone camera or a photo.
+- **Home network**: opens another port (8196) that serves only the pages of the labels and the collections, and only to private addresses. Without HTTPS the browser does not allow the live camera: use the phone camera or a photo.
 
 `HOMEHOARD_ALLOWED_HOSTS` adds other host names, separated by commas.
 

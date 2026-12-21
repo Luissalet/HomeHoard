@@ -31,12 +31,26 @@ El servidor de HomeHoard (`python bridge/server.py`, solo en loopback, `127.0.0.
 - **Hacer etiquetas** (`/etiquetas`) prepara un PDF para hojas de pegatinas de 8 a 189 por página, rollos u otras medidas, empezando en el hueco que quede libre, y muestra la hoja antes de imprimirla. También pide a Vulcan etiquetas 3D en relieve, a dos colores o hundidas, con agujero o hueco para adhesivo, varias por placa.
 - Si el enlace no cabe en un QR legible, la etiqueta lleva solo el código en un Data Matrix. Esa la abre el lector de la página, no la cámara del móvil.
 
+**Colecciones**
+
+- Una colección tiene series, y cada serie sus piezas: las que están en casa y las que faltan. Se abre en `/colecciones`, en el ordenador o en el móvil.
+- **Álbum**: las piezas en su orden, con lo que falta en su hueco, las repetidas y la oferta que se haya visto. **Lista**: una fila por pieza, ordenable, con estado, sitio, coste y valor.
+- **Importar una lista** desde CSV, Excel, ODS o texto pegado («12 Nombre (versión) x2», con las series como títulos). Reconoce las columnas, enseña qué va a pasar y volver a importar la misma lista no repite nada.
+- **Meter piezas** muchas a la vez: escribiendo «12, 14, 20-27, dos del 31» o «todas menos 3 y 40-44», tocando los huecos, leyendo códigos de barras o con una foto de varias. La foto se recorta sola, Kafka lee el texto en este ordenador y cada recorte se compara con la lista. Se confirma todo de un vistazo antes de guardar.
+- De cada ejemplar: estado, idioma, sitio de la casa, hoja o funda, coste, fecha, procedencia, foto y nota. Al buscar dónde está algo también salen las piezas de las colecciones, y la etiqueta de una caja dice cuáles guarda.
+- **¿La tengo?** contesta con el título de un anuncio, un número o un código: si ya está, qué hueco llena, qué lote a medias la trae y a cuánto sale cada pieza nueva de un lote.
+- **Buscar las que faltan** pide a Hermes que vigile tiendas o segunda mano con un precio máximo. Lo que aparece se ve en su hueco. Al meter la pieza se deja de buscar.
+- **Lotes**: lo que se vende junto, cuántas piezas suyas ya están en casa y cuáles son nuevas.
+- **Cambiar con alguien** compara su lista con la tuya y anota el cambio. **Vender** prepara en Mercator un anuncio por ejemplar, con su foto y su estado; no publica nada.
+- **Valor**: cada cifra lleva su fecha y de dónde sale. Lo que no tiene fuente se cuenta aparte. **Informe para imprimir** hace la relación para el seguro.
+- Cualquier cambio se puede deshacer. Detalles y herramientas, en [docs/COLLECTIONS.md](docs/COLLECTIONS.md).
+
 **Acceso desde el móvil**
 
 HomeHoard sigue escuchando solo en este ordenador hasta que lo activas en **Hacer etiquetas › Acceso desde el móvil**. No se publica nada en internet.
 
 - **Red privada**: abre la app a tus dispositivos con Tailscale (`tailscale serve`), por HTTPS, dentro y fuera de casa. La página puede usar la cámara en directo.
-- **Red de casa**: abre otro puerto (8196) que solo sirve las páginas de las etiquetas y solo a direcciones privadas. Sin HTTPS el navegador no deja usar la cámara en directo: se usa la cámara del móvil o una foto.
+- **Red de casa**: abre otro puerto (8196) que solo sirve las páginas de las etiquetas y las colecciones, y solo a direcciones privadas. Sin HTTPS el navegador no deja usar la cámara en directo: se usa la cámara del móvil o una foto.
 
 `HOMEHOARD_ALLOWED_HOSTS` añade otros nombres de host separados por comas.
 

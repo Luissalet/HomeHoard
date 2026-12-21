@@ -12,6 +12,7 @@ from urllib.parse import parse_qs, unquote
 from . import APP_ID
 from . import maintenance as MT
 from . import tools as T
+from .collecting import family as CF
 from .hoard_link import agent_journal
 from .hoard_link.agentkit import AppError
 from .hoard_link.fam_proposals import MISSING, PATH, SCRIPT_PATH, Proposals
@@ -170,6 +171,8 @@ def _label(doc: Any, path: str) -> str:
 
 def _things(name: str, args: dict[str, Any], result: Any) -> list[str]:
     """The addresses a call touches; names are resolved by the tool, so before it runs only ids are known."""
+    if name.startswith("collection"):
+        return CF.touched(name, args, result)
     out, uri = [], lambda kind, rid: f"hoard://{APP_ID}/{kind}/{rid}"
     if result is None:
         ids = args.get("items") if name == "home_move_items" else [args.get("item"), args.get("target") if args.get("target_kind") == "item" else None]
@@ -188,7 +191,7 @@ class HomeProposals:
     def __init__(self, app: Any):
         self.app = app
         ctx = app.ctx
-        self.core = core = Proposals(app.paths.data, app=APP_ID, ctx=lambda: ctx, sandbox=lambda c: c.store.rehearsal(), emit=app.emit, clock=app.clock)
+        self.core = core = Proposals(app.paths.data, app=APP_ID, ctx=lambda: ctx, sandbox=CF.sandbox, emit=app.emit, clock=app.clock)
         name_of = lambda table: lambda c, rid: str((c.store.get(table, rid) or {}).get("name") or "")  # noqa: E731
         core.kind("item", load=load_item, apply=apply_item, title=name_of("items"), label=_label, url=lambda rid, path: f"/item/{rid}", whole=True)
         core.kind("task", load=load_task, apply=apply_task, title=lambda c, rid: str((c.store.get("maintenance_tasks", rid) or {}).get("title") or ""), label=_label,
@@ -196,7 +199,8 @@ class HomeProposals:
         core.kind("kit", load=load_kit, apply=apply_kit, title=name_of("packing_kits"), label=_label, url=lambda rid, path: f"/kits?kit={rid}", whole=True)
         core.kind("room", load=_place_doc("rooms"), apply=_place_apply("rooms"), title=name_of("rooms"), label=_label, url=lambda rid, path: f"/room/{rid}")
         core.kind("container", load=_place_doc("containers"), apply=_place_apply("containers"), title=name_of("containers"), label=_label, url=lambda rid, path: f"/container/{rid}")
-        core.tools(T.TOOLS_BY_NAME, call=T.call, rehearse=REHEARSE, things=_things)
+        CF.adopt(core)
+        core.tools(T.TOOLS_BY_NAME, call=T.call, rehearse=REHEARSE | CF.REHEARSE, things=_things)
 
     def listing(self, uri: str, status: str, limit: int) -> dict[str, Any]:
         """The proposals of a thing. A room or a piece of furniture also shows those that touch what is kept in it."""
@@ -225,7 +229,8 @@ class HomeProposals:
             tool = T.TOOLS_BY_NAME.get(name)
             if tool is None:
                 return T.call(self.app.ctx, name, arguments)
-            reading = tool.read_only or (name == "home_item_details" and not arguments.get("set")) or (name == "home_kits" and arguments.get("action", "list") in ("list", "get"))
+            reading = tool.read_only or (name == "home_item_details" and not arguments.get("set")) or (name == "home_kits" and arguments.get("action", "list") in ("list", "get")) \
+                or (name in CF.READING and CF.READING[name](arguments))
             apart = self.core.plan(name, arguments, write=not reading, agent=agent, session=session, reason=str(body.get("reason") or ""),
                                    mode=str(headers.get("X-Hoard-Mode") or body.get("mode") or ""), proposal=str(headers.get("X-Hoard-Proposal") or body.get("proposal") or ""))
             return apart() if apart else T.call(self.app.ctx, name, arguments)

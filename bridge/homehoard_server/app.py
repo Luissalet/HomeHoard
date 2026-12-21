@@ -31,6 +31,10 @@ from . import intake as IN
 from . import labels as LB
 from . import phone_access as PH
 from . import proposals as PR
+from .gestures import Gestures
+from .collecting import web as CW
+from .collecting.market import Lookout
+from .collecting.store import Collecting
 from .hoard_link import family, fam_open, fam_refs
 from .hoard_link.atomic import write_text_atomic
 from .hoard_link.guard import _dock_origins, _url_origin
@@ -129,8 +133,11 @@ class App:
         self.phone = PH.PhoneAccess(self.port, self.settings, self._write_settings, lambda: make_handler(self, phone_only=True), run=phone_run,
                                     extra_hosts=os.environ.get("HOMEHOARD_ALLOWED_HOSTS", "").split(","), error=T.ToolError)
         self.ctx.phone = self.phone
+        self.ctx.collecting = Collecting(self.paths.data, clock)
+        self.lookout = Lookout(self.ctx)
         self._vulcan_probe: tuple[float, dict[str, Any]] = (0.0, {})
         self.token = read_or_create_token(self.paths.token)
+        self.gestures = Gestures(APP_ID, "Home")
         self.copilot = copilotmod.install(self.paths.data)   # the Faustus panel relay; None with HOARD_COPILOT=0
         self.store.listeners.append(self._changed)
         self.things = FM.Things(self)
@@ -265,6 +272,8 @@ class App:
             self.mirror.start()
         self.ha.start()
         self.phone.start()
+        self.ctx.collecting.sweep_photos()
+        self.lookout.start()
 
     # ---------------------------------------------------------------- views
     def health(self) -> dict[str, Any]:
@@ -532,13 +541,15 @@ def make_handler(app: App, *, phone_only: bool = False) -> type[BaseHTTPRequestH
             url = urlparse(self.path)
             path = url.path
             try:
-                if self._label_get(path, url.query):
+                if self._label_get(path, url.query) or CW.get(app, self, path, url.query, phone=phone_only):
                     return
                 if phone_only and path == "/":
                     self.send_response(302)
                     self.send_header("Location", "/t/")
                     self.send_header("Content-Length", "0")
                     self.end_headers()
+                    return
+                if phone_only and path.startswith(("/api/family/theme.css", "/api/family/fonts/")) and app.gestures.get(self, path, ""):
                     return
                 if phone_only and path != "/icon.png" and not path.startswith("/photos/"):
                     self._json(404, {"error": "No encontrado"})
@@ -547,7 +558,7 @@ def make_handler(app: App, *, phone_only: bool = False) -> type[BaseHTTPRequestH
                     return
                 if app.copilot is not None and app.copilot.handle(self):   # the Faustus relay: info, panel, launcher
                     return
-                if app.things.handle(self, path, url.query) or app.proposals.get(self, path, url.query):
+                if app.things.handle(self, path, url.query) or app.proposals.get(self, path, url.query) or app.gestures.get(self, path, url.query):
                     return
                 if path in ("/api/status", "/api/health"):
                     self._json(200, app.health())
@@ -622,7 +633,7 @@ def make_handler(app: App, *, phone_only: bool = False) -> type[BaseHTTPRequestH
                 return
             path = urlparse(self.path).path
             try:
-                if self._label_post(path):
+                if self._label_post(path) or CW.post(app, self, path, phone=phone_only):
                     return
                 if phone_only:
                     self._json(404, {"error": "No encontrado"})
@@ -632,7 +643,7 @@ def make_handler(app: App, *, phone_only: bool = False) -> type[BaseHTTPRequestH
                     return
                 if app.copilot is not None and app.copilot.handle(self):   # the Faustus relay: proxy
                     return
-                if app.proposals.post(self, path):
+                if app.proposals.post(self, path) or app.gestures.post(self, path, urlparse(self.path).query):
                     return
                 if path == "/api/home/sync":
                     body = self._body(MAX_SYNC_BODY)
@@ -713,8 +724,10 @@ def make_handler(app: App, *, phone_only: bool = False) -> type[BaseHTTPRequestH
             self._send(200, body, ctype, {"Cache-Control": "public, max-age=31536000, immutable" if cache else "no-cache"})
 
         def _page(self, body: bytes) -> None:
-            """An HTML page of the app: with the Faustus launcher added when the copilot is on."""
-            if app.copilot is not None:
+            """An HTML page of the app: with the family's gestures, and the Faustus launcher when the copilot is on."""
+            if not phone_only:
+                body = app.gestures.page(body)
+            if app.copilot is not None and not phone_only:
                 body = copilotmod.inject(body)
             self._send(200, body, "text/html; charset=utf-8", {"Cache-Control": "no-cache"})
 
@@ -806,6 +819,7 @@ def serve(app: Optional[App] = None, *, host: str = "127.0.0.1") -> None:
         server.serve_forever()
     finally:
         app.phone.stop()
+        app.lookout.stop()
         app.ha.stop()
         if app.mirror:
             app.mirror.stop()
