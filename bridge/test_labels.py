@@ -189,6 +189,11 @@ class LabelTest(unittest.TestCase):
         self.assertEqual((listed["ok"], len(listed["parts"])), (False, 1))
         self.assertFalse(self.call("home_item_parts", action="print", item="washer", part="7")["ok"])
 
+    def test_a_manual_that_says_it_in_other_words_is_found(self):
+        self.assertEqual(LB._looser("Limpiar el filtro de desagüe"), ["Limpiar el filtro de desagüe", "filtro desagüe", "desagüe", "filtro", "Limpiar"])
+        self.assertEqual(LB._looser("filtro"), ["filtro"])
+        self.assertEqual(LB._looser("No cierra"), ["No cierra", "cierra"])
+
     def test_what_vulcan_is_missing_is_named(self):
         self.call("home_item_parts", action="link", item="washer", part="7", label="Pestillo")
         for error, reason in (("module_disabled", "library_off"), ("No slicer is installed or configured: set its path in Settings.", "no_slicer")):

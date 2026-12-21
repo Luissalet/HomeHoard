@@ -313,6 +313,17 @@ def papers(ctx: T.Ctx, item_id: str) -> dict[str, Any]:
             "warranty": found["warranty"], "warranty_basis": (found.get("kafka_warranty") or {}).get("basis")}
 
 
+_SMALL_WORDS = frozenset("a al ante bajo con de del desde el ella en entre es esta este esto la las lo los no o para pero por que se si sin sobre su sus un una "
+                         "uno unos unas y ya the of to and or in on at for from with without is it its an not does do has have be are".split())
+
+
+def _looser(query: str) -> list[str]:
+    """What to look for in a manual, from everything written to one word: a task says «Limpiar el filtro» and the manual, «Limpie el filtro»."""
+    words = [w for w in re.findall(r"\w+", query) if len(w) > 2 and w.lower() not in _SMALL_WORDS]
+    tries = [query, " ".join(words[1:]) if len(words) > 2 else "", *sorted(words[1:] or words, key=len, reverse=True)[:3], *words[:1]]
+    return list(dict.fromkeys(t for t in tries if t))[:6]
+
+
 def t_manual_pages(ctx: T.Ctx, a: dict[str, Any]) -> dict[str, Any]:
     action = T._arg(a, "action", str, "") or ("find" if a.get("query") else "list")
     if action == "remove":
@@ -340,7 +351,10 @@ def t_manual_pages(ctx: T.Ctx, a: dict[str, Any]) -> dict[str, Any]:
             query = faults[0]["title"] if faults else tasks[0]["title"] if tasks else ""
         if len(query) < 2:
             return {"ok": True, "query": "", "results": []}
-        found = T.t_manual_search(ctx, {"item": item["id"], "query": query, "limit": 6})
+        for words in _looser(query):
+            found = T.t_manual_search(ctx, {"item": item["id"], "query": words, "limit": 6})
+            if found["results"] or found["status"] == "kafka_unavailable":
+                break
         rows = [{"doc_id": r.get("doc_id"), "page": int(str(r.get("page"))) if str(r.get("page") or "").isdigit() else 1, "title": r.get("title"),
                  "snippet": re.sub(r"</?[a-z]+>|\*\*", "", str(r.get("snippet") or ""))[:240]} for r in found["results"]]
         return {"ok": found["status"] != "kafka_unavailable", "query": query, "results": rows,
