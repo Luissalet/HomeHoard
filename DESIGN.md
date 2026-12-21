@@ -85,8 +85,6 @@ components:
 
 Nombre descriptivo del mundo ya construido, no una dirección nueva elegida con el usuario. El fondo marrón oscuro, las superficies cálidas y los encabezados serif dan continuidad a HomeHoard. El ámbar distingue acciones y ubicaciones; los controles sans dejan que los nombres y las cantidades lleven la lectura.
 
-Registro acotado a `app/kits.tsx`, sus primitivas compartidas y `src/theme.ts` en la fuente aprobada `ed9cc0d2c69067d8e70b2185db2eaaff4e159463` (tarea 1298, revisión 1). Las capturas web `desktop.png` (1280×900), `mobile.png`, `mobile-result.png` y `mobile-error.png` (390×900) de `D:/LocalAI/research-inbox/home-kit-search23/` concuerdan con estos valores. La tercera muestra la parte inferior del contenido. `PEER-REVIEW.md` contiene el veredicto independiente `ship`. Este documento no amplía ese veredicto a otras pantallas: la estrategia de Kits sigue en `.impeccable/surfaces/app-kits-tsx.md`.
-
 **Key Characteristics:**
 - Fondo oscuro cálido y superficies planas con bordes discretos.
 - Encabezados serif; controles y datos en la tipografía sans de la plataforma.
