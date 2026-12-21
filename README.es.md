@@ -149,6 +149,8 @@ El lector de QR usa `expo-camera`; añadir su permiso exige una nueva compilaci�
 
 ## Conexión con Faustus y la familia Hoard
 
+**Materiales.** El Hub y las demás apps pueden ver y sacar los objetos, las habitaciones, los muebles, las tareas de mantenimiento, los kits, los préstamos, las entregas y el plano de la casa: el contenido y los kits en CSV o Markdown, las tareas como cita de calendario y la casa en GLB u OBJ. Un producto comprado se puede añadir a la casa, una imagen puede ser la foto de un objeto (`home_item_photo`) y un PDF, una foto o un documento se guardan con él (`home_item_add_paper`). La declaración está en `x-family.materials` del manifiesto y el código en `bridge/homehoard_server/family_materials.py`.
+
 - **Puente MCP**. `bridge/mcp_server.py` funciona por stdio. Actualiza el catálogo desde `GET /api/agent/tools` y reenvía las llamadas a herramientas de HomeHoard a `POST /api/agent/call` con el token Bearer de la app (archivo por defecto `data/mcp-token`). Con el arranque automático activado, consultar el catálogo por primera vez o llamar a una herramienta puede arrancar el servidor local. Si se pierde la respuesta de una escritura, el puente devuelve `outcome_unknown` para que el agente lea el estado antes de reintentar. Véase la [API HTTP](docs/API.md).
 - **Grupos de herramientas**:
 

@@ -23,7 +23,9 @@ from . import homeassistant as HA
 from . import tools as T
 from . import agenda as AG
 from . import house3d as H3
+from . import family_materials as FM
 from . import family_related as FR
+from . import intake as IN
 from .hoard_link import family, fam_refs
 from .hoard_link.atomic import write_text_atomic
 from .hoard_link.guard import _dock_origins, _url_origin
@@ -117,6 +119,7 @@ class App:
         self.token = read_or_create_token(self.paths.token)
         self.copilot = copilotmod.install(self.paths.data)   # the Faustus panel relay; None with HOARD_COPILOT=0
         self.store.listeners.append(self._changed)
+        self.things = FM.Things(self)
         self._kafka_probe: tuple[float, dict[str, Any]] = (0.0, {})
 
     # ---------------------------------------------------------------- setup
@@ -276,8 +279,7 @@ class App:
         try:
             folder.mkdir(parents=True, exist_ok=True)
             path.write_bytes(content)
-            r = self.kafka.call("doc_add_file", {"path": str(path.resolve()), **({"kind": kind} if kind else {}),
-                                                 "item": (item.get("name") or "")[:160]}, timeout=180)
+            return IN.attach_paper(self.ctx, item, path, kind)
         except OSError as exc:
             raise T.ToolError("upload_write_failed", "No se pudo preparar el archivo para subirlo.") from exc
         finally:
@@ -285,15 +287,6 @@ class App:
                 path.unlink()
             except OSError:
                 pass
-        if not r["ok"]:
-            return {"ok": False, "reason": r["reason"], "message": r["message"], "detail": r.get("detail")}
-        docs = r["result"].get("documents") or []
-        ids = [d["id"] for d in docs if d.get("id")]
-        details = T.details_of(self.ctx, item["id"])
-        if ids:
-            details = T.save_details(self.ctx, item["id"], {"kafka_doc_ids": details["kafka_doc_ids"] + [i for i in ids if i not in details["kafka_doc_ids"]]})
-        return {"ok": True, "created": r["result"].get("created"), "duplicate_of": r["result"].get("duplicate_of"),
-                "documents": [{k: d.get(k) for k in ("id", "title", "kind", "kind_label", "issuer", "issue_date")} for d in docs], "details": details}
 
 
 # ======================================================================== HTTP
@@ -398,6 +391,8 @@ def make_handler(app: App) -> type[BaseHTTPRequestHandler]:
             path = url.path
             try:
                 if app.copilot is not None and app.copilot.handle(self):   # the Faustus relay: info, panel, launcher
+                    return
+                if app.things.handle(self, path, url.query):
                     return
                 if path in ("/api/status", "/api/health"):
                     self._json(200, app.health())

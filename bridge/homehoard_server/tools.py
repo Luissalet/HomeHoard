@@ -3294,6 +3294,9 @@ TOOLS: list[Tool] = [
                "confirm": B("Confirm delete."), "limit": I("Events to show, 1–100.", minimum=1, maximum=100)}),
          False, t_ha_watch),
 ]
+from .intake import INTAKE_TOOLS  # noqa: E402 - built on the functions above
+
+TOOLS += INTAKE_TOOLS
 TOOLS_BY_NAME = {t.name: t for t in TOOLS}
 assert len(TOOLS_BY_NAME) == len(TOOLS)
 
