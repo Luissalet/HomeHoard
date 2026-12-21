@@ -287,7 +287,7 @@ const acts = {
   async print(b) {
     const fault = b.dataset.fault === 'none' ? '' : b.dataset.fault;
     const r = await call('home_item_parts', { action: 'print', item: seen.id, part: b.dataset.ref, ...(fault ? { fault } : {}) });
-    if (!r.ok) throw new Error(r.reason === 'app_down' || r.reason === 'hub_down' ? L.vulcanDown : r.message);
+    if (!r.ok) throw new Error({ app_down: L.vulcanDown, hub_down: L.vulcanDown, library_off: L.vulcanOff, no_slicer: L.noSlicer }[r.reason] || r.message);
     closeSheet(); await again();
     toast(r.opened === false ? L.prepared : L.sentToSlicer(r.slicer_name || ''));
   },

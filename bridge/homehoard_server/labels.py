@@ -314,7 +314,7 @@ def papers(ctx: T.Ctx, item_id: str) -> dict[str, Any]:
 
 
 def t_manual_pages(ctx: T.Ctx, a: dict[str, Any]) -> dict[str, Any]:
-    action = T._arg(a, "action", str, "list") or "list"
+    action = T._arg(a, "action", str, "") or ("find" if a.get("query") else "list")
     if action == "remove":
         mark = ctx.store.get("manual_marks", T._arg(a, "mark", str, required=True))
         if not mark or mark.get("deleted_at") is not None:
@@ -447,7 +447,12 @@ def _vulcan(ctx: T.Ctx, tool: str, args: dict[str, Any], timeout: float = 25) ->
     text = T.VULCAN_REASON.get(reason, T.VULCAN_REASON["error"])
     if reason == "tool_missing":
         text = "Esta versión de Vulcan's Hoard no tiene esa función: actualízala."
-    return {"ok": False, "reason": reason, "message": text, "detail": str(r.get("error") or "")[:300]}
+    detail = str(r.get("error") or "")
+    if "module_disabled" in detail:
+        reason, text = "library_off", "La biblioteca de Vulcan está apagada: enciéndela en Vulcan y repite."
+    elif "No slicer" in detail:
+        reason, text = "no_slicer", "Vulcan no encuentra ningún laminador: elige cuál usar en sus ajustes."
+    return {"ok": False, "reason": reason, "message": text, "detail": detail[:300]}
 
 
 def _link_part(ctx: T.Ctx, item: dict[str, Any], ref: str, label: str, note: str = "") -> dict[str, Any]:

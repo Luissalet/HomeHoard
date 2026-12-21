@@ -189,6 +189,12 @@ class LabelTest(unittest.TestCase):
         self.assertEqual((listed["ok"], len(listed["parts"])), (False, 1))
         self.assertFalse(self.call("home_item_parts", action="print", item="washer", part="7")["ok"])
 
+    def test_what_vulcan_is_missing_is_named(self):
+        self.call("home_item_parts", action="link", item="washer", part="7", label="Pestillo")
+        for error, reason in (("module_disabled", "library_off"), ("No slicer is installed or configured: set its path in Settings.", "no_slicer")):
+            self.ctx.family_call = lambda *a, error=error, **k: {"ok": False, "status": 409, "error": error}
+            self.assertEqual(self.call("home_item_parts", action="print", item="washer", part="7")["reason"], reason)
+
     # -------------------------------------------------------------- paper
     def test_a_half_used_sheet_goes_on_where_it_was(self):
         with self.assertRaises(T.ToolError) as failed:
