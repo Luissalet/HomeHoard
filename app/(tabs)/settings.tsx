@@ -197,6 +197,22 @@ export default function AjustesScreen() {
       </View>
 
       <View style={{ gap: space(2) }}>
+        <SectionTitle>Etiquetas y móvil</SectionTitle>
+        <Card>
+          <View style={styles.backupRow}>
+            <Ionicons name="qr-code-outline" size={22} color={colors.accent} />
+            <View style={{ flex: 1 }}>
+              <Text style={styles.rowTitle}>Etiquetas para cosas, cajones y habitaciones</Text>
+              <Text style={styles.dim}>En papel o en la impresora 3D. Al leerlas con el móvil sale la ficha: garantía, manual, mantenimiento, averías y lo que hay dentro.</Text>
+            </View>
+          </View>
+          <View style={{ marginTop: space(3) }}>
+            <Button label="Hacer etiquetas" variant="ghost" onPress={() => { void Linking.openURL(`${getServerSync()?.status.base || SERVER_URL}/etiquetas`); }} />
+          </View>
+        </Card>
+      </View>
+
+      <View style={{ gap: space(2) }}>
         <SectionTitle>Home Assistant</SectionTitle>
         <Card>
           <View style={styles.backupRow}>

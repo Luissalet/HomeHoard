@@ -1,13 +1,20 @@
 import { Platform } from 'react-native';
 import QRCode from 'qrcode';
 import * as Print from 'expo-print';
+import { getServerSync } from '../db/serverSync';
 import { labelUrl, type LabelKind } from './qrPayload';
 
 function escapeHtml(text: string): string {
   return text.replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]!);
 }
 
+/** Con el ordenador delante, la página de etiquetas (hojas, tamaños, impresora 3D); sin él, un QR que solo abre esta app. */
 export async function printLabel(kind: LabelKind, id: string, name: string, location: string): Promise<void> {
+  const sync = Platform.OS === 'web' ? getServerSync()?.status : undefined;
+  if (sync?.mode === 'online') {
+    window.location.assign(`${sync.base || ''}/etiquetas?de=${kind}:${encodeURIComponent(id)}`);
+    return;
+  }
   // Open synchronously before the QR promise, so web popup blockers allow it.
   const page = Platform.OS === 'web' ? window.open('', '_blank') : null;
   if (Platform.OS === 'web' && !page) throw new Error('Permite abrir la ventana de impresión.');

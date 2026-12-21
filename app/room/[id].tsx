@@ -10,6 +10,7 @@ import { useItemActions } from '../../src/features/ItemActionsSheet';
 import { FamilyArrival } from '../../src/features/FamilyArrival';
 import { FamilyDetailState } from '../../src/features/FamilyDetailState';
 import { PublishDeliveryLocation } from '../../src/features/PublishDeliveryLocation';
+import { getServerSync } from '../../src/db/serverSync';
 import { colors, space } from '../../src/theme';
 import { Button, NavRow, SectionTitle } from '../../src/ui/components';
 import { ItemRow } from '../../src/ui/ItemRow';
@@ -141,6 +142,11 @@ export default function RoomScreen() {
         <Button label={Intl.DateTimeFormat().resolvedOptions().locale.startsWith('en') ? 'Deliveries here' : 'Recepciones aquí'}
           variant="ghost" onPress={() => router.push({ pathname: '/deliveries', params: { location: id } })} />
         <PublishDeliveryLocation key={id} location={id} />
+        {getServerSync()?.status.mode === 'online' ? <Button
+          label={Intl.DateTimeFormat().resolvedOptions().locale.startsWith('en') ? 'Labels' : 'Etiquetas'}
+          variant="ghost"
+          onPress={() => window.location.assign(`${getServerSync()?.status.base || ''}/etiquetas?de=room:${encodeURIComponent(id)}`)}
+        /> : null}
         <Button
           label={Intl.DateTimeFormat().resolvedOptions().locale.startsWith('en') ? 'Count stock' : 'Recontar existencias'}
           variant="ghost"

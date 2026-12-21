@@ -17,9 +17,28 @@ The HomeHoard server (`python bridge/server.py`, loopback only, `127.0.0.1:5196`
 - Accent-insensitive, multiword relevance search across names, notes, tags and locations; an empty search shows favourites and recent items.
 - Quick quantity, move, favourite and delete actions; deletion is undoable (tombstones).
 - Room and furniture views with nested contents. Manage tags and view inventory statistics in Settings (Ajustes).
-- Printable QR labels for items and furniture, with an offline scanner that opens the matching record.
+- Labels for items, furniture and rooms, on paper or from the 3D printer (see “Labels”). The phone app still reads earlier QR labels offline.
 - Portable JSON backup with embedded photos; older backup versions remain importable.
 - An empty first launch; a sample home loads only when you select it.
+
+**Labels**
+
+- Every item, piece of furniture or room can carry a label with a short code that stays the same when the item is renamed or moved. Reading it with the phone camera opens its page (`/t/<code>`).
+- The page of an item shows the photo, where it is, maintenance with a **Done** button, the warranty and the time left, the manual at the kept page or at the one about what is due, the invoice and other papers, printable parts and history.
+- **It broke** opens a fault. From there you print the part linked in Vulcan with the settings of the last time, search its library for another, add it to the shopping list, or close the fault with what was done.
+- The page of a drawer, box or room shows what is inside. **Put things here** and **Take out** move items as they are scanned, and every move can be undone.
+- Unused labels are printed and stuck first. When you scan one, the phone asks what it is and can take its photo.
+- **Labels** (`/etiquetas`) makes a PDF for sticker sheets of 8 to 189 per page, rolls or other sizes, starting at the first free slot, and shows the sheet before printing. It also asks Vulcan for 3D labels: raised, two-colour or sunken, with a hole or a recess for adhesive, several per plate.
+- When the link does not fit in a readable QR, the label carries only the code in a Data Matrix. The scanner of the page opens it; the phone camera does not.
+
+**Phone access**
+
+HomeHoard listens only on this computer until you turn it on in **Labels › Phone access**. Nothing is published on the internet.
+
+- **Private network**: opens the app to your devices with Tailscale (`tailscale serve`), over HTTPS, at home and away. The page can use the live camera.
+- **Home network**: opens another port (8196) that serves only the label pages, and only to private addresses. Without HTTPS the browser does not allow the live camera: use the phone camera or a photo.
+
+`HOMEHOARD_ALLOWED_HOSTS` adds other host names, separated by commas.
 
 **Plan and 3D**
 - Select an object in **Casa 3D** and choose **Existencias en el plano**. Numbered markers show movable stock. The list includes reserved and loaned quantities and records outside the open plan. Select a location to focus it, or **Ver conjunto** to see the group again. To move part of the stock, open the selected record and choose **Existencias por ubicación**. Only records for the same material and unit are grouped.
@@ -160,11 +179,13 @@ The QR scanner uses `expo-camera`; adding its permission needs a new native buil
 | Change | `home_add_item`, `item_add_from_purchase`, `home_update_item`, `home_move_item`, `home_item_details` (with `set`) |
 | Packing | `home_check_list`, `home_kits` |
 | Warranties and papers | `home_warranties`, `home_item_papers`, `home_manual_search` |
-| Maintenance | `maintenance_list`, `maintenance_add`, `maintenance_done`, `maintenance_update`, `maintenance_delete` (`confirm=true`), `maintenance_templates` |
+| Maintenance | `maintenance_list`, `maintenance_add`, `maintenance_done`, `maintenance_undo`, `maintenance_update`, `maintenance_delete` (`confirm=true`), `maintenance_templates` |
+| Labels | `home_label_read`, `home_labels`, `home_label_sheet`, `home_label_print3d`, `home_label_slice`, `home_scan_move`, `home_phone_access` |
+| Faults and parts | `home_faults`, `home_item_parts`, `home_manual_pages` |
 | Plan and 3D | `home_plan_openings`, `home_3d_scene`, `home_3d_locate`, `home_3d_export` |
 | Home Assistant | `ha_list_entities`, `ha_get_state`, `ha_call_service`, `ha_watch` |
 
-- **Hub**. Papers, manuals and reminders reach Kafka's Hoard through the Hub. HomeHoard reports when the Hub or Kafka is unavailable. It emits `homehoard.item.added`, `homehoard.item.created`, `homehoard.maintenance.done`, `homehoard.maintenance.due` and `homehoard.homeassistant.rule`. It also emits `homehoard.maintenance.upcoming` once a day when there are active tasks overdue or due within seven days. The family agenda (`GET /api/family/agenda`) lists active dated maintenance tasks as all-day entries, with high priority for overdue or legally required tasks and a key to deduplicate them against Kafka reminders.
+- **Hub**. Papers, manuals and reminders reach Kafka's Hoard through the Hub. HomeHoard reports when the Hub or Kafka is unavailable. It emits `homehoard.item.added`, `homehoard.item.created`, `homehoard.maintenance.done`, `homehoard.maintenance.due`, `homehoard.fault.opened`, `homehoard.fault.fixed` and `homehoard.homeassistant.rule`. It also emits `homehoard.maintenance.upcoming` once a day when there are active tasks overdue or due within seven days. The family agenda (`GET /api/family/agenda`) lists active dated maintenance tasks as all-day entries, with high priority for overdue or legally required tasks and a key to deduplicate them against Kafka reminders.
 - **Copilot**. The server adds a floating Faustus button to the web app, the import and Home Assistant pages, and the standalone 3D page. The panel runs through Faustus and is available in the computer’s browser. For each turn the web app shares the current page, the open object, room or furniture when available, and text from visible form fields. After a turn it requests a sync and preserves the draft. When online, the item form applies only the edited fields to the server record.
 - **Skills**. The manifest requests `household-inventory-and-maintenance`. When the bridge has local skill copies, it adds `skills_list`, `skill_read`, `skills_library` and `skills_assign` to the MCP catalogue.
 

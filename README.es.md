@@ -17,9 +17,28 @@ El servidor de HomeHoard (`python bridge/server.py`, solo en loopback, `127.0.0.
 - Búsqueda por relevancia, sin acentos y de varias palabras, en nombres, notas, etiquetas y ubicaciones; con la búsqueda vacía se muestran favoritos y recientes.
 - Acciones rápidas de cantidad, mover, favorito y borrar; el borrado se puede deshacer (marcas de borrado).
 - Vistas de habitación y mueble con contenido anidado. En Ajustes puedes gestionar las etiquetas y consultar las estadísticas del inventario.
-- Etiquetas QR imprimibles para objetos y muebles, con un lector sin conexión que abre el registro correspondiente.
+- Etiquetas para cosas, muebles y habitaciones, en papel o en la impresora 3D (ver «Etiquetas»). La app del móvil sigue leyendo las etiquetas QR anteriores sin conexión.
 - Copia de seguridad JSON portátil con las fotos incrustadas; las versiones antiguas siguen siendo importables.
 - Primer arranque vacío; la casa de ejemplo solo se carga si la eliges.
+
+**Etiquetas**
+
+- Cada cosa, mueble o habitación puede llevar una etiqueta con un código corto que no cambia aunque la cosa cambie de nombre o de sitio. Al leerla con la cámara del móvil se abre su página (`/t/<código>`).
+- La página de una cosa enseña la foto, dónde está, el mantenimiento con su botón **Hecho**, la garantía y lo que queda, el manual por la página guardada o por la que habla de lo que toca, la factura y los demás papeles, las piezas para imprimir y el historial.
+- **Se ha roto** abre una avería. Desde ella se imprime la pieza vinculada en Vulcan con los ajustes de la última vez, se busca otra en su biblioteca, se pide a la lista de la compra o se cierra con lo que se hizo.
+- La página de un cajón, una caja o una habitación enseña lo que hay dentro. **Meter aquí** y **Sacar** mueven las cosas según se van leyendo, y cada movimiento se puede deshacer.
+- Las etiquetas sin estrenar se imprimen y se pegan primero. Al leer una, el móvil pregunta qué es y puede hacerle la foto.
+- **Hacer etiquetas** (`/etiquetas`) prepara un PDF para hojas de pegatinas de 8 a 189 por página, rollos u otras medidas, empezando en el hueco que quede libre, y muestra la hoja antes de imprimirla. También pide a Vulcan etiquetas 3D en relieve, a dos colores o hundidas, con agujero o hueco para adhesivo, varias por placa.
+- Si el enlace no cabe en un QR legible, la etiqueta lleva solo el código en un Data Matrix. Esa la abre el lector de la página, no la cámara del móvil.
+
+**Acceso desde el móvil**
+
+HomeHoard sigue escuchando solo en este ordenador hasta que lo activas en **Hacer etiquetas › Acceso desde el móvil**. No se publica nada en internet.
+
+- **Red privada**: abre la app a tus dispositivos con Tailscale (`tailscale serve`), por HTTPS, dentro y fuera de casa. La página puede usar la cámara en directo.
+- **Red de casa**: abre otro puerto (8196) que solo sirve las páginas de las etiquetas y solo a direcciones privadas. Sin HTTPS el navegador no deja usar la cámara en directo: se usa la cámara del móvil o una foto.
+
+`HOMEHOARD_ALLOWED_HOSTS` añade otros nombres de host separados por comas.
 
 **Plano y 3D**
 - En **Casa 3D**, selecciona un objeto y pulsa **Existencias en el plano**. Los puntos numerados muestran la cantidad disponible para trasladar. La lista separa las reservas y préstamos e incluye las fichas fuera del plano. Pulsa una ubicación para acercarte o **Ver conjunto** para volver al grupo. Para mover una parte abre la ficha elegida y entra en **Existencias por ubicación**. Solo se agrupan fichas del mismo material y unidad.
@@ -160,11 +179,13 @@ El lector de QR usa `expo-camera`; añadir su permiso exige una nueva compilaci�
 | Cambiar | `home_add_item`, `item_add_from_purchase`, `home_update_item`, `home_move_item`, `home_item_details` (con `set`) |
 | Equipaje | `home_check_list`, `home_kits` |
 | Garantías y papeles | `home_warranties`, `home_item_papers`, `home_manual_search` |
-| Mantenimiento | `maintenance_list`, `maintenance_add`, `maintenance_done`, `maintenance_update`, `maintenance_delete` (`confirm=true`), `maintenance_templates` |
+| Mantenimiento | `maintenance_list`, `maintenance_add`, `maintenance_done`, `maintenance_undo`, `maintenance_update`, `maintenance_delete` (`confirm=true`), `maintenance_templates` |
+| Etiquetas | `home_label_read`, `home_labels`, `home_label_sheet`, `home_label_print3d`, `home_label_slice`, `home_scan_move`, `home_phone_access` |
+| Averías y piezas | `home_faults`, `home_item_parts`, `home_manual_pages` |
 | Plano y 3D | `home_plan_openings`, `home_3d_scene`, `home_3d_locate`, `home_3d_export` |
 | Home Assistant | `ha_list_entities`, `ha_get_state`, `ha_call_service`, `ha_watch` |
 
-- **Hub**. Los papeles, manuales y avisos llegan a Kafka's Hoard a través del Hub. HomeHoard indica cuándo el Hub o Kafka no están disponibles. Emite `homehoard.item.added`, `homehoard.item.created`, `homehoard.maintenance.done`, `homehoard.maintenance.due` y `homehoard.homeassistant.rule`. También emite `homehoard.maintenance.upcoming` una vez al día si hay tareas activas vencidas o que vencen en los próximos siete días. La agenda familiar (`GET /api/family/agenda`) muestra las tareas activas con fecha como entradas de día completo, con prioridad alta para las vencidas o de obligación legal y una clave para evitar duplicados con los avisos de Kafka.
+- **Hub**. Los papeles, manuales y avisos llegan a Kafka's Hoard a través del Hub. HomeHoard indica cuándo el Hub o Kafka no están disponibles. Emite `homehoard.item.added`, `homehoard.item.created`, `homehoard.maintenance.done`, `homehoard.maintenance.due`, `homehoard.fault.opened`, `homehoard.fault.fixed` y `homehoard.homeassistant.rule`. También emite `homehoard.maintenance.upcoming` una vez al día si hay tareas activas vencidas o que vencen en los próximos siete días. La agenda familiar (`GET /api/family/agenda`) muestra las tareas activas con fecha como entradas de día completo, con prioridad alta para las vencidas o de obligación legal y una clave para evitar duplicados con los avisos de Kafka.
 - **Copiloto**. El servidor añade un botón flotante de Faustus a la aplicación web, las páginas de importación y Home Assistant y la vista 3D independiente. El panel funciona a través de Faustus y está disponible en el navegador del ordenador. En cada turno, la web comparte la página actual, el objeto, habitación o mueble abierto cuando está disponible y el texto de los campos visibles. Al terminar el turno solicita una sincronización y conserva el borrador. Con conexión, el formulario del objeto aplica solo los campos editados al registro del servidor.
 - **Skills**. El manifiesto solicita `household-inventory-and-maintenance`. Si el puente tiene copias locales de skills, añade `skills_list`, `skill_read`, `skills_library` y `skills_assign` al catálogo MCP.
 

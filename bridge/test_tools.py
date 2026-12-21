@@ -29,7 +29,7 @@ class ToolsTest(unittest.TestCase):
             self.assertIn("Sinónimos:", t["description"], t["name"])
             self.assertEqual(t["inputSchema"]["type"], "object")
         read_only = {t["name"] for t in T.catalog() if t["annotations"]["readOnlyHint"]}
-        self.assertEqual(read_only, {"home_purchase_inbox", "home_warranties", "home_find_item", "home_inventory_status", "home_list_location", "home_check_list", "home_item_papers", "home_manual_search",
+        self.assertEqual(read_only, {"home_purchase_inbox", "home_label_read", "homehoard_link_health", "home_warranties", "home_find_item", "home_inventory_status", "home_list_location", "home_check_list", "home_item_papers", "home_manual_search",
                                      "maintenance_list", "maintenance_templates", "home_3d_scene", "home_3d_locate",
                                      "ha_list_entities", "ha_get_state", "family_delivery_get", "home_delivery_transport", "home_deliveries", "home_purchase_choices", "home_purchase_balance", "home_purchase_documents", "home_purchase_reconciliations", "home_stock_locations", "home_restock_orders", "home_restock_source_receipts", "home_reservation_restock", "home_reservation_alternatives", "home_reservation_rooms", "home_stock_overview", "home_reservation_status"})
 

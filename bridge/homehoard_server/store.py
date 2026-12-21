@@ -207,6 +207,8 @@ class HomeStore:
                     if old == rec:
                         ignored += 1
                         continue
+                    if table == "items" and mode == "sync":
+                        self._note_move(old, rec)
                     current[rec["id"]] = rec
                     applied += 1
                     changed.setdefault(table, []).append(rec["id"])
@@ -222,6 +224,22 @@ class HomeStore:
                 except Exception:  # noqa: BLE001 — a listener never breaks a write
                     pass
         return result
+
+    def _note_move(self, old: Optional[dict[str, Any]], rec: dict[str, Any]) -> None:
+        """An object that changes place leaves a line in its history, whoever moved it."""
+        if not old or old.get("deleted_at") is not None or rec.get("deleted_at") is not None:
+            return
+        if (old.get("room_id"), old.get("container_id")) == (rec.get("room_id"), rec.get("container_id")):
+            return
+
+        def place(row: dict[str, Any]) -> str:
+            tables = self.state["tables"]
+            parts = [(tables["rooms"].get(row.get("room_id") or "") or {}).get("name"),
+                     (tables["containers"].get(row.get("container_id") or "") or {}).get("name")]
+            return " · ".join(p for p in parts if p)
+        now, rid = self.now_ms(), uuid.uuid4().hex
+        self.state["tables"]["item_events"][rid] = {"id": rid, "item_id": rec["id"], "at": now, "what": "moved", "text": place(rec), "detail": place(old),
+                                                    "created_at": now, "updated_at": now, "deleted_at": None}
 
     def put(self, table: str, rec: dict[str, Any], *, origin: str = "tool") -> dict[str, Any]:
         """Write one record now (tools and server-side changes): its ``updated_at`` is now, or just after the stored one."""

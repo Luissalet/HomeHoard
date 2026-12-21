@@ -4,6 +4,7 @@ from __future__ import annotations
 import base64
 import json
 import mimetypes
+import os
 import re
 import socket
 import threading
@@ -12,7 +13,8 @@ import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, Callable, Optional
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, quote, urlparse, urlsplit
+from urllib.request import ProxyHandler, build_opener
 
 import inventory
 
@@ -26,7 +28,9 @@ from . import house3d as H3
 from . import family_materials as FM
 from . import family_related as FR
 from . import intake as IN
-from .hoard_link import family, fam_refs
+from . import labels as LB
+from . import phone_access as PH
+from .hoard_link import family, fam_open, fam_refs
 from .hoard_link.atomic import write_text_atomic
 from .hoard_link.guard import _dock_origins, _url_origin
 from .hoard_link.tokens import check_bearer, read_or_create_token, write_url
@@ -41,7 +45,10 @@ MAX_SYNC_BODY = 80_000_000
 MAX_DISCARDED_BODY = 100_000_000
 BODY_DISCARD_TIMEOUT = 5.0
 UPLOAD_KINDS = ("invoice", "receipt", "warranty", "manual", "contract", "other", "")
-DEFAULT_SETTINGS = {"kafka_mirror": True, "ha_url": "", "ha_token": "", "ha_notify": True, **H3.DEFAULT_SETTINGS}
+DEFAULT_SETTINGS = {"kafka_mirror": True, "ha_url": "", "ha_token": "", "ha_notify": True, **H3.DEFAULT_SETTINGS, **PH.DEFAULTS}
+LABEL_STATIC = Path(__file__).resolve().parent / "static" / "etiquetas"
+LABEL_PATH = re.compile(r"^/[tT]/([0-9A-Za-z-]{5,7})/?$")
+LABEL_API = re.compile(r"^/api/t/([0-9A-Za-z-]{5,7})(?:/(papers|parts|manual|doc/([A-Za-z0-9._:~-]{1,160})/(file|\d{1,4}\.png)))?$")
 HOUSE3D_STATIC = Path(__file__).resolve().parent / "static" / "casa3d"
 HA_STATIC = Path(__file__).resolve().parent / "static" / "homeassistant"
 STATIC_TYPES = {".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".html": "text/html; charset=utf-8",
@@ -66,12 +73,14 @@ def docked(method: str, headers: Any) -> bool:
     return bool(parent) and parent in tuple(_dock_origins(method, lowered))
 
 
-def check_request(method: str, headers: Any) -> Optional[str]:
-    """The family guard: local Host, local Origin, no cross-site requests except navigations, no form posts."""
-    if host_of(headers.get("Host")) not in LOCAL_HOSTS:
+def check_request(method: str, headers: Any, accepts: Optional[Callable[[str], bool]] = None) -> Optional[str]:
+    """The family guard: local Host, local Origin, no cross-site requests except navigations, no form posts. ``accepts``
+    says which other names of this computer the person has opened to their phone."""
+    known = lambda name: name in LOCAL_HOSTS or (accepts is not None and accepts(name))  # noqa: E731
+    if headers.get("Tailscale-Funnel-Request") or not known(host_of(headers.get("Host"))):
         return "Solo se admite acceso local."
     origin = headers.get("Origin")
-    if origin and origin != "null" and host_of(origin) not in LOCAL_HOSTS:
+    if origin and origin != "null" and not known(host_of(origin)):
         return "Origen no permitido"
     site, mode, dest = headers.get("Sec-Fetch-Site"), headers.get("Sec-Fetch-Mode"), headers.get("Sec-Fetch-Dest")
     if site == "cross-site" and (mode != "navigate" or dest in ("iframe", "frame", "embed", "object")) and not docked(method, headers):
@@ -95,7 +104,8 @@ class App:
     """Everything one server process holds. Tests build one on a temporary folder with a fake clock and Kafka."""
 
     def __init__(self, data_dir: Optional[Path] = None, *, clock: Callable[[], float] = time.time, kafka_call: Optional[Callable[..., Any]] = None,
-                 emit: Optional[Callable[..., Any]] = None, web_dir: Optional[Path] = None, port: Optional[int] = None, mirror: bool = True):
+                 emit: Optional[Callable[..., Any]] = None, web_dir: Optional[Path] = None, port: Optional[int] = None, mirror: bool = True,
+                 phone_run: Any = None):
         self.paths = C.Paths(Path(data_dir) if data_dir else C.data_dir())
         self.paths.data.mkdir(parents=True, exist_ok=True)
         self.clock = clock
@@ -115,6 +125,9 @@ class App:
         self.ctx.settings = self.settings
         self.ctx.save_settings = self.set_settings
         self.ctx.exports_dir = self.paths.data / "exports"
+        self.phone = PH.PhoneAccess(self.port, self.settings, self._write_settings, lambda: make_handler(self, phone_only=True), run=phone_run,
+                                    extra_hosts=os.environ.get("HOMEHOARD_ALLOWED_HOSTS", "").split(","), error=T.ToolError)
+        self.ctx.phone = self.phone
         self._vulcan_probe: tuple[float, dict[str, Any]] = (0.0, {})
         self.token = read_or_create_token(self.paths.token)
         self.copilot = copilotmod.install(self.paths.data)   # the Faustus panel relay; None with HOARD_COPILOT=0
@@ -164,9 +177,33 @@ class App:
             self.mirror.wake()
         return self.settings()
 
+    def _write_settings(self, values: dict[str, Any]) -> None:
+        with self.lock_announced:
+            write_text_atomic(self.paths.settings, json.dumps({**self._stored_settings(), **values}, ensure_ascii=False))
+
+    def document(self, code: str, doc: str, what: str) -> tuple[bytes, str]:
+        """A page of a paper of the thing behind ``code`` as a picture, or its original file: the phone cannot reach Kafka."""
+        label = LB.find_label(self.ctx, code)
+        if label.get("kind") != "item" or doc not in T.details_of(self.ctx, label.get("target_id") or "")["kafka_doc_ids"]:
+            raise T.ToolError("not_found", "Ese papel no es de esta cosa.")
+        found = fam_open.open_target(f"hoard://kafka/document/{quote(doc, safe='')}")
+        base = FR.local_link(found.get("url"))
+        if not found.get("ok") or not base:
+            raise T.ToolError("kafka_unavailable", "Kafka's Hoard no responde: ábrelo para ver tus papeles.")
+        parts = urlsplit(base)
+        path = "file" if what == "file" else f"page/{int(what[:-4])}.png"
+        try:
+            with build_opener(ProxyHandler({})).open(f"{parts.scheme}://{parts.netloc}/api/documents/{quote(doc, safe='')}/{path}", timeout=25) as answer:
+                return answer.read(60_000_000), answer.headers.get("Content-Type") or "application/octet-stream"
+        except OSError as exc:
+            code = getattr(exc, "code", None)
+            if code in (400, 404, 415, 422):
+                raise T.ToolError("no_page", "Ese papel no tiene esa página.") from exc
+            raise T.ToolError("kafka_unavailable", "Kafka's Hoard no responde: ábrelo para ver tus papeles.") from exc
+
     def public_settings(self) -> dict[str, Any]:
         """The settings the web app may see: the Home Assistant token is never sent back, only whether it is set."""
-        values = self.settings()
+        values = {k: v for k, v in self.settings().items() if k not in PH.DEFAULTS}      # phones have their own page and tool
         return {**values, "ha_token": "", "ha_token_set": bool(str(values.get("ha_token") or ""))}
 
     def vulcan_status(self, force: bool = False) -> dict[str, Any]:
@@ -225,6 +262,7 @@ class App:
         if self.mirror:
             self.mirror.start()
         self.ha.start()
+        self.phone.start()
 
     # ---------------------------------------------------------------- views
     def health(self) -> dict[str, Any]:
@@ -296,7 +334,10 @@ class _OversizedRequestBody(T.ToolError):
         self.length = length
 
 
-def make_handler(app: App) -> type[BaseHTTPRequestHandler]:
+def make_handler(app: App, *, phone_only: bool = False) -> type[BaseHTTPRequestHandler]:
+    """The whole app, or with ``phone_only`` the pages of the labels alone: what the port of the home network serves."""
+    accepts = app.phone.accepts_home if phone_only else app.phone.accepts
+
     class Handler(BaseHTTPRequestHandler):
         server_version = "HomeHoard/" + VERSION
         protocol_version = "HTTP/1.1"
@@ -320,7 +361,10 @@ def make_handler(app: App) -> type[BaseHTTPRequestHandler]:
             self._cors()
             self.end_headers()
             if self.command != "HEAD":
-                self.wfile.write(body)
+                try:
+                    self.wfile.write(body)
+                except ConnectionError:          # the page moved on before its picture arrived
+                    self.close_connection = True
 
         def _json(self, code: int, payload: Any) -> None:
             headers = {"Cache-Control": "no-store"}
@@ -367,7 +411,7 @@ def make_handler(app: App) -> type[BaseHTTPRequestHandler]:
         # ------------------------------------------------------------ verbs
         def do_OPTIONS(self) -> None:
             origin = self.headers.get("Origin", "")
-            if not urlparse(self.path).path.startswith("/api/") or not local_origin(origin):
+            if phone_only or not urlparse(self.path).path.startswith("/api/") or not local_origin(origin):
                 self._json(403, {"error": "Origen no permitido"})
                 return
             self.send_response(204)
@@ -382,14 +426,123 @@ def make_handler(app: App) -> type[BaseHTTPRequestHandler]:
         def do_HEAD(self) -> None:
             self.do_GET()
 
+        def _label_get(self, path: str, raw_query: str) -> bool:
+            """The page of a label and what it asks for. True when the path was one of them."""
+            q = parse_qs(raw_query)
+            if path.lower() in ("/t", "/t/") or LABEL_PATH.match(path):
+                self._label_file("telefono.html")
+            elif path.startswith("/t/_/"):
+                self._label_file(path[len("/t/_/"):])
+            elif path == "/api/t/find":
+                self._json(200, LB.find(app.ctx, (q.get("q") or [""])[0][:120]))
+            elif path == "/api/t/read":                       # labels of earlier versions carry the id instead of a code
+                self._json(200, {"code": LB.find_label(app.ctx, (q.get("text") or [""])[0][:400])["id"]})
+            elif path == "/api/t/code":
+                self._json(200, {"code": LB.page_code(app.ctx, (q.get("kind") or [""])[0], (q.get("id") or [""])[0])})
+            elif found := LABEL_API.match(path):
+                code, what, doc, page = found.groups()
+                if doc:
+                    body, ctype = app.document(code, doc, page)
+                    self._send(200, body, ctype, {"Cache-Control": "private, max-age=3600", "X-Content-Type-Options": "nosniff"})
+                    return True
+                view = LB.view(app.ctx, code)
+                if what and view["kind"] != "item":
+                    raise T.ToolError("invalid", "Eso solo lo tienen las cosas.")
+                if what == "papers":
+                    view = LB.papers(app.ctx, view["id"])
+                elif what == "parts":
+                    view = LB.t_item_parts(app.ctx, {"item": view["id"]})
+                elif what == "manual":
+                    view = LB.t_manual_pages(app.ctx, {"action": "find", "item": view["id"], "query": (q.get("q") or [""])[0][:200]})
+                else:
+                    view["full"] = not phone_only
+                self._json(200, view)
+            else:
+                return False
+            return True
+
+        def _label_file(self, rel: str) -> None:
+            root = LABEL_STATIC.resolve()
+            target = (root / rel).resolve()
+            try:
+                target.relative_to(root)
+                body = target.read_bytes()
+            except (ValueError, OSError):
+                self._json(404, {"error": "No encontrado"})
+                return
+            ctype = "application/wasm" if target.suffix == ".wasm" else STATIC_TYPES.get(target.suffix.lower()) or "application/octet-stream"
+            self._send(200, body, ctype, {"Cache-Control": "public, max-age=86400" if rel.startswith("vendor/") else "no-cache"})
+
+        def _label_post(self, path: str) -> bool:
+            if path == "/api/t/call":
+                body = self._body()
+                name = str(body.get("tool") or "") if isinstance(body, dict) else ""
+                if name not in LB.PHONE_TOOLS:
+                    raise T.ToolError("invalid", "Eso no se hace desde el móvil.")
+                self._json(200, T.call(app.ctx, name, body.get("arguments")))
+            elif path == "/api/t/new":
+                self._json(200, LB.new_thing(app.ctx, self._body(MAX_SYNC_BODY)))
+            elif path == "/api/t/photo":
+                body = self._body(MAX_SYNC_BODY)
+                if not isinstance(body, dict) or not isinstance(body.get("item"), str) or not str(body.get("photo") or "").startswith("data:image/"):
+                    raise T.ToolError("invalid", "Se espera {item, photo}.")
+                app.store.patch_item(body["item"], {"photo_uri": body["photo"]})
+                self._json(200, {"ok": True})
+            else:
+                return False
+            return True
+
+        def _labels_desk(self, path: str, raw_query: str) -> bool:
+            """The page that makes labels, on the computer."""
+            if path in ("/etiquetas", "/etiquetas/"):
+                body = (LABEL_STATIC / "etiquetas.html").read_bytes()
+                self._send(200, copilotmod.inject(body) if app.copilot is not None else body, "text/html; charset=utf-8", {"Cache-Control": "no-cache"})
+            elif path.startswith("/averia/"):                  # hoard://homehoard/fault/<id>: the thing, at that fault
+                fault = LB._fault(app.ctx, path.rsplit("/", 1)[1])
+                self.send_response(302)
+                self.send_header("Location", f"/t/{LB.page_code(app.ctx, 'item', fault['item_id'])}#averia")
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+            elif path == "/api/labels/things":
+                self._json(200, LB.choices(app.ctx))
+            elif path == "/api/labels/code.svg":
+                text = (parse_qs(raw_query).get("text") or [""])[0][:300]
+                try:
+                    self._send(200, LB.codes.svg(LB.codes.qr_matrix(text), title="QR").encode("utf-8"), "image/svg+xml", {"Cache-Control": "no-store"})
+                except ValueError as exc:
+                    raise T.ToolError("invalid", "Ese texto no cabe en un QR.") from exc
+            elif path.startswith("/api/labels/pdf/"):
+                name = path.rsplit("/", 1)[1]
+                target = app.paths.data / "exports" / "etiquetas" / name
+                if not re.fullmatch(r"etiquetas-[0-9a-f]{10}\.pdf", name) or not target.is_file():
+                    self._json(404, {"error": "No encontrado"})
+                else:
+                    self._send(200, target.read_bytes(), "application/pdf", {"Content-Disposition": f'inline; filename="{name}"', "Cache-Control": "no-store"})
+            else:
+                return False
+            return True
+
         def do_GET(self) -> None:
-            error = check_request("GET", self.headers)
+            error = check_request("GET", self.headers, accepts)
             if error:
                 self._json(403, {"error": error})
                 return
             url = urlparse(self.path)
             path = url.path
             try:
+                if self._label_get(path, url.query):
+                    return
+                if phone_only and path == "/":
+                    self.send_response(302)
+                    self.send_header("Location", "/t/")
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                    return
+                if phone_only and path != "/icon.png" and not path.startswith("/photos/"):
+                    self._json(404, {"error": "No encontrado"})
+                    return
+                if self._labels_desk(path, url.query):
+                    return
                 if app.copilot is not None and app.copilot.handle(self):   # the Faustus relay: info, panel, launcher
                     return
                 if app.things.handle(self, path, url.query):
@@ -461,12 +614,20 @@ def make_handler(app: App) -> type[BaseHTTPRequestHandler]:
                 self._json(400, exc.to_dict())
 
         def do_POST(self) -> None:
-            error = check_request("POST", self.headers)
+            error = check_request("POST", self.headers, accepts)
             if error:
                 self._json(403, {"error": error})
                 return
             path = urlparse(self.path).path
             try:
+                if self._label_post(path):
+                    return
+                if phone_only:
+                    self._json(404, {"error": "No encontrado"})
+                    return
+                if path == "/api/labels/preview":
+                    self._json(200, LB.preview(app.ctx, self._body()))
+                    return
                 if app.copilot is not None and app.copilot.handle(self):   # the Faustus relay: proxy
                     return
                 if path == "/api/home/sync":
@@ -640,6 +801,7 @@ def serve(app: Optional[App] = None, *, host: str = "127.0.0.1") -> None:
         print(f"HomeHoard: http://127.0.0.1:{app.port}", flush=True)
         server.serve_forever()
     finally:
+        app.phone.stop()
         app.ha.stop()
         if app.mirror:
             app.mirror.stop()

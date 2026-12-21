@@ -39,6 +39,10 @@ INSTRUCTIONS += """
 Home Assistant is the gateway to the house's devices when the person has one: ha_list_entities and ha_get_state read what the instance reports, ha_call_service acts (light/turn_on, climate/set_temperature, script/…), and ha_watch keeps the rules «when X changes to Y, notify or call Z» that run on the instance's event bus. Quote states only from tool results; when the instance is not configured or does not answer, say so instead of guessing. A rule's notification goes through the family's notifications, so the person is told the way the hub decides."""
 
 
+INSTRUCTIONS += """
+Labels: every thing, piece of furniture and room can carry a printed code. home_label_read says what a label is; home_label_sheet makes the paper PDF and home_label_print3d the 3D ones (Vulcan). home_scan_move puts things in place from labels read in order. When something breaks: home_faults action=open, then home_item_parts to print the part again or home_faults action=order to put it on the shopping list, and action=fix at the end. home_phone_access says how a phone gets in; open or close it only when the user asks."""
+
+
 class ToolError(Exception):
     def __init__(self, code: str, message: str, hint: str = ""):
         super().__init__(message)
@@ -64,6 +68,7 @@ class Ctx:
     exports_dir: Optional[Path] = None                                  # where exported files are written (<data>/exports)
     family_call: Optional[Callable[..., dict[str, Any]]] = None         # call a tool of another Hoard through the hub (default: the family library)
     ha: Any = None                                                      # the Home Assistant gateway (entities, services, rules)
+    phone: Any = None                                                   # the way in for phones and the address printed on labels
 
     def spawn(self, fn: Callable[[], Any]) -> None:
         def safe() -> None:
@@ -2484,13 +2489,27 @@ def t_maint_done(ctx: Ctx, a: dict[str, Any]) -> dict[str, Any]:
     if cost is not None and (isinstance(cost, bool) or not isinstance(cost, (int, float)) or cost < 0):
         raise ToolError("invalid", "cost debe ser un número positivo.")
     log = ctx.store.put("maintenance_log", {"id": str(uuid.uuid4()), "task_id": task["id"], "done_at": done_ms, "note": _arg(a, "note", str, "") or None,
-                                            "cost": float(cost) if cost is not None else None, "who": _arg(a, "who", str, "") or None, "created_at": ctx.now_ms()})
+                                            "cost": float(cost) if cost is not None else None, "who": _arg(a, "who", str, "") or None, "created_at": ctx.now_ms(),
+                                            "before": {k: task.get(k) for k in ("last_done_at", "next_due", "next_due_manual")}})
     upd = {**task, "last_done_at": max(done_ms, int(task.get("last_done_at") or 0)), "next_due_manual": 0}
     upd["next_due"] = MT.compute_next_due(upd)
     saved = ctx.store.put("maintenance_tasks", upd)
     if ctx.mirror:
         ctx.mirror.wake()
     return {"status": "done", "task": _task_out(ctx, saved), "log": log}
+
+
+def t_maint_undo(ctx: Ctx, a: dict[str, Any]) -> dict[str, Any]:
+    """Take back the last «done» of a task: its entry goes and the dates return to what they were."""
+    task = _resolve_task(ctx, _arg(a, "task", str, required=True))
+    logs = sorted((r for r in ctx.store.alive("maintenance_log") if r.get("task_id") == task["id"]), key=lambda r: (r.get("created_at") or 0, r.get("done_at") or 0))
+    if not logs or not isinstance(logs[-1].get("before"), dict):
+        raise ToolError("not_found", "No hay ningún «hecho» que deshacer en esa tarea.")
+    ctx.store.put("maintenance_log", {**logs[-1], "deleted_at": ctx.now_ms()})
+    saved = ctx.store.put("maintenance_tasks", {**task, **logs[-1]["before"]})
+    if ctx.mirror:
+        ctx.mirror.wake()
+    return {"status": "undone", "task": _task_out(ctx, saved)}
 
 
 def t_maint_update(ctx: Ctx, a: dict[str, Any]) -> dict[str, Any]:
@@ -3293,10 +3312,16 @@ TOOLS: list[Tool] = [
                "enabled": B("Rule on or off."), "cooldown_s": I("Minimum seconds between two firings.", minimum=0),
                "confirm": B("Confirm delete."), "limit": I("Events to show, 1–100.", minimum=1, maximum=100)}),
          False, t_ha_watch),
+    Tool("maintenance_undo", _d("Take back the last time a maintenance task was marked as done. Deshacer un «hecho».",
+                                "Removes that entry of its history and puts the dates back as they were.", "me he equivocado, no estaba hecho, desmarcar"),
+         _obj({"task": TASK}, ("task",)), False, t_maint_undo),
 ]
 from .intake import INTAKE_TOOLS  # noqa: E402 - built on the functions above
 
 TOOLS += INTAKE_TOOLS
+from .labels import LABEL_TOOLS  # noqa: E402 - labels, phone page, faults and printable parts build on everything above
+
+TOOLS += LABEL_TOOLS
 TOOLS_BY_NAME = {t.name: t for t in TOOLS}
 assert len(TOOLS_BY_NAME) == len(TOOLS)
 

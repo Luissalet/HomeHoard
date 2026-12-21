@@ -87,6 +87,34 @@ An unknown URL id with no computer or browser row has no active object. A verifi
 
 The context captures its route, form values, local rows, heading and date before awaiting the computer. Navigating during that read does not replace the original turn's screen or pending draft; the next context request reads the new screen.
 
+## Labels
+
+The pages of the labels, on the computer, through the private network and on the port of the home network. That last port
+serves only this table, `/photos/<id>` and `/icon.png`; everything else there is 404.
+
+| Route | What it does |
+|---|---|
+| `GET /t/<code>`, `/T/<code>`, `/t/` | the page of a label; without a code, the scanner and a search |
+| `GET /api/t/<code>` | what the label is: `kind` (`item`, `container`, `room`, `blank`) with its place, maintenance, card, faults, parts and history, or what is inside |
+| `GET /api/t/<code>/papers`, `/parts`, `/manual?q=` | invoice, warranty and manual from Kafka; printable parts from Vulcan; pages of the manual about `q`, or about what is broken or due |
+| `GET /api/t/<code>/doc/<doc>/<n>.png`, `/doc/<doc>/file` | a page of a linked paper as a picture, or the original |
+| `GET /api/t/find?q=`, `/api/t/code?kind=&id=`, `/api/t/read?text=` | things and places by name; the code of one; the code inside a scanned text, earlier QR labels included |
+| `POST /api/t/call` | `{tool, arguments}` for the tools a phone uses (`PHONE_TOOLS` in `labels.py`) |
+| `POST /api/t/new`, `/api/t/photo` | `{code, name, location, photo?}` turns an unused label into a new item; `{item, photo}` changes a photo |
+
+Only on the computer and the private network:
+
+| Route | What it does |
+|---|---|
+| `GET /etiquetas?de=item:<id>,container:<id>,room:<id>` | the page that makes labels, with those selected |
+| `GET /api/labels/things` | things, rooms, sheet sizes and phone access for that page |
+| `POST /api/labels/preview` | the sheet as SVG pages, with the same arguments as `home_label_sheet` |
+| `GET /api/labels/pdf/<name>` | a PDF made by `home_label_sheet` |
+| `GET /averia/<fault id>` | redirects to the thing, at its faults |
+
+A name other than loopback is accepted when it is this computer's name in the private network and the app is published
+there, or when it is in `HOMEHOARD_ALLOWED_HOSTS`.
+
 ## App Dock
 
 The server can be framed inside the Faustus App Dock: a framed navigation (`iframe`/`frame`, GET only) passes the request guard (`check_request`) when the page that opens it is a known Faustus origin, the same rule as the family's common guard. Foreign origins and `embed`/`object` frames are still rejected. Covered by `bridge/test_http_sync.py::DockFramingTests`.

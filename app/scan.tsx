@@ -1,9 +1,10 @@
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { Stack, useRouter } from 'expo-router';
-import React, { useRef, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { Linking, Platform, StyleSheet, Text, View } from 'react-native';
 import { useData } from '../src/db/provider';
-import { parseLabel } from '../src/features/qrPayload';
+import { useSyncStatus } from '../src/db/useSync';
+import { labelPage, parseLabel } from '../src/features/qrPayload';
 import { colors, space } from '../src/theme';
 import { Button } from '../src/ui/components';
 
@@ -13,11 +14,20 @@ export default function ScanScreen() {
   const [permission, requestPermission] = useCameraPermissions();
   const [message, setMessage] = useState('Apunta a una etiqueta de HomeHoard.');
   const busy = useRef(false);
+  const sync = useSyncStatus();
+  // Con el servidor delante, su lector entiende todas las etiquetas, también las pequeñas.
+  const served = Platform.OS === 'web' && sync.mode === 'online';
+  useEffect(() => { if (served) window.location.replace(`${sync.base || ''}/t/`); }, [served, sync.base]);
 
   async function openLabel(raw: string) {
     if (busy.current) return;
     busy.current = true;
     try {
+      const page = labelPage(raw);
+      if (page) {
+        await Linking.openURL(page);
+        return;
+      }
       const label = parseLabel(raw);
       if (!label) {
         setMessage('Este QR no es una etiqueta de HomeHoard.');

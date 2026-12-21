@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="es" data-hoard-app="homehoard">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>HomeHoard</title>
+<link rel="icon" type="image/png" href="/icon.png">
+<script>try { document.documentElement.dataset.theme = localStorage.getItem('homehoard.theme') === 'light' ? 'light' : 'dark'; } catch { /* sin almacenamiento */ }</script>
+<link rel="stylesheet" href="/t/_/estilo.css">
+<link rel="stylesheet" href="/t/_/etiquetas.css">
+</head>
+<body>
+<div id="app"></div>
+<dialog id="phone"></dialog>
+<div id="toast" role="status" hidden></div>
+<script type="module" src="/t/_/etiquetas.js"></script>
+</body>
+</html>
