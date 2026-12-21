@@ -1,0 +1,275 @@
+"""An agent's changes to the home, kept apart until the person keeps or discards each one (``hoard_link/fam_proposals.py``).
+
+The home is a JSON file, so a tool is rehearsed on a copy of the tables that is thrown away (:meth:`HomeStore.rehearsal`).
+Documents leave out ids and dates that change on their own; a place is written as its path, which is what the person reads."""
+from __future__ import annotations
+
+import json
+import re
+from typing import Any, Optional
+from urllib.parse import parse_qs, unquote
+
+from . import APP_ID
+from . import maintenance as MT
+from . import tools as T
+from .hoard_link import agent_journal
+from .hoard_link.agentkit import AppError
+from .hoard_link.fam_proposals import MISSING, PATH, SCRIPT_PATH, Proposals
+
+TASK_FIELDS = ("title", "next_due", "every_days", "every_months", "anchor_month", "notes", "basis", "legal_ref", "paused")
+TASK_ROW = ("target_kind", "target_id", "template_id")
+LABELS = {"name": "Nombre", "place": "Sitio", "quantity": "Cantidad", "unit": "Unidad", "note": "Nota", "favorite": "Favorito", "tags": "Etiquetas", "requests": "Contenido",
+          "title": "Título", "next_due": "Próxima vez", "every_days": "Cada (días)", "every_months": "Cada (meses)", "anchor_month": "Mes", "notes": "Notas", "basis": "Base",
+          "legal_ref": "Norma", "paused": "En pausa", "brand": "Marca", "model": "Modelo", "serial": "Número de serie", "store": "Tienda", "manual_url": "Manual",
+          "source_ref": "Origen", "warranty_ref": "Garantía (papel)", "purchase_date": "Fecha de compra", "price": "Precio", "warranty_until": "Garantía hasta",
+          "warranty_source": "Origen de la garantía", "kafka_doc_ids": "Papeles", "consumables": "Recambios"}
+REHEARSE = {"home_update_item", "home_move_item", "home_move_items", "home_add_item", "home_item_details", "maintenance_add", "maintenance_update", "maintenance_delete", "home_kits",
+            "home_find_item", "home_list_location", "home_check_list", "home_inventory_status", "maintenance_list", "home_warranties"}
+
+
+def _live(ctx: T.Ctx, table: str, rid: str) -> Optional[dict[str, Any]]:
+    row = ctx.store.get(table, rid)
+    return row if row and row.get("deleted_at") is None else None
+
+
+def _place_of(ctx: T.Ctx, path: str) -> dict[str, Any]:
+    p = T._paths(ctx)
+    for room in p["rooms"].values():
+        if T._room_path(p, room) == path:
+            return {"room_id": room["id"], "container_id": None}
+    for box in p["containers"].values():
+        if T._item_path(p, {"room_id": box.get("room_id"), "container_id": box["id"]}) == path:
+            return {"room_id": box.get("room_id"), "container_id": box["id"]}
+    raise AppError("not_found", f"Ya no existe el sitio «{path}».")
+
+
+def load_item(ctx: T.Ctx, rid: str) -> Optional[dict[str, Any]]:
+    item = _live(ctx, "items", rid)
+    if not item:
+        return None
+    p, card = T._paths(ctx), T.details_of(ctx, rid)
+    return {"name": item.get("name"), "place": T._item_path(p, item), "quantity": item.get("quantity", 1), "unit": item.get("stock_unit"), "note": item.get("description") or None,
+            "tags": T._item_tags(p, rid), "favorite": bool(item.get("favorite")), "card": {k: card.get(k) for k in T.DETAIL_FIELDS}}
+
+
+def apply_item(ctx: T.Ctx, ref: Any, value: Any) -> None:
+    if not ref.parts:                                    # the object itself: created with the id it was proposed with, or taken out
+        if value is MISSING:
+            item = _live(ctx, "items", ref.id)
+            if item:
+                ctx.store.put("items", {**item, "deleted_at": ctx.now_ms()})
+            return
+        old = ctx.store.get("items", ref.id) or {"household_id": T._household(ctx), "photo_uri": None, "created_at": ctx.now_ms()}
+        ctx.store.put("items", {**old, "id": ref.id, "deleted_at": None, "name": value["name"], "quantity": value["quantity"], "stock_unit": value.get("unit"),
+                                "description": value.get("note"), "favorite": int(bool(value.get("favorite"))), **_place_of(ctx, value["place"])})
+        T._set_tags(ctx, ref.id, value.get("tags") or [])
+        card = {k: v for k, v in (value.get("card") or {}).items() if v not in (None, "", [])}
+        if card:
+            T.save_details(ctx, ref.id, card)
+        return
+    item, key = _live(ctx, "items", ref.id), ref.parts[0]
+    if not item:
+        raise AppError("not_found", "Ese objeto ya no está en el inventario.")
+    value = None if value is MISSING else value
+    if key == "card":
+        T.save_details(ctx, ref.id, {ref.parts[1]: value} if len(ref.parts) == 2 else dict(value or {}))
+    elif key == "tags":
+        T._set_tags(ctx, ref.id, list(value or []))
+    elif key == "place":
+        ctx.store.put("items", {**item, **_place_of(ctx, str(value))})
+    else:
+        field = {"note": "description", "unit": "stock_unit"}.get(key, key)
+        ctx.store.put("items", {**item, field: int(bool(value)) if key == "favorite" else value})
+
+
+def load_task(ctx: T.Ctx, rid: str) -> Optional[dict[str, Any]]:
+    task = _live(ctx, "maintenance_tasks", rid)
+    return {**{k: task.get(k) for k in TASK_FIELDS}, "paused": bool(task.get("paused")), **{k: task.get(k) for k in TASK_ROW}} if task else None
+
+
+def apply_task(ctx: T.Ctx, ref: Any, value: Any) -> None:
+    row = _live(ctx, "maintenance_tasks", ref.id)
+    if not ref.parts:
+        if value is MISSING:
+            if row:
+                ctx.store.put("maintenance_tasks", {**row, "deleted_at": ctx.now_ms()})
+        else:
+            old = ctx.store.get("maintenance_tasks", ref.id) or {"created_at": ctx.now_ms(), "last_done_at": None}
+            ctx.store.put("maintenance_tasks", {**old, "id": ref.id, "deleted_at": None, **value, "paused": int(bool(value.get("paused"))), "next_due_manual": 1})
+    elif row:
+        value, key = None if value is MISSING else value, ref.parts[0]
+        ctx.store.put("maintenance_tasks", {**row, key: int(bool(value)) if key == "paused" else value, **({"next_due_manual": 1} if key == "next_due" else {})})
+    else:
+        raise AppError("not_found", "Esa tarea ya no existe.")
+    if ctx.mirror:
+        ctx.mirror.wake()
+
+
+def load_kit(ctx: T.Ctx, rid: str) -> Optional[dict[str, Any]]:
+    kit = _live(ctx, "packing_kits", rid)
+    if not kit:
+        return None
+    names = {i["id"]: i.get("name") for i in ctx.store.alive("items")}
+    return {"name": kit["name"], "note": kit.get("notes"), "requests": [{"id": r["item_id"], "name": names.get(r["item_id"], ""), "quantity": r["quantity"]} for r in kit["requests"]]}
+
+
+def apply_kit(ctx: T.Ctx, ref: Any, value: Any) -> None:
+    kit = _live(ctx, "packing_kits", ref.id)
+    if not ref.parts:
+        if value is MISSING:
+            if kit:
+                ctx.store.put("packing_kits", {**kit, "deleted_at": ctx.now_ms()})
+            return
+        old = ctx.store.get("packing_kits", ref.id) or {"created_at": ctx.now_ms()}
+        ctx.store.put("packing_kits", {**old, "id": ref.id, "deleted_at": None, "name": value["name"], "notes": value.get("note"),
+                                       "requests": [{"item_id": r["id"], "quantity": r["quantity"]} for r in value["requests"]]})
+        return
+    if not kit:
+        raise AppError("not_found", "Ese kit ya no existe.")
+    rows = list(kit["requests"])
+    if ref.parts[0] == "requests" and len(ref.parts) > 1:
+        at = next((i for i, r in enumerate(rows) if r["item_id"] == ref.parts[1]), None)
+        if len(ref.parts) == 3 and at is not None and ref.parts[2] == "quantity":
+            rows[at] = {**rows[at], "quantity": value}
+        elif len(ref.parts) == 3 and at is not None:      # the order of the list: right after another object
+            row = rows.pop(at)
+            rows.insert(next((i + 1 for i, r in enumerate(rows) if r["item_id"] == value), 0), row)
+        elif value is MISSING:
+            rows = [r for r in rows if r["item_id"] != ref.parts[1]]
+        else:
+            rows.insert(next((i + 1 for i, r in enumerate(rows) if r["item_id"] == ref.after), 0), {"item_id": value["id"], "quantity": value["quantity"]})
+        ctx.store.put("packing_kits", {**kit, "requests": rows})
+    else:
+        ctx.store.put("packing_kits", {**kit, {"note": "notes"}.get(ref.parts[0], ref.parts[0]): None if value is MISSING else value})
+
+
+def _place_doc(table: str) -> Any:
+    return lambda ctx, rid: {"name": row.get("name")} if (row := _live(ctx, table, rid)) else None
+
+
+def _place_apply(table: str) -> Any:
+    def apply(ctx: T.Ctx, ref: Any, value: Any) -> None:
+        row = _live(ctx, table, ref.id)
+        if not row or ref.parts != ("name",) or not str(value or "").strip():
+            raise AppError("invalid_arguments", "De un sitio solo se propone el nombre.")
+        ctx.store.put(table, {**row, "name": str(value).strip()[:160]})
+    return apply
+
+
+def _label(doc: Any, path: str) -> str:
+    parts = [unquote(x) for x in path.split("/") if x]
+    name = (doc or {}).get("name") or (doc or {}).get("title") or ""
+    if not parts:
+        return name
+    if parts[0] == "requests" and len(parts) > 1:
+        row = next((r for r in (doc or {}).get("requests") or [] if r["id"] == parts[1]), {})
+        return row.get("name") or "Objeto del kit"
+    field = LABELS.get(parts[1] if parts[0] == "card" and len(parts) > 1 else parts[0], parts[-1])
+    return " · ".join(x for x in (name, field) if x)
+
+
+def _things(name: str, args: dict[str, Any], result: Any) -> list[str]:
+    """The addresses a call touches; names are resolved by the tool, so before it runs only ids are known."""
+    out, uri = [], lambda kind, rid: f"hoard://{APP_ID}/{kind}/{rid}"
+    if result is None:
+        ids = args.get("items") if name == "home_move_items" else [args.get("item"), args.get("target") if args.get("target_kind") == "item" else None]
+        out += [uri("item", i) for i in ids or [] if isinstance(i, str) and re.fullmatch(r"[A-Za-z0-9_.:-]{1,200}", i)]
+        if isinstance(args.get("task"), str) and re.fullmatch(r"[A-Za-z0-9_.:-]{8,200}", args["task"]):
+            out.append(uri("task", args["task"]))
+    elif isinstance(result, dict):
+        out += [uri(kind, result[kind]["id"]) for kind in ("item", "task", "kit") if isinstance(result.get(kind), dict) and result[kind].get("id")]
+        out += [uri("item", i) for i in result.get("moved") or []]
+    return out
+
+
+class HomeProposals:
+    """The proposals of one server and its routes on the standard-library HTTP handler."""
+
+    def __init__(self, app: Any):
+        self.app = app
+        ctx = app.ctx
+        self.core = core = Proposals(app.paths.data, app=APP_ID, ctx=lambda: ctx, sandbox=lambda c: c.store.rehearsal(), emit=app.emit, clock=app.clock)
+        name_of = lambda table: lambda c, rid: str((c.store.get(table, rid) or {}).get("name") or "")  # noqa: E731
+        core.kind("item", load=load_item, apply=apply_item, title=name_of("items"), label=_label, url=lambda rid, path: f"/item/{rid}", whole=True)
+        core.kind("task", load=load_task, apply=apply_task, title=lambda c, rid: str((c.store.get("maintenance_tasks", rid) or {}).get("title") or ""), label=_label,
+                  url=lambda rid, path: f"/maintenance?task={rid}", whole=True)
+        core.kind("kit", load=load_kit, apply=apply_kit, title=name_of("packing_kits"), label=_label, url=lambda rid, path: f"/kits?kit={rid}", whole=True)
+        core.kind("room", load=_place_doc("rooms"), apply=_place_apply("rooms"), title=name_of("rooms"), label=_label, url=lambda rid, path: f"/room/{rid}")
+        core.kind("container", load=_place_doc("containers"), apply=_place_apply("containers"), title=name_of("containers"), label=_label, url=lambda rid, path: f"/container/{rid}")
+        core.tools(T.TOOLS_BY_NAME, call=T.call, rehearse=REHEARSE, things=_things)
+
+    def listing(self, uri: str, status: str, limit: int) -> dict[str, Any]:
+        """The proposals of a thing. A room or a piece of furniture also shows those that touch what is kept in it."""
+        found = self.core.list(uri=uri, status=status, limit=limit, check=bool(uri))
+        place = re.fullmatch(rf"hoard://{APP_ID}/(room|container)/([^/#]+)", uri)
+        if not place:
+            return found
+        inside = {f"hoard://{APP_ID}/item/{i['id']}" for i in self.app.things._inside(T._paths(self.app.ctx), place.group(1), unquote(place.group(2)))}
+        have = {p["id"] for p in found["proposals"]}
+        more = [p for p in self.core.list(status=status, limit=limit)["proposals"]
+                if p["id"] not in have and any(c["uri"] in inside for c in self.core.get(p["id"], check=False)["changes"])]
+        rows = [*found["proposals"], *more]
+        return {**found, "proposals": rows, "counts": {"proposals": len(rows), "pending": sum(p["counts"]["pending"] for p in rows)}}
+
+    def catalog(self) -> list[dict[str, Any]]:
+        return self.core.catalog()
+
+    def call(self, name: str, arguments: dict[str, Any], headers: Any, body: dict[str, Any]) -> dict[str, Any]:
+        """A tool call from an agent: a common ``proposal_*`` tool, a write kept apart, or the tool as always."""
+        clean = agent_journal.clean_identity
+        agent, session = clean(headers.get("X-Agent-Id") or body.get("caller")), clean(headers.get("X-Agent-Session"))
+        arguments = dict(arguments or {})
+        try:
+            if self.core.has_tool(name):
+                return self.core.call_tool(name, arguments, agent=agent, session=session)
+            tool = T.TOOLS_BY_NAME.get(name)
+            if tool is None:
+                return T.call(self.app.ctx, name, arguments)
+            reading = tool.read_only or (name == "home_item_details" and not arguments.get("set")) or (name == "home_kits" and arguments.get("action", "list") in ("list", "get"))
+            apart = self.core.plan(name, arguments, write=not reading, agent=agent, session=session, reason=str(body.get("reason") or ""),
+                                   mode=str(headers.get("X-Hoard-Mode") or body.get("mode") or ""), proposal=str(headers.get("X-Hoard-Proposal") or body.get("proposal") or ""))
+            return apart() if apart else T.call(self.app.ctx, name, arguments)
+        except AppError as error:
+            raise T.ToolError(error.code, error.message, getattr(error, "hint", "") or "") from error
+
+    # ------------------------------------------------------------------ routes
+    def _answer(self, handler: Any, work: Any) -> bool:
+        try:
+            handler._json(200, work())
+        except AppError as error:
+            handler._json(error.status, {"ok": False, **error.to_dict()})
+        return True
+
+    def get(self, handler: Any, path: str, raw_query: str) -> bool:
+        if path == SCRIPT_PATH:
+            from .hoard_link.proposals_element import PROPOSALS_JS
+            handler._send(200, PROPOSALS_JS.encode("utf-8"), "application/javascript; charset=utf-8", {"Cache-Control": "no-cache"})
+            return True
+        if path != PATH and not path.startswith(PATH + "/"):
+            return False
+        if path == PATH:
+            q = {k: v[0] for k, v in parse_qs(raw_query).items()}
+            limit = q.get("limit", "50")
+            return self._answer(handler, lambda: self.listing(q.get("uri", ""), q.get("status", ""), int(limit) if limit.isdigit() else 50))
+        return self._answer(handler, lambda: self.core.get(unquote(path[len(PATH) + 1:])))
+
+    def post(self, handler: Any, path: str) -> bool:
+        if path != PATH and not path.startswith(PATH + "/"):
+            return False
+        length = int(handler.headers.get("Content-Length") or 0)
+        try:
+            body = json.loads(handler.rfile.read(min(length, 20_000_000)) or b"{}")
+        except ValueError:
+            body = {}
+        body = body if isinstance(body, dict) else {}
+        text = lambda key: str(body.get(key) or "")  # noqa: E731
+        if path == PATH:
+            return self._answer(handler, lambda: self.core.open(text("uri"), text("request"), title=text("title"), agent=text("agent"), session=text("session"), changes=body.get("changes")))
+        pid, _, verb = path[len(PATH) + 1:].partition("/")
+        work = {"changes": lambda: self.core.add(pid, body.get("changes") or []), "ready": lambda: self.core.ready(pid, text("summary")),
+                "decide": lambda: self.core.decide(pid, keep=body.get("keep"), discard=body.get("discard")), "undo": lambda: self.core.undo(pid, body.get("changes")),
+                "withdraw": lambda: self.core.withdraw(pid)}.get(verb)
+        if work is None:
+            handler._json(404, {"ok": False, "error": "No encontrado", "code": "not_found"})
+            return True
+        return self._answer(handler, work)

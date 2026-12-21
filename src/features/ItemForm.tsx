@@ -10,6 +10,7 @@ import { colors, radius, space } from '../theme';
 import { Button, Chip, Input } from '../ui/components';
 import { usePrompt } from '../ui/PromptProvider';
 import { LocationPicker, type LocationValue } from './LocationPicker';
+import { proposed } from './Proposals';
 import { cameraAvailable, persistPhoto, pickFromLibrary, takePhoto } from './photos';
 import { acknowledgeItemFields, changedItemFields, type ItemValues } from './itemPatch';
 import type { UpdateItemInput } from '../db/types';
@@ -168,7 +169,7 @@ export function ItemForm({
 
   return (
     <View style={{ gap: space(4) }}>
-      <View>
+      <View {...proposed('name')}>
         <Text style={styles.label}>Nombre</Text>
         <Input placeholder="¿Qué objeto es?" value={name} onChangeText={setName} autoFocus />
         {duplicate ? (
@@ -182,7 +183,7 @@ export function ItemForm({
         ) : null}
       </View>
 
-      <View>
+      <View {...proposed('place')}>
         <Text style={styles.label}>Ubicación</Text>
         <LocationPicker value={location} onChange={setLocation} />
       </View>
@@ -207,7 +208,7 @@ export function ItemForm({
       </View>
 
       <View style={styles.inlineRow}>
-        <View style={{ flex: 1 }}>
+        <View style={{ flex: 1 }} {...proposed('quantity')}>
           <Text style={styles.label}>Cantidad</Text>
           <View style={styles.stepper}>
             <Pressable style={styles.stepBtn} onPress={() => setQuantity((q) => Math.max(1, q - 1))}>
@@ -219,7 +220,7 @@ export function ItemForm({
             </Pressable>
           </View>
         </View>
-        <View>
+        <View {...proposed('favorite')}>
           <Text style={styles.label}>Favorito</Text>
           <Pressable
             style={[styles.favBtn, favorite && styles.favBtnOn]}
@@ -231,7 +232,7 @@ export function ItemForm({
         </View>
       </View>
 
-      <View>
+      <View {...proposed('tags')}>
         <Text style={styles.label}>Etiquetas</Text>
         <View style={styles.tags}>
           {(tagsQ.data ?? []).map((t) => (
@@ -241,7 +242,7 @@ export function ItemForm({
         </View>
       </View>
 
-      <View>
+      <View {...proposed('note')}>
         <Text style={styles.label}>Notas (opcional)</Text>
         <Input placeholder="Detalles…" value={description} onChangeText={setDescription} multiline />
       </View>

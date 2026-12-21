@@ -30,6 +30,7 @@ from . import family_related as FR
 from . import intake as IN
 from . import labels as LB
 from . import phone_access as PH
+from . import proposals as PR
 from .hoard_link import family, fam_open, fam_refs
 from .hoard_link.atomic import write_text_atomic
 from .hoard_link.guard import _dock_origins, _url_origin
@@ -133,6 +134,7 @@ class App:
         self.copilot = copilotmod.install(self.paths.data)   # the Faustus panel relay; None with HOARD_COPILOT=0
         self.store.listeners.append(self._changed)
         self.things = FM.Things(self)
+        self.proposals = PR.HomeProposals(self)
         self._kafka_probe: tuple[float, dict[str, Any]] = (0.0, {})
 
     # ---------------------------------------------------------------- setup
@@ -545,7 +547,7 @@ def make_handler(app: App, *, phone_only: bool = False) -> type[BaseHTTPRequestH
                     return
                 if app.copilot is not None and app.copilot.handle(self):   # the Faustus relay: info, panel, launcher
                     return
-                if app.things.handle(self, path, url.query):
+                if app.things.handle(self, path, url.query) or app.proposals.get(self, path, url.query):
                     return
                 if path in ("/api/status", "/api/health"):
                     self._json(200, app.health())
@@ -565,7 +567,7 @@ def make_handler(app: App, *, phone_only: bool = False) -> type[BaseHTTPRequestH
                     one = lambda key: (q.get(key) or [""])[0]  # noqa: E731
                     self._json(200, AG.answer(lambda: app.ctx, one("from") or None, one("to") or None, one("sphere")))
                 elif path == "/api/agent/tools":
-                    self._json(200, {"app": APP_ID, "tools": T.catalog(), "instructions": T.INSTRUCTIONS})
+                    self._json(200, {"app": APP_ID, "tools": [*T.catalog(), *app.proposals.catalog()], "instructions": T.INSTRUCTIONS})
                 elif path == "/api/settings":
                     self._json(200, app.public_settings())
                 elif path == "/api/homeassistant/status":
@@ -630,6 +632,8 @@ def make_handler(app: App, *, phone_only: bool = False) -> type[BaseHTTPRequestH
                     return
                 if app.copilot is not None and app.copilot.handle(self):   # the Faustus relay: proxy
                     return
+                if app.proposals.post(self, path):
+                    return
                 if path == "/api/home/sync":
                     body = self._body(MAX_SYNC_BODY)
                     if not isinstance(body, dict) or not isinstance(body.get("records", {}), dict):
@@ -689,7 +693,7 @@ def make_handler(app: App, *, phone_only: bool = False) -> type[BaseHTTPRequestH
                 return
             started = time.monotonic()
             try:
-                result = T.call(app.ctx, name, (body or {}).get("arguments"))
+                result = app.proposals.call(name, (body or {}).get("arguments") or {}, self.headers, body or {})
             except T.ToolError as exc:
                 family.record_call(name, False, int((time.monotonic() - started) * 1000), caller=str((body or {}).get("caller") or ""), error=exc.message)
                 raise

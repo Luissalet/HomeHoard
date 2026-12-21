@@ -11,6 +11,7 @@ import { ItemForm, type ItemFormValues } from '../../src/features/ItemForm';
 import { MaintenanceBlock } from '../../src/features/MaintenanceBlock';
 import { PublishAppliance } from '../../src/features/PublishAppliance';
 import { PapersSection } from '../../src/features/PapersSection';
+import { placeUri, Proposals } from '../../src/features/Proposals';
 import { printLabel } from '../../src/features/qrLabels';
 import { FamilyArrival } from '../../src/features/FamilyArrival';
 import { FamilyDetailState } from '../../src/features/FamilyDetailState';
@@ -123,6 +124,7 @@ export default function ItemScreen() {
         <FamilyRelatedJump count={relatedCount} />
       </FamilyArrival>
 
+      <Proposals uri={placeUri('item', id)} />
       {delivery ? <ItemDeliveryContext item={id} receipt={delivery} line={line} english={english} /> : null}
       {item.stock_unit ? <Text style={{ color: colors.textDim, marginBottom: space(2) }}>
         {english ? 'Stock recorded in' : 'Existencias registradas en'} {item.stock_unit}

@@ -168,6 +168,8 @@ The QR scanner uses `expo-camera`; adding its permission needs a new native buil
 
 ## Connect to Faustus and the Hoard family
 
+**Proposals.** An agent can work on a proposal: what it changes in objects, their cards, maintenance tasks and kits is kept apart (`proposals.db` in the data folder) and shows in its place on the object, room and furniture pages, with keep and discard for each change. Its reads see its own changes. The app adds the family's common `proposal_*` tools; the code is in `bridge/homehoard_server/proposals.py`.
+
 **Materials.** Objects, rooms, furniture, maintenance tasks, kits, loans, deliveries and the house plan can be previewed and exported by the Hub and the other apps: contents and kits as CSV or Markdown, tasks as a calendar entry, the house as GLB or OBJ. A bought product can be added to the home, an image can become the photo of an object (`home_item_photo`) and a PDF, photo or document can be filed with it (`home_item_add_paper`). The declaration is in `x-family.materials` of the manifest and the code in `bridge/homehoard_server/family_materials.py`.
 
 - **MCP bridge**. `bridge/mcp_server.py` runs over stdio. It refreshes its tool list from `GET /api/agent/tools` and forwards HomeHoard tool calls to `POST /api/agent/call` with the app’s Bearer token (default file `data/mcp-token`). With autostart enabled, fetching the initial catalogue or calling a tool can start the local server. If a write loses its reply, the bridge returns `outcome_unknown` so the agent can read the current state before retrying. See the [HTTP API](docs/API.md).

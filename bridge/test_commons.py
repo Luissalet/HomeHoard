@@ -125,6 +125,7 @@ class BridgeTest(unittest.TestCase):
         out = subprocess.run([sys.executable, "-c", code], cwd=HERE, capture_output=True, text=True, timeout=60)
         self.assertEqual(out.returncode, 0, out.stderr)
 
+    @unittest.skipUnless(sys.platform == "win32", "the detached start under test is the Windows one")
     def test_vendored_bridge_autostart_is_not_a_child_of_its_host(self):
         import psutil
         from homehoard_server.hoard_link import net, proc

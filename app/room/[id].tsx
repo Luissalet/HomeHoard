@@ -9,6 +9,7 @@ import { MaintenanceBlock } from '../../src/features/MaintenanceBlock';
 import { useItemActions } from '../../src/features/ItemActionsSheet';
 import { FamilyArrival } from '../../src/features/FamilyArrival';
 import { FamilyDetailState } from '../../src/features/FamilyDetailState';
+import { placeUri, proposed, Proposals } from '../../src/features/Proposals';
 import { PublishDeliveryLocation } from '../../src/features/PublishDeliveryLocation';
 import { getServerSync } from '../../src/db/serverSync';
 import { colors, space } from '../../src/theme';
@@ -107,6 +108,7 @@ export default function RoomScreen() {
         }}
       />
       <ScrollView contentContainerStyle={styles.content}>
+        <Proposals uri={placeUri('room', id)} />
         <FamilyArrival active={from === 'hoard'} title={room.name}>
           <Text style={styles.meta}>
             {roomKindLabel(room.kind)} · {total === 1 ? '1 objeto' : `${total} objetos`} en total
@@ -161,6 +163,7 @@ export default function RoomScreen() {
           loose.map((it) => (
             <ItemRow
               key={it.id}
+              mark={proposed('*', placeUri('item', it.id))}
               title={it.name}
               quantity={it.quantity}
               photoUri={it.photo_uri}

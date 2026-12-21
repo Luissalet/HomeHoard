@@ -1,0 +1,95 @@
+"""Proposals: what an agent changes waits for the person, on the real tools and routes."""
+import json
+import threading
+import unittest
+import urllib.error
+import urllib.request
+from http.server import ThreadingHTTPServer
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from homehoard_server.app import App, make_handler
+
+ROOM = "Piso › Planta › Trastero"
+SHELF = ROOM + " › Estantería"
+
+
+class ProposalsTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = TemporaryDirectory()
+        self.events = []
+        self.app = App(Path(self.tmp.name) / "data", emit=lambda kind, data=None: self.events.append(kind), kafka_call=lambda *a, **k: {"ok": False}, mirror=False)
+        base = {"updated_at": 1}
+        self.app.store.merge({"households": [{"id": "hh", "name": "Casa", **base}], "homes": [{"id": "h", "household_id": "hh", "name": "Piso", **base}],
+                              "floors": [{"id": "f", "home_id": "h", "name": "Planta", **base}], "rooms": [{"id": "r", "floor_id": "f", "name": "Trastero", **base}],
+                              "containers": [{"id": "c", "room_id": "r", "name": "Estantería", **base}],
+                              "items": [{"id": rid, "household_id": "hh", "name": name, "quantity": 1, "room_id": "r", "container_id": None, **base} for rid, name in (("tent", "Tienda"), ("lamp", "Linterna"), ("drill", "Taladro"))]})
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(self.app))
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    def tearDown(self):
+        self.server.shutdown()
+        self.server.server_close()
+        self.app.proposals.core.close()
+        self.tmp.cleanup()
+
+    def http(self, path, body=None, **headers):
+        request = urllib.request.Request(f"http://127.0.0.1:{self.server.server_port}{path}", None if body is None else json.dumps(body).encode(), {"Content-Type": "application/json", **headers})
+        try:
+            with urllib.request.urlopen(request) as answer:
+                return json.loads(answer.read())
+        except urllib.error.HTTPError as error:
+            return json.loads(error.read())
+
+    def agent(self, tool, **arguments):
+        return self.http("/api/agent/call", {"name": tool, "arguments": arguments, "reason": "Ordenar"}, Authorization=f"Bearer {self.app.token}", **{"X-Agent-Session": "s1", "X-Agent-Id": "faustus"})
+
+    def place(self, rid):
+        return self.app.store.get("items", rid)["container_id"]
+
+    def test_some_are_kept_some_discarded_and_one_taken_back(self):
+        opened = self.agent("proposal_open", uri="hoard://homehoard/room/r", request="Ordena el trastero")
+        version = self.app.store.info()["version"]
+        moved = self.agent("home_move_items", items=["tent", "lamp"], location="c")
+        self.assertEqual(moved["proposal"]["pending"], 2)
+        self.agent("home_update_item", item="Taladro", note="Con brocas", tags=["herramientas"])
+        self.agent("home_item_details", item="drill", set={"brand": "Bosch"})
+        added = self.agent("home_add_item", name="Caja de brocas", location="c", quantity=2)
+        self.assertEqual(self.app.store.info()["version"], version, "nothing is written before the person decides")
+        self.assertEqual(len(self.agent("home_list_location", location="c")["items"]), 3, "the agent sees its own changes")
+        self.agent("proposal_ready", proposal=opened["id"], summary="Cuatro cambios")
+
+        found = self.http("/api/family/proposals/" + opened["id"])
+        changes = {(c["uri"].rsplit("/", 1)[1], c["path"]): c for c in found["changes"]}
+        self.assertEqual((changes["tent", "place"]["before"], changes["tent", "place"]["after"]), (ROOM, SHELF))
+        self.assertEqual(changes["drill", "card/brand"]["label"], "Taladro · Marca")
+        shelf = self.http("/api/family/proposals?uri=hoard%3A%2F%2Fhomehoard%2Fcontainer%2Fc")["proposals"]
+        self.assertEqual(shelf, [], "nothing kept on the shelf changes yet")
+        self.assertEqual(len(self.http("/api/family/proposals?uri=hoard%3A%2F%2Fhomehoard%2Froom%2Fr")["proposals"]), 1)
+        new = added["item"]["id"]
+        keep = [changes["tent", "place"]["id"], changes["drill", "note"]["id"], changes["drill", "card/brand"]["id"], changes[new, ""]["id"]]
+        done = self.http(f"/api/family/proposals/{opened['id']}/decide", {"keep": keep, "discard": [changes["lamp", "place"]["id"], changes["drill", "tags"]["id"]]})
+        self.assertEqual((len(done["kept"]), len(done["discarded"]), done["failed"]), (4, 2, []))
+        self.assertEqual((self.place("tent"), self.place("lamp"), self.place(new)), ("c", None, "c"))
+        self.assertEqual(self.app.store.get("items", "drill")["description"], "Con brocas")
+
+        self.http(f"/api/family/proposals/{opened['id']}/undo", {"changes": [changes["tent", "place"]["id"], changes[new, ""]["id"]]})
+        self.assertIsNone(self.place("tent"))
+        self.assertIsNotNone(self.app.store.get("items", new)["deleted_at"])
+
+    def test_an_edit_made_meanwhile_is_not_overwritten(self):
+        self.agent("proposal_open", uri="hoard://homehoard/item/tent", request="Corrige la nota")
+        pid = self.agent("home_update_item", item="tent", quantity=3)["proposal"]["id"]
+        change = self.http("/api/family/proposals/" + pid)["changes"][0]["id"]
+        self.app.store.patch_item("tent", {"quantity": 7})
+        done = self.http(f"/api/family/proposals/{pid}/decide", {"keep": [change]})
+        self.assertEqual((done["kept"], len(done["stale"])), ([], 1))
+        self.assertEqual(self.app.store.get("items", "tent")["quantity"], 7)
+
+    def test_writes_outside_a_proposal_go_straight_in(self):
+        self.agent("home_move_item", item="lamp", location="c")
+        self.assertEqual(self.place("lamp"), "c")
+
+
+if __name__ == "__main__":
+    unittest.main()

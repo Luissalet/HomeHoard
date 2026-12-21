@@ -6,6 +6,7 @@ change, so the app can tell cheaply whether something changed while it was away.
 from __future__ import annotations
 
 import base64
+import contextlib
 import copy
 import math
 import hashlib
@@ -15,7 +16,7 @@ import threading
 import time
 import uuid
 from pathlib import Path
-from typing import Any, Callable, Optional
+from typing import Any, Callable, Iterator, Optional
 
 from .bundle import LEGACY_TABLES, TABLES, link_id, normalize
 from .config import Paths
@@ -43,6 +44,7 @@ class HomeStore:
         self.clock = clock
         self.lock = threading.RLock()
         self.listeners: list[Callable[[dict[str, Any]], None]] = []
+        self.rehearsing = False
         self.state = self._load()
 
     # ------------------------------------------------------------------ persistence
@@ -69,7 +71,19 @@ class HomeStore:
         state["schema"] = SCHEMA
         return state
 
+    @contextlib.contextmanager
+    def rehearsal(self) -> Iterator[None]:
+        """Writes inside this block go to a copy that is thrown away: nothing reaches the disk, the photos or the listeners."""
+        with self.lock:
+            real, self.state, self.rehearsing = self.state, copy.deepcopy(self.state), True
+            try:
+                yield
+            finally:
+                self.state, self.rehearsing = real, False
+
     def _save(self) -> None:
+        if self.rehearsing:
+            return
         write_text_atomic(self.paths.state, json.dumps(self.state, ensure_ascii=False, separators=(",", ":")))
         self._write_snapshot()
 
@@ -138,6 +152,8 @@ class HomeStore:
         return f"/photos/{item_id}?v={hashlib.sha1(raw).hexdigest()[:10]}"
 
     def _drop_photo(self, item_id: str) -> None:
+        if self.rehearsing:
+            return
         for ext in PHOTO_EXT.values():
             try:
                 (self.paths.photos / f"{item_id}.{ext}").unlink()
@@ -217,7 +233,7 @@ class HomeStore:
                 self.state["updated_at"] = self.now_ms()
                 self._save()
             result = {"applied": applied, "ignored": ignored, "invalid": invalid, "changed": changed, "notes": notes, **self.info()}
-        if applied:
+        if applied and not self.rehearsing:
             for listener in list(self.listeners):
                 try:
                     listener({"changed": changed, "origin": origin})

@@ -16,6 +16,7 @@ export function ItemRow({
   onLongPress,
   onMore,
   selected,
+  mark,
 }: {
   title: string;
   subtitle?: string | null;
@@ -29,9 +30,12 @@ export function ItemRow({
   /** Botón "⋯" visible: acciones rápidas sin descubrir el long-press. */
   onMore?: () => void;
   selected?: boolean;
+  /** Atributos que dicen qué objeto es la fila (para marcar en ella los cambios propuestos). */
+  mark?: object;
 }) {
   return (
     <Pressable
+      {...mark}
       onPress={onPress}
       onLongPress={onLongPress}
       delayLongPress={300}

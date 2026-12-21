@@ -13,6 +13,7 @@ import { useToast } from '../ui/ToastProvider';
 import { formatDay, readDay, relativeDue, todayIso } from './dates';
 import { isWebManual } from './familyUri';
 import { FamilyRef } from './FamilyRelated';
+import { proposed } from './Proposals';
 import { daysBetween } from './maintenanceCore';
 
 type Draft = Record<'brand' | 'model' | 'serial' | 'purchase_date' | 'store' | 'price' | 'warranty_until' | 'manual_url' | 'notes', string>;
@@ -73,7 +74,7 @@ export function ItemCardSection({ itemId }: { itemId: ID }) {
   const warranty = warrantyLine(details?.warranty_until);
 
   return (
-    <View style={styles.card}>
+    <View style={styles.card} {...proposed('card')}>
       <Pressable onPress={() => setOpen(!open)} style={styles.head} accessibilityRole="button" accessibilityLabel="Ficha">
         <Ionicons name="document-text-outline" size={18} color={colors.accent} />
         <Text style={styles.title}>Ficha</Text>
@@ -133,16 +134,16 @@ export function ItemCardSection({ itemId }: { itemId: ID }) {
 }
 
 function ReadOnly({ details }: { details: ItemDetails }) {
-  const rows: [string, string | null][] = [
-    ['Marca', details.brand], ['Modelo', details.model], ['Nº de serie', details.serial],
+  const rows: [string, string | null, string?][] = [
+    ['Marca', details.brand, 'brand'], ['Modelo', details.model, 'model'], ['Nº de serie', details.serial, 'serial'],
     ['Compra', [details.purchase_date ? formatDay(details.purchase_date) : null, details.store].filter(Boolean).join(' · ') || null],
-    ['Precio', details.price != null ? `${details.price.toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €` : null],
-    ['Garantía', warrantyLine(details.warranty_until)?.text ?? null],
+    ['Precio', details.price != null ? `${details.price.toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €` : null, 'price'],
+    ['Garantía', warrantyLine(details.warranty_until)?.text ?? null, 'warranty_until'],
   ];
   return (
     <View style={{ gap: space(1.5) }}>
-      {rows.filter(([, v]) => v).map(([k, v]) => (
-        <View key={k} style={styles.kv}><Text style={styles.k}>{k}</Text><Text style={styles.v} selectable>{v}</Text></View>
+      {rows.filter(([, v]) => v).map(([k, v, field]) => (
+        <View key={k} style={styles.kv} {...(field ? proposed(`card/${field}`) : {})}><Text style={styles.k}>{k}</Text><Text style={styles.v} selectable>{v}</Text></View>
       ))}
       {details.manual_url ? (
         <View style={styles.kv}><Text style={styles.k}>Manual</Text>

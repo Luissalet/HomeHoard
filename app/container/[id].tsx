@@ -10,6 +10,7 @@ import { printLabel } from '../../src/features/qrLabels';
 import { useItemActions } from '../../src/features/ItemActionsSheet';
 import { FamilyArrival } from '../../src/features/FamilyArrival';
 import { FamilyDetailState } from '../../src/features/FamilyDetailState';
+import { placeUri, proposed, Proposals } from '../../src/features/Proposals';
 import { PublishDeliveryLocation } from '../../src/features/PublishDeliveryLocation';
 import { colors, space } from '../../src/theme';
 import { Button, NavRow, SectionTitle } from '../../src/ui/components';
@@ -114,6 +115,7 @@ export default function ContainerScreen() {
         }}
       />
       <ScrollView contentContainerStyle={styles.content}>
+        <Proposals uri={placeUri('container', id)} />
         <FamilyArrival active={from === 'hoard'} title={container.name}>
           {/* Migas de pan */}
           <View style={styles.crumbs}>
@@ -184,6 +186,7 @@ export default function ContainerScreen() {
           items.map((it) => (
             <ItemRow
               key={it.id}
+              mark={proposed('*', placeUri('item', it.id))}
               title={it.name}
               quantity={it.quantity}
               photoUri={it.photo_uri}
