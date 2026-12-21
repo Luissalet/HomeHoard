@@ -324,6 +324,37 @@ PROPOSAL_TOOLS_JSON = r"""{
     }
    }
   }
+ },
+ "proposal_document": {
+  "description": "Read a thing as its changes address it: its tables (lists whose rows have an id, with path and columns) and, if it is short, the whole document. With path, the rows of that table or the value there. Call it before proposal_add to know the places. uri is {kinds}.\nLeer una cosa con sus sitios y sus tablas.",
+  "readOnly": true,
+  "inputSchema": {
+   "type": "object",
+   "required": [
+    "uri"
+   ],
+   "properties": {
+    "uri": {
+     "type": "string",
+     "description": "The thing."
+    },
+    "path": {
+     "type": "string",
+     "description": "A table (\"rows\") or any place (\"slides/01KB/title\"). Empty: the outline."
+    },
+    "offset": {
+     "type": "integer",
+     "minimum": 0,
+     "description": "First row."
+    },
+    "limit": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 1000,
+     "description": "Rows, 200 by default."
+    }
+   }
+  }
  }
 }
 """
@@ -342,7 +373,7 @@ PROPOSALS_JS = r"""// proposals.js — an agent's changes shown in their place, 
 //
 // <hoard-proposal uri|proposal>: who, what was asked, how many are left and each change with its before and after. It
 // takes no room when there is nothing; with the attribute `brief` it lists only the changes no element of the page shows in
-// its place, and a button goes through the others. <hoard-proposal-text>: a text with what goes struck through and what comes beside
+// its place, those of other things folded, and a button goes through the others. <hoard-proposal-text>: a text with what goes struck through and what comes beside
 // it, each passage with its buttons; it owns its content, so a framework only sets its attributes. watch(): for editors,
 // fields, cards and tables; the change shows in a note beside the element. All of them share one store per address
 // (hoardProposals.store(uri)), so a decision in one place shows everywhere.
@@ -361,8 +392,8 @@ const TEXT = {
   es: {
     title: 'Cambios propuestos', by: (a) => `Propuesta de ${a}`, left: (n, t) => (n === 1 ? `Queda 1 de ${t}` : `Quedan ${n} de ${t}`),
     none: (t) => (t === 1 ? 'El cambio está decidido' : `Los ${t} cambios están decididos`), working: 'Sigue añadiendo cambios',
-    keep: 'Conservar', discard: 'Descartar', keepAll: 'Conservar todo', discardAll: 'Descartar todo', undo: 'Deshacer',
-    kept: 'Conservado', discarded: 'Descartado', stale: 'Caducado', now: 'Ahora', newItem: 'Nuevo', gone: 'Se quita', empty: 'vacío', first: 'al principio',
+    keep: 'Conservar', discard: 'Descartar', keepAll: 'Conservar todo', discardAll: 'Descartar todo', undo: 'Deshacer', elsewhere: (n) => `En otros sitios: ${n}`,
+    kept: 'Conservado', discarded: 'Descartado', stale: 'Caducado', now: 'Ahora', newItem: 'Se añade', gone: 'Se quita', empty: 'vacío', first: 'al principio',
     behind: 'detrás de', moves: 'Cambia de sitio', runs: 'Se hará al conservarlo', next: 'Siguiente', previous: 'Anterior', close: 'Cerrar', and: (n) => `y ${n} más`,
     why: { changed: 'Lo cambiaste después de la propuesta', gone: 'Ya no existe', ambiguous: 'El texto aparece en varios sitios', already: 'Ya está así',
       dependency: 'Depende de un cambio que ya no encaja' },
@@ -371,8 +402,8 @@ const TEXT = {
   en: {
     title: 'Proposed changes', by: (a) => `Proposed by ${a}`, left: (n, t) => `${n} of ${t} left`,
     none: (t) => (t === 1 ? 'The change is decided' : `All ${t} changes are decided`), working: 'Still adding changes',
-    keep: 'Keep', discard: 'Discard', keepAll: 'Keep all', discardAll: 'Discard all', undo: 'Undo',
-    kept: 'Kept', discarded: 'Discarded', stale: 'Out of date', now: 'Now', newItem: 'New', gone: 'Removed', empty: 'empty', first: 'first',
+    keep: 'Keep', discard: 'Discard', keepAll: 'Keep all', discardAll: 'Discard all', undo: 'Undo', elsewhere: (n) => `Elsewhere: ${n}`,
+    kept: 'Kept', discarded: 'Discarded', stale: 'Out of date', now: 'Now', newItem: 'Added', gone: 'Removed', empty: 'empty', first: 'first',
     behind: 'after', moves: 'Moves', runs: 'Runs when you keep it', next: 'Next', previous: 'Previous', close: 'Close', and: (n) => `and ${n} more`,
     why: { changed: 'You changed it after the proposal', gone: 'It no longer exists', ambiguous: 'The text is in several places', already: 'It is already so',
       dependency: 'It depends on a change that no longer fits' },
@@ -663,6 +694,13 @@ function langOf(node) {
   return value.toLowerCase().startsWith('es') ? 'es' : 'en';
 }
 
+const sheets = new Map();
+/** The style of a root, once and as a constructed sheet: a page whose policy takes no inline styles shows it too. */
+function dress(root, css) {
+  if (!sheets.has(css)) { const made = new CSSStyleSheet(); made.replaceSync(css); sheets.set(css, made); }
+  if (!root.adoptedStyleSheets.includes(sheets.get(css))) root.adoptedStyleSheets = [...root.adoptedStyleSheets, sheets.get(css)];
+}
+
 const pieces = (list) => list.map((p) => (p.type === 'same' ? p.text : h(p.type, {}, p.text)));
 
 /** A value as short lines of text: what a person recognises of an item, not its JSON. */
@@ -672,7 +710,7 @@ function lines(value, t, depth = 0) {
   if (typeof value !== 'object') return [String(value)];
   if (value.$blob) return [value.name || value.mime || String(value.$blob).slice(0, 12)];
   if (Array.isArray(value)) return value.flatMap((v) => lines(v, t, depth + 1));
-  return Object.entries(value).filter(([k]) => !/^(id|.*_id|kind|type|layout|status)$/.test(k)).flatMap(([, v]) => lines(v, t, depth + 1));
+  return Object.entries(value).filter(([k, v]) => !/^(id|.*_id|kind|type|layout|status)$/.test(k) && typeof v !== 'boolean').flatMap(([, v]) => lines(v, t, depth + 1));
 }
 
 /** The before and after of a change as nodes. */
@@ -684,61 +722,95 @@ function body(change, t) {
     const text = own ?? lines(value, t).join('\n');
     return [text || h('i', {}, t.empty)];
   };
-  if (change.op === 'call') return h('div', { class: 'value' }, h('span', { class: 'tag' }, t.runs));
+  if (change.op === 'call') {                                      // what it would run with, without the ids nobody reads
+    const given = lines(change.arguments, t).filter((v) => !/^[0-9a-z]{8}-[0-9a-f-]{27}$|^[0-9A-Z]{26}$/i.test(v)).join(', ');
+    return h('div', { class: 'value' }, given ? h('div', {}, given.length > 300 ? `${given.slice(0, 300)}…` : given) : null, h('span', { class: 'tag' }, t.runs));
+  }
   if (change.op === 'insert') return h('div', { class: 'value' }, h('ins', {}, ...show(change.after)));
   if (change.op === 'delete') return h('div', { class: 'value' }, h('del', {}, ...show(change.before)));
   if (change.path.endsWith('/@after')) return h('div', { class: 'value' }, h('span', { class: 'tag' }, t.moves));
-  const before = custom ? null : lines(change.before, t).join('\n');
-  const after = custom ? null : lines(change.after, t).join('\n');
+  const own = custom && [change.before, change.after].some((v) => (custom(v, change) ?? null) !== null);
+  const before = own ? null : lines(change.before, t).join('\n');
+  const after = own ? null : lines(change.after, t).join('\n');
   if (before !== null && before && after) return h('div', { class: 'value' }, ...pieces(words(before, after)));
   return h('div', { class: 'value' }, h('del', {}, ...show(change.before)), ' ', h('ins', {}, ...show(change.after)));
 }
 
+// The theme's names first, then those of its previous edition, then the system's.
+const NAMES = `
+--ink:var(--hoard-tinta,var(--hoard-text,CanvasText));--ink-2:var(--hoard-tinta-2,var(--hoard-text-muted,GrayText));
+--ink-3:var(--hoard-tinta-3,var(--hoard-text-dim,GrayText));--lit:var(--hoard-acento,var(--hoard-accent,Highlight));
+--lit-ink:var(--hoard-sobre-acento,var(--hoard-accent-ink,HighlightText));--lit-soft:var(--hoard-acento-velo,color-mix(in srgb,var(--lit) 16%,transparent));
+--lit-low:var(--hoard-acento-bajo,var(--lit));--out:var(--hoard-quitado,var(--hoard-text-muted,GrayText));--line:var(--hoard-linea-suave,var(--hoard-border,rgba(128,128,128,.28)));
+--edge:var(--hoard-borde,var(--hoard-border,rgba(128,128,128,.5)));--key:var(--hoard-tecla,transparent);--pass:var(--hoard-pasar,rgba(128,128,128,.12));
+--bad:var(--hoard-peligro-tinta,var(--hoard-danger,#c4463a));--sans:var(--hoard-sans,var(--hoard-font-sans,system-ui,sans-serif));--r:var(--hoard-r2,var(--hoard-radius-sm,5px));`;
 const BASE = `
-:host{all:initial;font:13px/1.5 var(--hoard-font-sans,system-ui,sans-serif);color:var(--hoard-text,CanvasText)}
+:host{all:initial;${NAMES}font:400 var(--hoard-f2,13px)/1.5 var(--sans);color:var(--ink)}
 :host([hidden]){display:none}
 *{box-sizing:border-box}
-ins{text-decoration:none;background:color-mix(in srgb,var(--hoard-success,#4a9e6d) 24%,transparent);box-decoration-break:clone;-webkit-box-decoration-break:clone}
-del{color:var(--hoard-text-muted,var(--hoard-muted,GrayText));text-decoration:line-through;text-decoration-thickness:1px}
-button{font:inherit;color:inherit;background:none;border:1px solid var(--hoard-border,color-mix(in srgb,currentColor 28%,transparent));
-  border-radius:var(--hoard-radius-sm,4px);padding:2px 9px;margin:0;cursor:pointer;min-height:26px}
-button:hover:not(:disabled){border-color:currentColor}
-button:disabled{opacity:.5;cursor:default}
-button.main{border-color:var(--hoard-accent,currentColor)}
-button.plain{border-color:transparent;padding:2px 6px}
-button:focus-visible{outline:2px solid var(--hoard-accent,Highlight);outline-offset:1px}
+ins{text-decoration:none;background:var(--lit-soft);box-shadow:0 1px 0 var(--lit-low);box-decoration-break:clone;-webkit-box-decoration-break:clone}
+del{color:var(--out);text-decoration:line-through;text-decoration-thickness:1px}
+del+ins{margin-left:.3em}
+button{display:inline-flex;align-items:center;gap:6px;height:24px;margin:0;padding:0 8px;border:0;border-radius:4px;font:500 var(--hoard-f1,12.5px)/1 var(--sans);
+  color:var(--ink);background:var(--key);box-shadow:0 0 0 1px var(--edge);cursor:pointer;white-space:nowrap}
+button:hover:not(:disabled){box-shadow:inset 0 0 0 1px var(--line),0 0 0 1px var(--edge)}
+button.main{color:var(--lit-ink);background:var(--lit);font-weight:600}
+button.plain{color:var(--ink-2);background:none;box-shadow:none}
+button.plain:hover:not(:disabled){color:var(--ink);background:var(--pass)}
+button:disabled{color:var(--ink-3);background:none;box-shadow:0 0 0 1px var(--line);cursor:default}
+button.plain:disabled{box-shadow:none}
+button:focus-visible{outline:2px solid var(--lit);outline-offset:2px}
+kbd{font:inherit;font-weight:400;opacity:.75}
 .value{white-space:pre-wrap;overflow-wrap:anywhere}
-.value i,.tag,.why,.meta,.state{color:var(--hoard-text-muted,var(--hoard-muted,GrayText))}
-.value i{font-style:normal}
-.row{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
-.error{color:var(--hoard-danger,#c4463a)}
+.value i{font-style:normal;color:var(--ink-3)}
+.tag,.why,.meta,.state{color:var(--ink-2)}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.error{color:var(--bad);margin:4px 0}
+@media (max-width:640px),(pointer:coarse){button{height:40px;padding:0 12px}kbd{display:none}}
 `;
 
 const PANEL = `${BASE}
 :host{display:block}
-section{border-top:1px solid var(--hoard-border,color-mix(in srgb,currentColor 24%,transparent));padding:10px 0}
-header{display:flex;gap:12px;align-items:baseline;justify-content:space-between;flex-wrap:wrap}
-h2{font:inherit;font-weight:600;margin:0}
-.asked{margin:2px 0 8px;max-width:72ch}
+section{padding:0 0 8px}
+header{display:flex;gap:8px 12px;align-items:center;justify-content:space-between;flex-wrap:wrap;min-height:40px}
+h2{font:600 var(--hoard-f2,13px)/1.4 var(--sans);margin:0}
+.asked{margin:0 0 8px;max-width:72ch;color:var(--ink-2)}
 ol{list-style:none;margin:0;padding:0}
-li{border-top:1px solid var(--hoard-border,color-mix(in srgb,currentColor 16%,transparent));padding:8px 0 8px 10px;border-left:2px solid transparent}
-li[aria-current="true"]{border-left-color:var(--hoard-accent,currentColor)}
-li .where{display:flex;gap:10px;justify-content:space-between;align-items:baseline}
-li .where button{border:0;padding:0;min-height:0;text-align:left;font-weight:600}
-li .value{max-height:16em;overflow:auto;margin:3px 0;max-width:80ch}
+li{border-top:1px solid var(--line);border-left:2px solid transparent;padding:8px 4px 8px 10px}
+li[aria-current="true"]{border-left-color:var(--lit);background:var(--pass)}
+li .where{display:flex;gap:8px;justify-content:space-between;align-items:center;min-height:24px}
+li .where .go{padding:0;height:auto;min-height:24px;background:none;box-shadow:none;font-weight:500;text-align:left;white-space:normal;line-height:1.4}
+li .where .go:hover{text-decoration:underline}
+li .value{max-height:16em;overflow:auto;margin:4px 0;max-width:80ch}
 li .why{margin:0 0 6px;max-width:72ch}
-li.done{padding-top:4px;padding-bottom:4px}
-li.done .where button{font-weight:400}
+li>.row>button.plain:first-child{margin-left:-8px}
+li.done{padding-top:3px;padding-bottom:3px}
+li.done .where .go{font-weight:400;color:var(--ink-2)}
+summary{cursor:pointer;min-height:26px;display:flex;align-items:center;gap:7px;color:var(--ink-2);list-style:none}
+summary::before{content:"";width:5px;height:5px;margin:0 2px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(-45deg)}
+details[open]>summary::before{transform:rotate(45deg)}
+summary:focus-visible{outline:2px solid var(--lit);outline-offset:1px}
+:host([brief]){container-type:inline-size}
+:host([brief]) section{padding:0 0 4px}
+:host([brief]) .asked{margin:0 0 4px}
+:host([brief]) ol{max-height:min(38vh,360px);overflow:auto}
+:host([brief]) li{display:grid;grid-template-columns:minmax(120px,24%) minmax(0,1fr) auto;gap:2px 12px;align-items:baseline;padding:4px 0 4px 8px}
+:host([brief]) li .value{margin:0;max-height:6.2em}
+:host([brief]) li .why{grid-column:2/-1;margin:0}
+@container (max-width:560px){:host([brief]) li{grid-template-columns:minmax(0,1fr) auto}:host([brief]) li .value,:host([brief]) li .why{grid-column:1/-1}:host([brief]) li>.row{grid-column:2;grid-row:1}}
 `;
 
-function buttons(s, change, t, { small = false } = {}) {
+/** Keep and discard (the chosen change has the lit one, with its keys), or undo once it is decided. */
+function buttons(s, change, t) {
   const stop = (fn) => (event) => { event.stopPropagation(); fn(); };
   if (!WAITING.has(change.status)) {
-    return h('button', { type: 'button', class: 'plain', disabled: s.busy || !change.undoable, onclick: stop(() => s.undo(change.id)) }, t.undo);
+    return h('button', { type: 'button', class: 'plain', disabled: s.busy || !change.undoable, 'data-key': `${change.id}undo`, onclick: stop(() => s.undo(change.id)) }, t.undo);
   }
+  const chosen = s.current === change.id;
+  const key = (letter) => (chosen ? h('kbd', {}, letter) : null);
   return h('span', { class: 'row' },
-    change.status === PENDING ? h('button', { type: 'button', class: 'main', disabled: s.busy, title: small ? 'A' : null, onclick: stop(() => s.decide({ keep: [change.id] })) }, t.keep) : null,
-    h('button', { type: 'button', disabled: s.busy, title: small ? 'X' : null, onclick: stop(() => s.decide({ discard: [change.id] })) }, t.discard));
+    change.status === PENDING ? h('button', { type: 'button', class: chosen ? 'main' : 'plain', disabled: s.busy, 'data-key': `${change.id}keep`, onclick: stop(() => s.decide({ keep: [change.id] })) }, t.keep, key('A')) : null,
+    h('button', { type: 'button', class: chosen ? '' : 'plain', disabled: s.busy, 'data-key': `${change.id}discard`, onclick: stop(() => s.decide({ discard: [change.id] })) }, t.discard, key('X')));
 }
 
 function problem(s, t) {
@@ -749,7 +821,10 @@ const Base = globalThis.HTMLElement ?? class {};
 
 /** The brief panels, painted again when what the page marks in place changes. */
 const marksChanged = new Set();
-const inPlace = (s, change) => [...watches.values()].some((w) => w.store === s && [...w.marked].some((el) => w.of(el).includes(change)));
+const texts = new Set();      // the texts on the page that show their own changes
+const inPlace = (s, change) => [...watches.values()].some((w) => w.store === s && [...w.marked].some((el) => w.of(el).includes(change)))
+  || [...texts].some((el) => el.store === s && el.shows?.includes(change.id));
+const repaintBrief = (s) => { for (const panel of [...marksChanged]) if (panel.store === s) panel.paint(); };
 
 class Panel extends Base {
   static get observedAttributes() { return ['uri', 'proposal', 'endpoint', 'lang', 'brief']; }
@@ -780,7 +855,8 @@ class Panel extends Base {
     const scroll = root.querySelector('ol')?.scrollTop ?? 0;
     const shown = s.proposals.filter((p) => p.changes.length && (p.status === 'open' || p.status === 'ready' || p.fresh));
     this.toggleAttribute('data-empty', !shown.length);
-    root.replaceChildren(h('style', {}, PANEL), ...shown.map((p) => this.one(s, p, t)));
+    dress(root, PANEL);
+    root.replaceChildren(...shown.map((p) => this.one(s, p, t)));
     if (scroll) root.querySelector('ol').scrollTop = scroll;
     if (focus) root.querySelector(`[data-key="${CSS.escape(focus)}"]`)?.focus();
     if (this.was !== s.current && s.current) root.querySelector('li[aria-current="true"]')?.scrollIntoView({ block: 'nearest' });
@@ -795,41 +871,54 @@ class Panel extends Base {
     const listed = brief ? p.changes.filter((x) => WAITING.has(x.status) && !placed.includes(x)) : p.changes;
     return h('section', { 'aria-label': t.title },
       h('header', {},
-        h('h2', {}, p.agent ? t.by(p.agent) : t.title),
+        h('h2', {}, p.agent ? t.by(p.agent[0].toUpperCase() + p.agent.slice(1)) : t.title),
         h('span', { class: 'row' },
           h('span', { class: 'meta', role: 'status' }, p.status === 'open' ? `${t.working}. ` : '', c.pending ? t.left(c.pending, c.total) : t.none(c.total)),
-          placed.length ? h('button', { type: 'button', 'data-key': `${p.id}next`, class: 'plain', title: 'J', onclick: () => s.step(1) }, t.next) : null,
-          ids.length > 1 ? h('button', { type: 'button', 'data-key': `${p.id}keep`, class: 'main', disabled: s.busy, onclick: () => s.decide({ keep: ids }) }, t.keepAll) : null,
-          ids.length > 1 ? h('button', { type: 'button', 'data-key': `${p.id}discard`, disabled: s.busy, onclick: () => s.decide({ discard: ids }) }, t.discardAll) : null,
-          c.kept + c.discarded ? h('button', { type: 'button', 'data-key': `${p.id}undo`, class: 'plain', disabled: s.busy, onclick: () => s.act([[`/${p.id}/undo`, {}, p.id]]) }, t.undo) : null)),
+          placed.length ? h('button', { type: 'button', 'data-key': `${p.id}next`, class: 'plain', onclick: () => s.step(1) }, t.next, h('kbd', {}, 'J')) : null,
+          c.kept + c.discarded ? h('button', { type: 'button', 'data-key': `${p.id}undo`, class: 'plain', disabled: s.busy, onclick: () => s.act([[`/${p.id}/undo`, {}, p.id]]) }, t.undo, h('kbd', {}, 'Z')) : null,
+          ids.length > 1 ? h('button', { type: 'button', 'data-key': `${p.id}discard`, class: 'plain', disabled: s.busy, onclick: () => s.decide({ discard: ids }) }, t.discardAll) : null,
+          ids.length > 1 ? h('button', { type: 'button', 'data-key': `${p.id}keep`, disabled: s.busy, onclick: () => s.decide({ keep: ids }) }, t.keepAll) : null)),
       p.summary || p.request ? h('p', { class: 'asked' }, p.summary || p.request) : null,
       problem(s, t),
-      listed.length ? h('ol', {}, ...listed.map((x) => this.item(s, x, t))) : null);
+      ...this.lists(s, p, listed, placed, t));
   }
 
-  item(s, change, t) {
+  /** What the page does not show in place. Changes of other things than this page's stay folded while there is something to look at here. */
+  lists(s, p, listed, placed, t) {
+    const all = (rows) => h('ol', {}, ...rows.map((x, i) => this.item(s, x, t, [rows[i - 1]?.reason, p.summary || p.request].includes(x.reason))));
+    if (!listed.length) return [];
+    const uri = this.getAttribute('uri');
+    const other = this.hasAttribute('brief') && uri ? listed.filter((x) => (x.uri || p.uri) !== uri) : [];
+    const here = listed.filter((x) => !other.includes(x));
+    if (!other.length || !(placed.length || here.length)) return [all(listed)];
+    this.unfolded ??= new Set();
+    const more = h('details', { ontoggle: () => (more.open ? this.unfolded.add(p.id) : this.unfolded.delete(p.id)) }, h('summary', { 'data-key': `${p.id}more` }, t.elsewhere(other.length)), all(other));
+    more.open = this.unfolded.has(p.id) || other.some((x) => x.id === s.current);
+    return [here.length ? all(here) : null, more];
+  }
+
+  item(s, change, t, sameReason = false) {
     const waits = WAITING.has(change.status);
     const state = { kept: t.kept, discarded: t.discarded, stale: t.stale }[change.status];
     const tag = change.op === 'insert' ? t.newItem : change.op === 'delete' ? t.gone : '';
     return h('li', { class: waits ? '' : 'done', 'aria-current': String(s.current === change.id), 'data-change': change.id, onclick: () => s.select(change.id) },
       h('div', { class: 'where' },
-        h('button', { type: 'button', 'data-key': change.id, onclick: (e) => { e.stopPropagation(); s.current = ''; s.select(change.id); } }, change.label || change.path, tag ? `. ${tag}` : ''),
+        h('button', { type: 'button', class: 'go', 'data-key': change.id, onclick: (e) => { e.stopPropagation(); s.current = ''; s.select(change.id); } }, change.label || change.path, tag ? `. ${tag}` : ''),
         waits && change.status !== 'stale' ? null : h('span', { class: 'row' }, h('span', { class: 'state' }, state), waits ? null : buttons(s, change, t))),
       waits ? body(change, t) : null,
       change.status === 'stale' ? h('p', { class: 'why' }, t.why[change.stale_reason] ?? t.stale,
         change.current !== null && change.stale_reason === 'changed' ? `. ${t.now}: ${lines(change.current, t).join(' ').slice(0, 200)}` : '') : null,
-      waits && change.reason ? h('p', { class: 'why' }, change.reason) : null,
-      waits ? buttons(s, change, t) : null);
+      waits ? buttons(s, change, t) : null,
+      waits && change.reason && !sameReason ? h('p', { class: 'why' }, change.reason) : null);
   }
 }
 
 const INLINE = `${BASE}
 :host{display:inline;font:inherit;color:inherit;line-height:inherit}
 .text{white-space:pre-wrap}
-.change{border-radius:2px;cursor:pointer}
-.change[aria-current="true"]{outline:1px solid var(--hoard-accent,currentColor);outline-offset:1px}
-.acts{display:inline-flex;gap:3px;margin:0 4px;vertical-align:baseline;font:12px/1.2 var(--hoard-font-sans,system-ui,sans-serif)}
-.acts button{min-height:22px;padding:1px 7px;font-size:12px}
+.change{cursor:pointer}
+.change[aria-current="true"] ins{background:color-mix(in srgb,var(--lit) 48%,transparent)}
+.acts{display:inline-flex;margin:0 4px;vertical-align:baseline}
 `;
 
 class Inline extends Base {
@@ -838,11 +927,16 @@ class Inline extends Base {
   connectedCallback() {
     if (!this.shadowRoot) this.attachShadow({ mode: 'open' });
     this.watcher ??= new MutationObserver(() => this.paint());
+    texts.add(this);
     this.watcher.observe(this, { childList: true, characterData: true, subtree: true });
     this.bind();
   }
 
-  disconnectedCallback() { this.off?.(); this.off = null; this.watcher?.disconnect(); }
+  disconnectedCallback() {
+    this.off?.(); this.off = null; this.watcher?.disconnect();
+    texts.delete(this); this.shows = [];
+    if (this.store) repaintBrief(this.store);
+  }
 
   attributeChangedCallback(name) { if (this.isConnected && this.shadowRoot) { if (name === 'text' || name === 'path') this.paint(); else this.bind(); } }
 
@@ -868,10 +962,13 @@ class Inline extends Base {
       if (pair) i += 1;
       const shown = pair ? pieces(words(p.text, list[i].text)) : [h(p.type, {}, p.text)];
       out.push(h('span', { class: 'change', 'aria-current': String(s.current === change.id), 'data-change': change.id, title: change.reason || null, onclick: () => s.select(change.id) }, ...shown),
-        h('span', { class: 'acts' }, buttons(s, change, t, { small: true })));
+        h('span', { class: 'acts' }, buttons(s, change, t)));
     }
-    this.toggleAttribute('data-marked', list.some((p) => p.change));
-    this.shadowRoot.replaceChildren(h('style', {}, INLINE), h('span', { class: 'text' }, ...out));
+    const shows = [...new Set(list.filter((p) => p.change).map((p) => p.change.id))];
+    this.toggleAttribute('data-marked', shows.length > 0);
+    if (shows.join() !== (this.shows ?? []).join()) { this.shows = shows; repaintBrief(s); }
+    dress(this.shadowRoot, INLINE);
+    this.shadowRoot.replaceChildren(h('span', { class: 'text' }, ...out));
     if (this.was !== s.current) this.shadowRoot.querySelector('[aria-current="true"]')?.scrollIntoView({ block: 'nearest' });
     this.was = s.current;
   }
@@ -881,21 +978,21 @@ class Inline extends Base {
 // marks beside elements that are not ours
 // ---------------------------------------------------------------------------------------------------------------------
 
-const MARK_ID = 'hoard-proposal-marks';
 const MARKS = `
-[data-proposal-mark]{outline:1px dashed var(--hoard-accent,currentColor)!important;outline-offset:2px}
-[data-proposal-mark="stale"]{outline-style:dotted!important}
-[data-proposal-mark][data-proposal-current]{outline-style:solid!important}
-::highlight(hoard-proposal-del){text-decoration:line-through;background-color:color-mix(in srgb,var(--hoard-warning,#d4a843) 30%,transparent)}
+[data-proposal-mark]{outline:1px solid var(--hoard-acento-bajo,var(--hoard-accent,currentColor))!important;outline-offset:2px}
+[data-proposal-mark="stale"]{outline-style:dashed!important}
+[data-proposal-mark][data-proposal-current]{outline:2px solid var(--hoard-acento,var(--hoard-accent,currentColor))!important}
+::highlight(hoard-proposal-del){text-decoration:line-through;background-color:var(--hoard-peligro-velo,rgba(224,112,95,.15))}
 `;
 const NOTE = `${BASE}
 :host{position:absolute;z-index:2147482000;top:0;left:0;width:0;height:0}
-.note{position:absolute;width:max-content;max-width:min(420px,calc(100vw - 24px));padding:8px 10px;color:var(--hoard-text,CanvasText);
-  background:var(--hoard-elevated,var(--hoard-surface,Canvas));border:1px solid var(--hoard-accent,currentColor);border-radius:var(--hoard-radius-sm,4px)}
-.note .value{max-height:11em;overflow:auto}
+.note{position:absolute;width:max-content;max-width:min(420px,calc(100vw - 24px));padding:10px 12px;color:var(--ink);
+  background:var(--hoard-alza,var(--hoard-elevated,var(--hoard-surface,Canvas)));border-radius:var(--hoard-r3,var(--hoard-radius-sm,6px));
+  box-shadow:var(--hoard-s2,0 2px 6px rgba(0,0,0,.38),0 0 0 1px rgba(0,0,0,.55))}
+.note .value{max-height:11em;overflow:auto;margin:4px 0}
 .note .why{margin:4px 0}
 .note .row{margin-top:6px}
-.where{font-weight:600}
+.where{font-weight:500}
 `;
 
 /** The whole path of an element: `data-proposal-path`, or its own piece under the nearest marked parent when it starts with "./". */
@@ -912,7 +1009,7 @@ const thingOf = (el, uri) => el.closest('[data-proposal-uri]')?.getAttribute('da
 class Watch {
   constructor(root, { uri, endpoint = DEFAULT_ENDPOINT, lang = '' }) {
     this.root = root; this.lang = lang; this.store = store(uri, { endpoint }); this.marked = new Set();
-    if (!document.getElementById(MARK_ID)) { const st = h('style', { id: MARK_ID }, MARKS); document.head.append(st); }
+    dress(document, MARKS);
     this.host = h('div', { 'data-hoard-links': 'off' });
     this.host.attachShadow({ mode: 'open' });
     document.body.append(this.host);
@@ -970,7 +1067,7 @@ class Watch {
     for (const el of this.marked) if (!now.has(el)) { el.removeAttribute('data-proposal-mark'); el.removeAttribute('data-proposal-current'); }
     this.marked = now;
     const shows = [...now].map(pathOf).join('\n');
-    if (shows !== this.shows) { this.shows = shows; for (const panel of [...marksChanged]) if (panel.store === this.store) panel.paint(); }
+    if (shows !== this.shows) { this.shows = shows; repaintBrief(this.store); }
     drawRanges();
     this.note();
   }
@@ -996,12 +1093,13 @@ class Watch {
     if (!this.at) { this.host.shadowRoot.replaceChildren(); return; }
     const t = TEXT[this.lang || langOf(this.at)];
     const more = this.of(this.at).filter((c) => c.id !== change.id).length;
-    this.host.shadowRoot.replaceChildren(h('style', {}, NOTE), h('div', { class: 'note', role: 'group', 'aria-label': t.title },
+    dress(this.host.shadowRoot, NOTE);
+    this.host.shadowRoot.replaceChildren(h('div', { class: 'note', role: 'group', 'aria-label': t.title },
       h('div', { class: 'where' }, change.label || change.path, change.op === 'insert' ? `. ${t.newItem}` : change.op === 'delete' ? `. ${t.gone}` : ''),
       body(change, t),
       change.status === 'stale' ? h('p', { class: 'why' }, t.why[change.stale_reason] ?? t.stale) : null,
       change.reason ? h('p', { class: 'why' }, change.reason) : null, problem(s, t),
-      h('div', { class: 'row' }, buttons(s, change, t, { small: true }), more ? h('button', { type: 'button', class: 'plain', onclick: () => s.step(1) }, t.and(more)) : null)));
+      h('div', { class: 'row' }, buttons(s, change, t), more ? h('button', { type: 'button', class: 'plain', onclick: () => s.step(1) }, t.and(more)) : null)));
     if (this.was !== change.id) this.at.scrollIntoView({ block: 'nearest' });
     this.was = change.id;
     this.place();
