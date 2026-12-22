@@ -66,9 +66,9 @@ HomeHoard listens only on this computer until you turn it on in **Labels › Pho
 `HOMEHOARD_ALLOWED_HOSTS` adds other host names, separated by commas.
 
 **Plan and 3D**
-- Select an object in **Casa 3D** and choose **Existencias en el plano**. Numbered markers show movable stock. The list includes reserved and loaned quantities and records outside the open plan. Select a location to focus it, or **Ver conjunto** to see the group again. To move part of the stock, open the selected record and choose **Existencias por ubicación**. Only records for the same material and unit are grouped.
+- Select an object in the 3D house and choose **Stock on the plan**. Numbered markers show movable stock. The list includes reserved and loaned quantities and records outside the open plan. Select a location to focus it, or **See them all** to see the group again. To move part of the stock, open the selected record and choose **By location**. Only records for the same material and unit are grouped.
 - Editable SVG floor plan with rooms and furniture: zoom, drag, corner resizing, grid snapping.
-- In the computer’s web app, open **Plano → Casa 3D** or go to `/casa3d`. Walk through or orbit the saved floor plan, find objects, open their records, edit doors and windows, and download a GLB. `home_3d_locate` returns the camera position and a link that opens the view focused on the object. `home_3d_export` saves GLB or OBJ and can send an OBJ to Vulcan's Hoard through the Hub.
+- In the computer’s web app, open **Plan → 3D** or go to `/casa3d`. Look at the saved floor plan from outside or walk inside it, find objects, open their records, edit doors and windows, and download a GLB. `home_3d_locate` returns the camera position and a link that opens the view focused on the object. `home_3d_export` saves GLB or OBJ and can send an OBJ to Vulcan's Hoard through the Hub.
 
 **Appliances, warranties and papers**
 - Appliance card per object: brand, model, serial number, purchase date and shop, price, warranty end, manual link, consumables and spare parts, notes.
@@ -106,7 +106,7 @@ HomeHoard listens only on this computer until you turn it on in **Labels › Pho
 
 - **Publish delivery location** adds a named room or container to family memory and returns its address and revision. `home_list_location` also returns each location’s native revision.
 
-- **Stock by location** shows the places where the same material is stored and how much can be moved. Transfer a quantity and open the destination item. Loaned and reserved stock stays assigned to the source record.
+- **By location**, in the stock of an item, shows the places where the same material is stored and how much can be moved. Transfer a quantity and open the destination item. Loaned and reserved stock stays assigned to the source record.
 
 - Open **Deliveries** from Home or **Receive stock** from an item. **Deliveries here** filters the history by its original destination and selects that destination when recording a package. **Deliveries** in an item shows the packages linked to it. Pick a room or container and record the quantities received, including fractions. The receipt opens the location and the stock record for each line. Connected apps can submit the same lines through `receive_delivery_lines` and recover the original receipt with `family_delivery_get`.
 
@@ -151,7 +151,7 @@ HomeHoard listens only on this computer until you turn it on in **Labels › Pho
 **Home Assistant**
 - On the computer, open **Settings → Home Assistant** or go to `/homeassistant` to connect an instance using its address and a long-lived token. The settings API returns only whether the token is set.
 - Entities and states (`ha_list_entities`, `ha_get_state`), filtered by domain and by text, with unit and attributes; service calls (`ha_call_service`) for lights, climate, scripts and the rest.
-- Rules «when X changes to Y, notify or call Z» (`ha_watch`): the server listens to the instance's event bus over WebSocket, and a matching change sends a notification through the family's notifications (toast, ntfy, Telegram or mail, with the hub's quiet hours and limits) and/or calls a service. Rules live in `data/homeassistant-rules.json`, accept a domain wildcard (`light.*`) and a cooldown. The page `/homeassistant` edits the connection, browses the entities, calls a service and manages the rules. See [`docs/HOME_ASSISTANT.md`](docs/HOME_ASSISTANT.md).
+- Rules «when X changes to Y, notify or call Z» (`ha_watch`): the server listens to the instance's event bus over WebSocket, and a matching change sends a notification through the family's notifications (toast, ntfy, Telegram or mail, with the hub's quiet hours and limits) and/or calls a service. Rules live in `data/homeassistant-rules.json`, accept a domain wildcard (`light.*`) and a cooldown. The page `/homeassistant` edits the connection, browses the devices, turns lights and switches on and off, calls a service and manages the rules; a rule can be started from a device. See [`docs/HOME_ASSISTANT.md`](docs/HOME_ASSISTANT.md).
 
 **Appearance**
 - Dark theme by default with the family's palette; a light palette is available in Settings. The header shows whether the home is synced with the computer, offline or on the device.

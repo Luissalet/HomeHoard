@@ -66,9 +66,9 @@ HomeHoard sigue escuchando solo en este ordenador hasta que lo activas en **Hace
 `HOMEHOARD_ALLOWED_HOSTS` añade otros nombres de host separados por comas.
 
 **Plano y 3D**
-- En **Casa 3D**, selecciona un objeto y pulsa **Existencias en el plano**. Los puntos numerados muestran la cantidad disponible para trasladar. La lista separa las reservas y préstamos e incluye las fichas fuera del plano. Pulsa una ubicación para acercarte o **Ver conjunto** para volver al grupo. Para mover una parte abre la ficha elegida y entra en **Existencias por ubicación**. Solo se agrupan fichas del mismo material y unidad.
+- En la casa en 3D, selecciona un objeto y pulsa **Existencias en el plano**. Los puntos numerados muestran la cantidad disponible para trasladar. La lista separa las reservas y préstamos e incluye las fichas fuera del plano. Pulsa una ubicación para acercarte o **Ver conjunto** para volver al grupo. Para mover una parte abre la ficha elegida y entra en **Por ubicación**. Solo se agrupan fichas del mismo material y unidad.
 - Plano SVG editable con habitaciones y muebles: zoom, arrastre, redimensionado por esquinas y ajuste a cuadrícula.
-- En la web del ordenador, abre **Plano → Casa 3D** o entra en `/casa3d`. Puedes recorrer el plano guardado o girar a su alrededor, buscar objetos, abrir sus fichas, editar puertas y ventanas y descargar un GLB. `home_3d_locate` devuelve la posición de la cámara y un enlace que abre la vista centrada en el objeto. `home_3d_export` guarda GLB u OBJ y puede enviar un OBJ a Vulcan's Hoard a través del Hub.
+- En la web del ordenador, abre **Plano → 3D** o entra en `/casa3d`. Puedes ver el plano guardado desde fuera o caminar por dentro, buscar objetos, abrir sus fichas, editar puertas y ventanas y descargar un GLB. `home_3d_locate` devuelve la posición de la cámara y un enlace que abre la vista centrada en el objeto. `home_3d_export` guarda GLB u OBJ y puede enviar un OBJ a Vulcan's Hoard a través del Hub.
 
 **Electrodomésticos, garantías y papeles**
 - Ficha de electrodoméstico por objeto: marca, modelo, número de serie, fecha y tienda de compra, precio, fin de garantía, enlace al manual, consumibles y recambios, notas.
@@ -106,7 +106,7 @@ HomeHoard sigue escuchando solo en este ordenador hasta que lo activas en **Hace
 
 - **Publicar ubicación para entregas** hace que el nombre de una habitación o un mueble se pueda consultar en la memoria de la familia. Devuelve su dirección y revisión. `home_list_location` también devuelve la revisión nativa de la ubicación.
 
-- **Existencias por ubicación** en la ficha muestra dónde está guardado el mismo material y cuánto se puede trasladar. Puedes mover una parte y abrir la ficha de destino. Las cantidades prestadas o reservadas se quedan asignadas a su ficha de origen.
+- **Por ubicación**, en las existencias de la ficha, muestra dónde está guardado el mismo material y cuánto se puede trasladar. Puedes mover una parte y abrir la ficha de destino. Las cantidades prestadas o reservadas se quedan asignadas a su ficha de origen.
 
 - Abre **Recepciones** desde Inicio o **Recibir existencias** desde una ficha. **Recepciones aquí** filtra el historial por el destino original y lo preselecciona al registrar un bulto. **Recepciones**, en una ficha, muestra los bultos que la alimentaron. Elige la habitación o el mueble y registra las cantidades que han llegado, incluidas las fracciones. El justificante abre la ubicación y la ficha exacta de cada línea. Las aplicaciones de la familia pueden enviar esas líneas con `receive_delivery_lines` y recuperar el justificante con `family_delivery_get`.
 
@@ -151,7 +151,7 @@ HomeHoard sigue escuchando solo en este ordenador hasta que lo activas en **Hace
 **Home Assistant**
 - En el ordenador, abre **Ajustes → Home Assistant** o entra en `/homeassistant` para conectar una instancia mediante su dirección y un token de larga duración. La API de ajustes solo indica si hay un token configurado.
 - Entidades y estados (`ha_list_entities`, `ha_get_state`), filtrados por dominio y por texto, con unidad y atributos; llamadas a servicios (`ha_call_service`) para luces, clima, scripts y lo demás.
-- Reglas «cuando X cambie a Y, avisa o haz Z» (`ha_watch`): el servidor escucha el bus de eventos de la instancia por WebSocket y, cuando un cambio coincide, manda un aviso por las notificaciones de la familia (toast, ntfy, Telegram o correo, con las horas de silencio y los límites del Hub) y/o llama a un servicio. Las reglas viven en `data/homeassistant-rules.json`, admiten comodín de dominio (`light.*`) y una espera entre avisos. La página `/homeassistant` edita la conexión, recorre las entidades, llama a un servicio y gestiona las reglas. Véase [`docs/HOME_ASSISTANT.md`](docs/HOME_ASSISTANT.md).
+- Reglas «cuando X cambie a Y, avisa o haz Z» (`ha_watch`): el servidor escucha el bus de eventos de la instancia por WebSocket y, cuando un cambio coincide, manda un aviso por las notificaciones de la familia (toast, ntfy, Telegram o correo, con las horas de silencio y los límites del Hub) y/o llama a un servicio. Las reglas viven en `data/homeassistant-rules.json`, admiten comodín de dominio (`light.*`) y una espera entre avisos. La página `/homeassistant` edita la conexión, enseña los dispositivos, enciende y apaga luces y enchufes, llama a un servicio y gestiona las reglas; una regla se puede empezar desde un dispositivo. Véase [`docs/HOME_ASSISTANT.md`](docs/HOME_ASSISTANT.md).
 
 **Apariencia**
 - Tema oscuro por defecto con la paleta de la familia; hay una paleta clara en Ajustes. La cabecera indica si la casa está sincronizada con el ordenador, sin conexión o en el dispositivo.

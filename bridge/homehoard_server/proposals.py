@@ -168,7 +168,7 @@ def _label(doc: Any, path: str) -> str:
         row = next((r for r in (doc or {}).get("requests") or [] if r["id"] == parts[1]), {})
         return row.get("name") or "Objeto del kit"
     field = LABELS.get(parts[1] if parts[0] == "card" and len(parts) > 1 else parts[0], parts[-1])
-    return " · ".join(x for x in (name, field) if x)
+    return ", ".join(x for x in (name, field) if x)
 
 
 def _things(name: str, args: dict[str, Any], result: Any) -> list[str]:

@@ -36,7 +36,7 @@ def build_items(ctx: T.Ctx, date_from: date, date_to: date) -> list[dict[str, An
         items.append({"id": f"homehoard:maintenance:{task['id']}", "title": title + (f" ({name})" if name and MT.fold(name) not in MT.fold(title) else ""),
                       "start": day.isoformat(), "all_day": True, "kind": "maintenance", "priority": "high" if (overdue or law) else "normal",
                       "url": f"{ctx.app_url.rstrip('/')}/maintenance?task={quote(str(task['id']), safe='')}" if ctx.app_url else "",
-                      "detail": f"{out['basis_label']}: {rule}"[:240] if law else f"{out['basis_label']} · {out['interval']}"[:240]})
+                      "detail": f"{out['basis_label']}: {rule}"[:240] if law else f"{out['basis_label']}, {out['interval']}"[:240]})
     for loan in ctx.store.alive("item_loans"):
         day = MT.parse_day(loan.get("due"))
         if not loan.get("remaining") or day is None or day > date_to:

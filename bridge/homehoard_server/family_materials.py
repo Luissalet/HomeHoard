@@ -102,7 +102,7 @@ class Things:
             made = " ".join(x for x in (card.get("brand"), card.get("model")) if x)
             haystack = MT.fold(" ".join([item["name"], where, made, item.get("description") or "", *T._item_tags(p, item["id"])]))
             rows.append(fm.thing("item", item["id"], item["name"], updated=max(item.get("updated_at") or 0, card.get("updated_at") or 0), created=item.get("created_at"),
-                                 revision=_digest([item, card]), summary=" · ".join(x for x in (where, _amount(item), made) if x),
+                                 revision=_digest([item, card]), summary=", ".join(x for x in (where, _amount(item), made) if x),
                                  matched=bool(words) and all(w in haystack for w in words)))
         for kind, table in (("room", "rooms"), ("container", "containers")):
             for place in p[table].values():
@@ -114,14 +114,14 @@ class Things:
                 where = T._room_path(p, place) if kind == "room" else T._item_path(p, {"room_id": place.get("room_id"), "container_id": place.get("parent_container_id")})
                 rows.append(fm.thing(kind, place["id"], place["name"], updated=max([place.get("updated_at") or 0, *[i.get("updated_at") or 0 for i in inside]]), created=place.get("created_at"),
                                      revision=_digest([place, sorted([i["id"], i.get("name"), i.get("quantity"), i.get("container_id")] for i in inside)]),
-                                     summary=f"{where} · {len(inside)} {'objeto' if len(inside) == 1 else 'objetos'}"))
+                                     summary=f"{where}, {len(inside)} {'objeto' if len(inside) == 1 else 'objetos'}"))
         for task in ctx.store.alive("maintenance_tasks") if q.wants("task") else ():
             if not wanted("task", task["id"]):
                 continue
             out = T._task_out(ctx, task, p)
             when = "en pausa" if task.get("paused") else f"toca el {_day(task.get('next_due'))}" if task.get("next_due") else ""
             rows.append(fm.thing("task", task["id"], task.get("title") or "Mantenimiento", updated=task.get("updated_at"), created=task.get("created_at"), revision=_digest(task),
-                                 summary=" · ".join(x for x in (out["target"].get("name"), when, out["interval"]) if x)))
+                                 summary=", ".join(x for x in (out["target"].get("name"), when, out["interval"]) if x)))
         for kit in ctx.store.alive("packing_kits") if q.wants("kit") else ():
             if wanted("kit", kit["id"]):
                 names = [p["items"][n["item_id"]]["name"].lower() for n in kit["requests"] if n["item_id"] in p["items"]]
@@ -129,12 +129,12 @@ class Things:
         for loan in ctx.store.alive("item_loans") if q.wants("loan") else ():
             if wanted("loan", loan["id"]) and (loan.get("remaining") or q.id):
                 rows.append(fm.thing("loan", loan["id"], f"{loan['item_name']}, prestado a {loan['borrower']}", updated=loan.get("updated_at"), created=loan.get("created_at"), revision=_digest(loan),
-                                     summary=" · ".join(x for x in (f"quedan {loan['remaining']} por devolver", f"vuelve el {_day(loan['due'])}" if loan.get("due") else "") if x)))
+                                     summary=", ".join(x for x in (f"quedan {loan['remaining']} por devolver", f"vuelve el {_day(loan['due'])}" if loan.get("due") else "") if x)))
         if q.wants("delivery"):
             for row in T.t_deliveries(ctx, {"receipt": q.id} if q.id else {"limit": q.limit})["deliveries"]:
                 names = list(row["item_names"].values())
                 rows.append(fm.thing("delivery", row["id"], row["display_label"] or "Entrega", updated=row["received_at"], created=row["received_at"],
-                                     revision=_digest([row["response"], row["adjustments"]]), summary=f"{row['place_name']} · {', '.join(names)}"))
+                                     revision=_digest([row["response"], row["adjustments"]]), summary=f"{row['place_name']}: {', '.join(names)}"))
         for home in p["homes"].values():
             if wanted("home", home["id"]):
                 floors = [f["id"] for f in p["floors"].values() if f.get("home_id") == home["id"]]
@@ -164,7 +164,7 @@ class Things:
             blocks = [fm.image(photo, alt=item["name"])] if photo else []
             blocks.append(fm.facts([(("Dónde", "Where"), T._item_path(p, item)), (("Cantidad", "Quantity"), _amount(item)),
                                     (("Modelo", "Model"), " ".join(x for x in (card.get("brand"), card.get("model")) if x)), (("Número de serie", "Serial number"), card.get("serial")),
-                                    (("Comprado", "Bought"), " · ".join(x for x in (_day(card.get("purchase_date")), card.get("store"), f"{card['price']:.2f} €".replace(".", ",") if card.get("price") else "") if x)),
+                                    (("Comprado", "Bought"), ", ".join(x for x in (_day(card.get("purchase_date")), card.get("store"), f"{card['price']:.2f} €".replace(".", ",") if card.get("price") else "") if x)),
                                     (("Garantía", "Warranty"), f"{'hasta el' if warranty['active'] else 'terminó el'} {_day(warranty['until'])}" if warranty else ""),
                                     (("Mantenimiento", "Maintenance"), f"{due['title']}, {_day(due['next_due'])}" if due else ""),
                                     (("Prestado a", "Lent to"), loan["borrower"] if loan else ""), (("Etiquetas", "Tags"), ", ".join(T._item_tags(p, ref.id)))]))
@@ -254,7 +254,7 @@ class Things:
             if not kit or kit.get("deleted_at") is not None:
                 return None
             columns, rows = self._kit_rows(p, kit)
-            return fm.content(_csv(columns, rows) if type_ == "table/csv" else f"# {kit['name']}\n\n" + "\n".join(f"- [ ] {r[0]} · {r[1]}" + (f" ({r[3]})" if r[3] else "") for r in rows) + "\n")
+            return fm.content(_csv(columns, rows) if type_ == "table/csv" else f"# {kit['name']}\n\n" + "\n".join(f"- [ ] {r[0]}, {r[1]}" + (f" ({r[3]})" if r[3] else "") for r in rows) + "\n")
         if ref.kind == "loan":
             loan = ctx.store.get("item_loans", ref.id)
             return fm.data({"title": f"Devolución de {loan['item_name']}", "due": loan.get("due"), "person": loan["borrower"], "contact": loan.get("contact"), "quantity": loan["remaining"],
