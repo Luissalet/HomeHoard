@@ -7,7 +7,7 @@ import { useSyncStatus } from '../src/db/useSync';
 import { LocationPicker, type LocationValue } from '../src/features/LocationPicker';
 import { flushLocal, refreshFromServer, uiCall } from '../src/features/serverApi';
 import { stockRefId, type StockRef } from '../src/features/stockHandoffs';
-import { colors, fonts, space } from '../src/theme';
+import { colors, space, type } from '../src/theme';
 import { Button, Input, NavRow } from '../src/ui/components';
 
 const messages = {
@@ -75,9 +75,7 @@ export default function StockLocationsScreen() {
   };
   const open = (id: string) => router.push({ pathname: '/item/[id]', params: { id } });
   const result = save.data;
-  return <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-    <Button label={t.back} variant="ghost" onPress={() => router.canGoBack() ? router.back() : router.replace('/')} />
-    <Text accessibilityRole="header" style={styles.heading}>{t.title}</Text>
+  return <ScrollView style={{ backgroundColor: colors.bg }} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
     {!online ? <Text style={styles.dim}>{t.offline}</Text> : !item ? <Text style={styles.dim}>{t.missing}</Text> : query.isPending ? (
       <Text accessibilityLiveRegion="polite" style={styles.dim}>{t.loading}</Text>
     ) : query.isError ? <>
@@ -115,10 +113,10 @@ export default function StockLocationsScreen() {
 }
 
 const styles = StyleSheet.create({
-  content: { alignSelf: 'center', width: '100%', maxWidth: 720, padding: space(5), gap: space(4), paddingBottom: space(20) },
-  heading: { color: colors.text, fontSize: 28, fontFamily: fonts.serif, fontWeight: '700' },
-  name: { color: colors.text, fontSize: 16, fontWeight: '700' },
-  dim: { color: colors.textDim, fontSize: 14 },
-  error: { color: colors.danger, fontSize: 14 },
+  content: { width: '100%', maxWidth: 720, padding: space(5), gap: space(4), paddingBottom: space(20) },
+  heading: { color: colors.text, fontSize: type.f4, fontWeight: '600' },
+  name: { color: colors.text, fontSize: type.f2, fontWeight: '600' },
+  dim: { color: colors.textDim, fontSize: type.f2 },
+  error: { color: colors.danger, fontSize: type.f2 },
   panel: { gap: space(2), padding: space(3), borderWidth: 1, borderColor: colors.border, borderRadius: space(3) },
 });

@@ -160,7 +160,7 @@ export class SqliteSource implements DataSource {
           'SELECT * FROM room WHERE floor_id = ? AND deleted_at IS NULL ORDER BY name COLLATE NOCASE',
           [f.id]
         );
-        const prefix = `${homes.length > 1 ? h.name + ' · ' : ''}${floors.length > 1 ? f.name + ' · ' : ''}`;
+        const prefix = `${homes.length > 1 ? h.name + ' › ' : ''}${floors.length > 1 ? f.name + ' › ' : ''}`;
         for (const r of rooms) out.push({ room: r, label: prefix + r.name });
       }
     }

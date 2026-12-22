@@ -1,10 +1,13 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useQuery } from '@tanstack/react-query';
 import React, { useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useData } from '../db/provider';
+import { english } from '../i18n';
 import type { Container, RoomChoice } from '../db/types';
-import { colors, radius, space } from '../theme';
+import { colors, radius, size, space, type, web } from '../theme';
+import { IconButton } from '../ui/components';
+import { Dialog } from '../ui/Dialog';
 import { containerLineIcon, roomLineIcon } from '../ui/kinds';
 
 export interface LocationValue {
@@ -19,7 +22,7 @@ export function LocationPicker({
   roomOptionLabel,
   openOnMount = false,
   onDismiss,
-  language = 'es',
+  language = english ? 'en' : 'es',
 }: {
   value: LocationValue;
   onChange: (v: LocationValue) => void;
@@ -92,24 +95,8 @@ export function LocationPicker({
         <Ionicons name="chevron-forward" size={16} color={colors.textDim} />
       </Pressable>
 
-      <Modal visible={open} animationType="slide" transparent onRequestClose={dismiss}>
-        <View style={styles.backdrop}>
-          <View style={styles.sheet}>
-            <View style={styles.head}>
-              {room ? (
-                <Pressable accessibilityRole="button" accessibilityLabel={text.back} onPress={() => setRoom(null)} hitSlop={10}>
-                  <Ionicons name="chevron-back" size={22} color={colors.text} />
-                </Pressable>
-              ) : (
-                <View style={{ width: 22 }} />
-              )}
-              <Text style={styles.headTitle}>{room ? room.room.name : text.room}</Text>
-              <Pressable accessibilityRole="button" accessibilityLabel={text.close} onPress={dismiss} hitSlop={10}>
-                <Ionicons name="close" size={22} color={colors.text} />
-              </Pressable>
-            </View>
-
-            <ScrollView contentContainerStyle={{ padding: space(4), gap: space(2) }}>
+      <Dialog visible={open} onClose={dismiss} title={room ? room.room.name : text.room} left={room ? <IconButton icon="chevron-back" label={text.back} onPress={() => setRoom(null)} /> : undefined}>
+        <View>
               {(room ? contsQ : roomsQ).isLoading ? <Text style={styles.optText}>{text.waiting}</Text> : null}
               {(room ? contsQ : roomsQ).isError ? (
                 <Pressable accessibilityRole="button" style={styles.opt} onPress={() => { void (room ? contsQ : roomsQ).refetch(); }}>
@@ -119,64 +106,39 @@ export function LocationPicker({
               {!room && roomsQ.isSuccess && !roomsQ.data.length ? <Text style={styles.optText}>{text.empty}</Text> : null}
               {!room ? (
                 (roomsQ.data ?? []).map((rc) => (
-                  <Pressable key={rc.room.id} style={styles.opt} onPress={() => setRoom(rc)}>
-                    <Ionicons name={roomLineIcon(rc.room.kind)} size={20} color={colors.accent} />
+                  <Pressable key={rc.room.id} style={styles.opt} {...({ dataSet: { lookRow: '' } } as object)} onPress={() => setRoom(rc)}>
+                    <Ionicons name={roomLineIcon(rc.room.kind)} size={16} color={colors.textDim} />
                     <Text style={styles.optText}>{rc.label}</Text>
                     <Ionicons name="chevron-forward" size={16} color={colors.textDim} />
                   </Pressable>
                 ))
               ) : (
                 <>
-                  <Pressable style={[styles.opt, styles.optLoose]} onPress={() => choose(room, null)}>
-                    <Ionicons name="location-outline" size={20} color={colors.accent} />
+                  <Pressable style={styles.opt} {...({ dataSet: { lookRow: '' } } as object)} onPress={() => choose(room, null)}>
+                    <Ionicons name="location-outline" size={16} color={colors.textDim} />
                     <Text style={styles.optText}>{roomOptionLabel ?? text.loose}</Text>
                   </Pressable>
                   {(contsQ.data ?? []).map(({ container, depth }) => (
                     <Pressable
                       key={container.id}
-                      style={[styles.opt, { marginLeft: depth * space(4) }]}
+                      style={[styles.opt, { paddingLeft: space(1) + depth * space(4) }]} {...({ dataSet: { lookRow: '' } } as object)}
                       onPress={() => choose(room, container)}
                     >
-                      <Ionicons name={containerLineIcon(container.kind)} size={20} color={colors.accent} />
+                      <Ionicons name={containerLineIcon(container.kind)} size={16} color={colors.textDim} />
                       <Text style={styles.optText}>{container.name}</Text>
                     </Pressable>
                   ))}
                 </>
               )}
-            </ScrollView>
-          </View>
         </View>
-      </Modal>
+      </Dialog>
     </>
   );
 }
 
 const styles = StyleSheet.create({
-  field: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space(2),
-    backgroundColor: colors.surface2,
-    borderRadius: radius.md,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-    paddingHorizontal: space(4),
-    paddingVertical: space(3.5),
-  },
-  fieldText: { flex: 1, color: colors.text, fontSize: 16 },
-  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
-  sheet: { backgroundColor: colors.surface, borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg, maxHeight: '80%' },
-  head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: space(4), borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
-  headTitle: { color: colors.text, fontSize: 16, fontWeight: '700' },
-  opt: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space(3),
-    backgroundColor: colors.surface2,
-    borderRadius: radius.md,
-    paddingHorizontal: space(4),
-    paddingVertical: space(3),
-  },
-  optLoose: { borderWidth: 1, borderColor: colors.accent2 },
-  optText: { flex: 1, color: colors.text, fontSize: 15 },
+  field: { flexDirection: 'row', alignItems: 'center', gap: space(2), height: size.control, backgroundColor: colors.key, borderRadius: radius.md, paddingHorizontal: 10, ...web({ backgroundImage: 'linear-gradient(var(--hoard-tecla-alta), var(--hoard-tecla))', boxShadow: 'inset 0 1px 0 var(--hoard-filo), 0 0 0 1px var(--hoard-borde), var(--hoard-s1)' }) },
+  fieldText: { flex: 1, color: colors.text, fontSize: type.f2 },
+  opt: { flexDirection: 'row', alignItems: 'center', gap: space(2.5), minHeight: size.row, borderBottomWidth: 1, borderBottomColor: colors.border, paddingHorizontal: space(1) },
+  optText: { flex: 1, color: colors.text, fontSize: type.f2 },
 });

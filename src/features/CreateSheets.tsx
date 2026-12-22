@@ -2,9 +2,11 @@
 // icono) + color en un solo paso, en lugar de un prompt de texto plano.
 import { Ionicons } from '@expo/vector-icons';
 import React, { useEffect, useState } from 'react';
-import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { colors, fonts, radius, space } from '../theme';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { tr } from '../i18n';
+import { colors, radius, space, type } from '../theme';
 import { Button, Input } from '../ui/components';
+import { Dialog } from '../ui/Dialog';
 import { CONTAINER_KINDS, containerLineIcon, ROOM_COLORS, ROOM_KINDS, roomLineIcon } from '../ui/kinds';
 
 export interface RoomDraft {
@@ -18,44 +20,15 @@ export interface ContainerDraft {
   kind: string | null;
 }
 
-export function SheetShell({
-  title,
-  visible,
-  onClose,
-  children,
-}: {
-  title: string;
-  visible: boolean;
-  onClose: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <Pressable style={styles.backdrop} onPress={onClose}>
-        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-          <Pressable style={styles.sheet} onPress={(e) => e.stopPropagation?.()}>
-            <View style={styles.head}>
-              <Text style={styles.title}>{title}</Text>
-              <Pressable onPress={onClose} hitSlop={10}>
-                <Ionicons name="close" size={22} color={colors.textDim} />
-              </Pressable>
-            </View>
-            <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: space(4) }}>
-              {children}
-            </ScrollView>
-          </Pressable>
-        </KeyboardAvoidingView>
-      </Pressable>
-    </Modal>
-  );
-}
+/** La ventana de las hojas de alta y edición. */
+export const SheetShell = Dialog;
 
 export function RoomSheet({
   visible,
   onClose,
   onSubmit,
-  title = 'Nueva habitación',
-  submitLabel = 'Crear',
+  title = tr('Habitación nueva', 'New room'),
+  submitLabel = tr('Crear', 'Create'),
   initial,
 }: {
   visible: boolean;
@@ -80,10 +53,10 @@ export function RoomSheet({
 
   return (
     <SheetShell title={title} visible={visible} onClose={onClose}>
-      <Input placeholder="Nombre (p. ej. Despacho)" value={name} onChangeText={setName} autoFocus />
+      <Input placeholder={tr('Despacho', 'Study')} accessibilityLabel={tr('Nombre', 'Name')} value={name} onChangeText={setName} autoFocus />
 
       <View>
-        <Text style={styles.label}>Tipo</Text>
+        <Text style={styles.label}>{tr('Tipo', 'Kind')}</Text>
         <View style={styles.kindGrid}>
           {ROOM_KINDS.map((k) => (
             <Pressable
@@ -102,7 +75,7 @@ export function RoomSheet({
         <Text style={styles.label}>Color</Text>
         <View style={styles.colors}>
           {ROOM_COLORS.map((c) => (
-            <Pressable key={c} style={[styles.swatch, { backgroundColor: c }, color === c && styles.swatchSel]} onPress={() => setColor(c)} />
+            <Pressable key={c} accessibilityLabel={c} style={[styles.swatch, { backgroundColor: c }, color === c && styles.swatchSel]} {...({ dataSet: { look: 'data' } } as object)} onPress={() => setColor(c)} />
           ))}
         </View>
       </View>
@@ -123,8 +96,8 @@ export function ContainerSheet({
   visible,
   onClose,
   onSubmit,
-  title = 'Nuevo mueble',
-  submitLabel = 'Crear',
+  title = tr('Mueble nuevo', 'New furniture'),
+  submitLabel = tr('Crear', 'Create'),
   initial,
 }: {
   visible: boolean;
@@ -147,10 +120,10 @@ export function ContainerSheet({
 
   return (
     <SheetShell title={title} visible={visible} onClose={onClose}>
-      <Input placeholder="Nombre (p. ej. Cómoda)" value={name} onChangeText={setName} autoFocus />
+      <Input placeholder={tr('Cómoda', 'Chest of drawers')} accessibilityLabel={tr('Nombre', 'Name')} value={name} onChangeText={setName} autoFocus />
 
       <View>
-        <Text style={styles.label}>Tipo</Text>
+        <Text style={styles.label}>{tr('Tipo', 'Kind')}</Text>
         <View style={styles.kindGrid}>
           {CONTAINER_KINDS.map((k) => (
             <Pressable
@@ -178,18 +151,7 @@ export function ContainerSheet({
 }
 
 const styles = StyleSheet.create({
-  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
-  sheet: {
-    backgroundColor: colors.surface,
-    borderTopLeftRadius: radius.lg,
-    borderTopRightRadius: radius.lg,
-    padding: space(5),
-    gap: space(4),
-    maxHeight: 560,
-  },
-  head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  title: { color: colors.text, fontFamily: fonts.serif, fontSize: 17, fontWeight: '700' },
-  label: { color: colors.textDim, fontSize: 12, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: space(2) },
+  label: { color: colors.textDim, fontSize: type.f1, marginBottom: space(1) },
   kindGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: space(2) },
   kindBtn: {
     flexDirection: 'row',
@@ -197,21 +159,12 @@ const styles = StyleSheet.create({
     gap: space(1.5),
     paddingVertical: space(2),
     paddingHorizontal: space(3),
-    borderRadius: radius.pill,
-    borderWidth: 1,
-    borderColor: colors.border,
+    borderRadius: radius.sm,
     backgroundColor: colors.surface2,
   },
-  kindBtnSel: { borderColor: colors.accent, backgroundColor: withAlphaHex(colors.accent, 0.15) },
-  kindLabel: { color: colors.textDim, fontSize: 13, fontWeight: '600' },
+  kindBtnSel: { backgroundColor: colors.litSoft },
+  kindLabel: { color: colors.textDim, fontSize: type.f2, fontWeight: '600' },
   colors: { flexDirection: 'row', flexWrap: 'wrap', gap: space(2) },
   swatch: { width: 34, height: 34, borderRadius: 17, borderWidth: 2, borderColor: 'transparent' },
   swatchSel: { borderColor: colors.text },
 });
-
-function withAlphaHex(hex: string, alpha: number): string {
-  const r = parseInt(hex.slice(1, 3), 16);
-  const g = parseInt(hex.slice(3, 5), 16);
-  const b = parseInt(hex.slice(5, 7), 16);
-  return `rgba(${r},${g},${b},${alpha})`;
-}

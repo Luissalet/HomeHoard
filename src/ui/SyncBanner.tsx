@@ -4,7 +4,7 @@ import React from 'react';
 import { Pressable, StyleSheet, Text } from 'react-native';
 import { getServerSync } from '../db/serverSync';
 import { useSyncStatus } from '../db/useSync';
-import { colors, space } from '../theme';
+import { colors, space, type } from '../theme';
 
 export function SyncBanner() {
   const status = useSyncStatus();
@@ -21,6 +21,6 @@ export function SyncBanner() {
 }
 
 const styles = StyleSheet.create({
-  banner: { flexDirection: 'row', alignItems: 'center', gap: space(2), paddingHorizontal: space(4), paddingVertical: space(2), backgroundColor: colors.banner },
-  text: { color: colors.text, fontSize: 13, flex: 1 },
+  banner: { flexDirection: 'row', alignItems: 'center', gap: space(2), paddingHorizontal: space(4), paddingVertical: space(2), backgroundColor: colors.litSoft },
+  text: { color: colors.text, fontSize: type.f2, flex: 1 },
 });

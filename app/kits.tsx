@@ -21,7 +21,7 @@ import { normalizeText, rankSearch } from '../src/db/searchUtil';
 import { useSyncStatus } from '../src/db/useSync';
 import { checkKits, checkPacking, consumeReservation, deleteKit, getKit, listKits, listPackingProgress, packingProgress, pickReservedStock, recordReservationPick, refreshPackingReservation, reservationHistory, reservationStatus, saveKit, type KitSummary, type PackingCheck, type StockReservation } from '../src/features/packingKits';
 import { reconcileKitSelection, reservationLineProgress } from '../src/features/kitSelection';
-import { colors, fonts, radius, space } from '../src/theme';
+import { colors, radius, space, type } from '../src/theme';
 import { Input, NavRow } from '../src/ui/components';
 import { Field } from '../src/ui/form';
 import { useToast } from '../src/ui/ToastProvider';
@@ -327,8 +327,6 @@ export default function KitsScreen() {
       }} />
     </View> : <>
     <View style={styles.heading}>
-      <View style={{flex: 1}}><Text accessibilityRole="header" style={styles.title}>Kits y equipo</Text>
-        <Text style={styles.help}>Guarda una lista para un viaje, una reparación o una actividad y encuentra cada objeto antes de salir.</Text></View>
       <Action label="Nuevo kit" onPress={startNew} disabled={busy}/>
     </View>
     {saved.isError ? (
@@ -571,21 +569,21 @@ export default function KitsScreen() {
 
 const styles = StyleSheet.create({
   screen: {flex: 1, backgroundColor: colors.bg},
-  content: {width: '100%', maxWidth: 1100, alignSelf: 'center', padding: space(5), paddingBottom: space(14), gap: space(5)},
+  content: {width: '100%', maxWidth: 1100, padding: space(5), paddingBottom: space(14), gap: space(5)},
   heading: {flexDirection: 'row', alignItems: 'flex-start', gap: space(4)},
-  title: {fontFamily: fonts.serif, fontSize: 30, fontWeight: '700', color: colors.text, marginBottom: space(2)},
-  help: {fontSize: 13, lineHeight: 19, color: colors.textDim},
-  notice: {fontSize: 14, lineHeight: 21, color: colors.warn},
-  error: {fontSize: 14, lineHeight: 21, color: colors.danger},
+  title: { fontSize: type.f4, fontWeight: '600', color: colors.text, marginBottom: space(2)},
+  help: {fontSize: type.f2, lineHeight: 19, color: colors.textDim},
+  notice: {fontSize: type.f2, lineHeight: 21, color: colors.warn},
+  error: {fontSize: type.f2, lineHeight: 21, color: colors.danger},
   busy: {flexDirection: 'row', gap: space(3), alignItems: 'center'},
   columns: {gap: space(6)}, wide: {flexDirection: 'row', alignItems: 'flex-start'},
   saved: {gap: space(2)}, editor: {flex: 1, gap: space(4), minWidth: 0},
   selectionRow: {flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space(2)},
-  section: {fontFamily: fonts.serif, color: colors.text, fontSize: 20, fontWeight: '700'},
+  section: { color: colors.text, fontSize: type.f3, fontWeight: '600'},
   sectionHeading: {flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: space(2), alignItems: 'center', marginTop: space(2)},
   kitRow: {flexDirection: 'row', alignItems: 'center', gap: space(3), padding: space(3), minHeight: 52, borderRadius: radius.sm},
   selectedKit: {backgroundColor: colors.surface2},
-  itemName: {fontSize: 14, lineHeight: 21, fontWeight: '600', color: colors.text},
+  itemName: {fontSize: type.f2, lineHeight: 21, fontWeight: '600', color: colors.text},
   requestRow: {flexDirection: 'row', alignItems: 'center', gap: space(2), paddingVertical: space(2), borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.border},
   quantity: {width: 68, minHeight: 44, textAlign: 'center'},
   iconButton: {minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center'},
@@ -593,10 +591,10 @@ const styles = StyleSheet.create({
   actions: {flexDirection: 'row', flexWrap: 'wrap', gap: space(3), marginTop: space(2)},
   action: {minHeight: 48, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.border, borderRadius: radius.sm, paddingHorizontal: space(3), backgroundColor: colors.surface2},
   primary: {backgroundColor: colors.accent, borderColor: colors.accent},
-  actionText: {color: colors.text, fontWeight: '600', fontSize: 13},
+  actionText: {color: colors.text, fontWeight: '600', fontSize: type.f2},
   check: {marginTop: space(3), paddingTop: space(5), gap: space(3), borderTopWidth: 1, borderColor: colors.border},
-  verdict: {fontSize: 16, lineHeight: 23, fontWeight: '600'},
-  progress: {fontSize: 15, color: colors.text, fontWeight: '600', marginVertical: space(2)},
+  verdict: {fontSize: type.f2, lineHeight: 23, fontWeight: '600'},
+  progress: {fontSize: type.f2, color: colors.text, fontWeight: '600', marginVertical: space(2)},
   packingRow: {flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space(3), paddingVertical: space(3), borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.border},
-  location: {fontSize: 14, color: colors.accent, lineHeight: 22},
+  location: {fontSize: type.f2, color: colors.accent, lineHeight: 22},
 });

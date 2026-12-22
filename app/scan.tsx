@@ -5,7 +5,7 @@ import { Linking, Platform, StyleSheet, Text, View } from 'react-native';
 import { useData } from '../src/db/provider';
 import { useSyncStatus } from '../src/db/useSync';
 import { labelPage, parseLabel } from '../src/features/qrPayload';
-import { colors, space } from '../src/theme';
+import { colors, space, type } from '../src/theme';
 import { Button } from '../src/ui/components';
 
 export default function ScanScreen() {
@@ -48,7 +48,6 @@ export default function ScanScreen() {
 
   return (
     <View style={styles.wrap}>
-      <Stack.Screen options={{ title: 'Escanear etiqueta' }} />
       {permission?.granted ? (
         <CameraView
           style={styles.camera}
@@ -71,6 +70,6 @@ const styles = StyleSheet.create({
   wrap: { flex: 1, backgroundColor: colors.bg },
   camera: { flex: 1 },
   permission: { flex: 1, justifyContent: 'center', padding: space(5), gap: space(4) },
-  text: { color: colors.text, fontSize: 16 },
+  text: { color: colors.text, fontSize: type.f2 },
   message: { color: colors.text, textAlign: 'center', padding: space(4) },
 });

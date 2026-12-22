@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
-import { colors, space } from '../theme';
+import { colors, space, type } from '../theme';
 import { data } from './index';
 import type { DataSource } from './types';
 
@@ -79,5 +79,5 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
 const styles = StyleSheet.create({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.bg, gap: space(3), padding: space(6) },
   dim: { color: colors.textDim, textAlign: 'center' },
-  errTitle: { color: colors.danger, fontSize: 16, fontWeight: '700' },
+  errTitle: { color: colors.danger, fontSize: type.f2, fontWeight: '600' },
 });

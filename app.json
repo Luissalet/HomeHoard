@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "HomeHoard",
+    "name": "Home",
     "slug": "homehoard",
     "scheme": "homehoard",
     "version": "0.3.0",
@@ -9,7 +9,7 @@
     "userInterfaceStyle": "dark",
     "newArchEnabled": false,
     "splash": {
-      "backgroundColor": "#1c1814"
+      "backgroundColor": "#212120"
     },
     "ios": {
       "supportsTablet": true,
@@ -23,8 +23,8 @@
       "output": "single",
       "favicon": "./app-icon.png",
       "lang": "es",
-      "themeColor": "#1c1814",
-      "backgroundColor": "#1c1814"
+      "themeColor": "#212120",
+      "backgroundColor": "#212120"
     },
     "plugins": [
       "expo-router",

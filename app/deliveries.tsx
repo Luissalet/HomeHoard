@@ -13,7 +13,7 @@ import { itemUri } from '../src/features/familyUri';
 import { LocationPicker, type LocationValue } from '../src/features/LocationPicker';
 import { flushLocal, openFamilyPaper, refreshFromServer, uiCall } from '../src/features/serverApi';
 import { formatReceiptTime, purchaseReceipts, receiptLineIndex, receiptLinePayments, stockDeliveries, stockRefId, stockRefLink, type HandoffResult, type QuantityLine, type ReceiptTransport } from '../src/features/stockHandoffs';
-import { colors, fonts, space } from '../src/theme';
+import { colors, space, type } from '../src/theme';
 import { Button, Input, NavRow } from '../src/ui/components';
 
 const text = {
@@ -152,8 +152,7 @@ export default function DeliveriesScreen() {
     },
   });
   return (
-    <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-      <Button label={t.back} variant="ghost" onPress={() => router.canGoBack() ? router.back() : router.replace('/')} />
+    <ScrollView style={{ backgroundColor: colors.bg }} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
       <Text accessibilityRole="header" style={styles.heading}>{selected?.display_label || selected?.label || t.title}</Text>
       {!receipt && (preset || itemQuery.data) ? <Text style={styles.name}>{preset?.name || itemQuery.data?.name}</Text> : null}
       {!online ? <Text style={styles.detail}>{t.offline}</Text> : <>
@@ -252,11 +251,11 @@ export default function DeliveriesScreen() {
 }
 
 const styles = StyleSheet.create({
-  content: { alignSelf: 'center', width: '100%', maxWidth: 720, padding: space(5), gap: space(4), paddingBottom: space(20) },
-  heading: { color: colors.text, fontSize: 28, fontFamily: fonts.serif, fontWeight: '700' },
-  name: { color: colors.text, fontSize: 16, fontWeight: '700' },
-  detail: { color: colors.textDim, fontSize: 14 },
-  error: { color: colors.danger, fontSize: 14 },
+  content: { width: '100%', maxWidth: 720, padding: space(5), gap: space(4), paddingBottom: space(20) },
+  heading: { color: colors.text, fontSize: type.f4, fontWeight: '600' },
+  name: { color: colors.text, fontSize: type.f2, fontWeight: '600' },
+  detail: { color: colors.textDim, fontSize: type.f2 },
+  error: { color: colors.danger, fontSize: type.f2 },
   panel: { gap: space(3) },
   line: { gap: space(2), padding: space(3), borderWidth: 1, borderColor: colors.border, borderRadius: space(3) },
   fields: { flexDirection: 'row', gap: space(2) },

@@ -4,7 +4,7 @@ import React, { useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSyncStatus } from '../src/db/useSync';
 import { flushLocal, refreshFromServer, uiCall } from '../src/features/serverApi';
-import { colors, fonts, space } from '../src/theme';
+import { colors, space, type } from '../src/theme';
 import { Button, Input } from '../src/ui/components';
 
 type CountRow = { id: string; name: string; location: string; available: number | null; loaned: number; stock_unit?: string };
@@ -54,9 +54,7 @@ export default function StocktakeScreen() {
   });
   const result = save.data;
   return (
-    <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-      <Button label={t.back} variant="ghost" onPress={() => router.canGoBack() ? router.back() : router.replace('/')} />
-      <Text accessibilityRole="header" style={styles.heading}>{t.title}</Text>
+    <ScrollView style={{ backgroundColor: colors.bg }} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
       {!online ? <Text style={styles.dim}>{t.offline}</Text> : !location || query.isError ? (
         <View style={styles.panel}>
           <Text style={styles.error}>{t.error}</Text>
@@ -100,10 +98,10 @@ export default function StocktakeScreen() {
 }
 
 const styles = StyleSheet.create({
-  content: { alignSelf: 'center', width: '100%', maxWidth: 720, padding: space(5), gap: space(4), paddingBottom: space(20) },
-  heading: { color: colors.text, fontSize: 28, fontFamily: fonts.serif, fontWeight: '700' },
-  name: { color: colors.text, fontSize: 16, fontWeight: '700' },
-  panel: { backgroundColor: colors.surface, padding: space(4), gap: space(3) },
+  content: { width: '100%', maxWidth: 720, padding: space(5), gap: space(4), paddingBottom: space(20) },
+  heading: { color: colors.text, fontSize: type.f4, fontWeight: '600' },
+  name: { color: colors.text, fontSize: type.f2, fontWeight: '600' },
+  panel: { gap: space(2), paddingVertical: space(3), borderBottomWidth: 1, borderBottomColor: colors.border },
   row: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.surface, padding: space(3), gap: space(3) },
   description: { flex: 1, minWidth: 0, gap: space(1) },
   count: { width: 76, minHeight: 44, textAlign: 'center' },

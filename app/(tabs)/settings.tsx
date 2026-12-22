@@ -8,7 +8,7 @@ import { useData } from '../../src/db/provider';
 import { getServerSync, SERVER_URL } from '../../src/db/serverSync';
 import { SYNC_LABEL, useSyncStatus } from '../../src/db/useSync';
 import { discardRestoredPhotos, exportBackup, pickBackup, updateFaustus } from '../../src/features/backup';
-import { colors, fonts, radius, setTheme, space, themeName, type ThemeName } from '../../src/theme';
+import { colors, radius, setTheme, space, themeName, type ThemeName, type } from '../../src/theme';
 import { Segmented } from '../../src/ui/form';
 import { Button, Card, Chip, Input, SectionTitle } from '../../src/ui/components';
 import { ROOM_COLORS } from '../../src/ui/kinds';
@@ -352,13 +352,13 @@ function TagEditSheet({ tag, onClose, onSaved }: { tag: Tag | null; onClose: () 
 
 const styles = StyleSheet.create({
   wrap: { flex: 1, backgroundColor: colors.bg },
-  content: { width: '100%', maxWidth: 900, alignSelf: 'center', padding: space(5), paddingBottom: space(16), gap: space(7) },
-  homeName: { color: colors.text, fontFamily: fonts.serif, fontSize: 16, fontWeight: '700' },
-  dim: { color: colors.textDim, fontSize: 13, marginTop: 2 },
-  warn: { color: colors.text, fontSize: 14, textAlign: 'center' },
+  content: { width: '100%', maxWidth: 900, padding: space(5), paddingBottom: space(16), gap: space(7) },
+  homeName: { color: colors.text, fontSize: type.f2, fontWeight: '600' },
+  dim: { color: colors.textDim, fontSize: type.f2, marginTop: 2 },
+  warn: { color: colors.text, fontSize: type.f2, textAlign: 'center' },
   tags: { flexDirection: 'row', flexWrap: 'wrap', gap: space(2) },
   backupRow: { flexDirection: 'row', gap: space(3), alignItems: 'center' },
-  rowTitle: { color: colors.text, fontSize: 15, fontWeight: '600' },
+  rowTitle: { color: colors.text, fontSize: type.f2, fontWeight: '600' },
   statsGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: space(2) },
   statTile: {
     flexGrow: 1,
@@ -371,8 +371,8 @@ const styles = StyleSheet.create({
     paddingVertical: space(3),
     gap: 2,
   },
-  statValue: { color: colors.text, fontSize: 20, fontWeight: '800' },
-  statLabel: { color: colors.textDim, fontSize: 12 },
+  statValue: { color: colors.text, fontSize: type.f3, fontWeight: '600' },
+  statLabel: { color: colors.textDim, fontSize: type.f1 },
   backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
   sheet: {
     backgroundColor: colors.surface,
@@ -382,8 +382,8 @@ const styles = StyleSheet.create({
     gap: space(4),
   },
   sheetHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  sheetTitle: { color: colors.text, fontSize: 17, fontWeight: '700' },
-  label: { color: colors.textDim, fontSize: 12, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: space(2) },
+  sheetTitle: { color: colors.text, fontSize: type.f3, fontWeight: '600' },
+  label: { color: colors.textDim, fontSize: type.f1, fontWeight: '600', marginBottom: space(2) },
   colorRow: { flexDirection: 'row', flexWrap: 'wrap', gap: space(2) },
   swatch: { width: 34, height: 34, borderRadius: 17, borderWidth: 2, borderColor: 'transparent' },
   swatchSel: { borderColor: colors.text },

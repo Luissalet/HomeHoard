@@ -8,7 +8,7 @@ import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useData } from '../db/provider';
 import type { ID } from '../db/types';
 import { useSyncStatus } from '../db/useSync';
-import { colors, fonts, radius, space } from '../theme';
+import { colors, radius, space, type } from '../theme';
 import { Button, Input } from '../ui/components';
 import { Badge, Segmented } from '../ui/form';
 import { useToast } from '../ui/ToastProvider';
@@ -130,7 +130,7 @@ export function PapersSection({ itemId, itemName }: { itemId: ID; itemName: stri
   return (
     <View style={styles.card}>
       <View style={styles.head}>
-        <Ionicons name="folder-open-outline" size={18} color={colors.accent} />
+        <Ionicons name="folder-open-outline" size={16} color={colors.textDim} />
         <Text style={styles.title}>Papeles</Text>
         <View style={{ flex: 1 }} />
         {linked.length ? <Text style={styles.dim}>{linked.length === 1 ? '1 documento' : `${linked.length} documentos`}</Text> : null}
@@ -234,18 +234,18 @@ function LinkSheet({ visible, onClose, linked, itemName, onLink }: { visible: bo
 }
 
 const styles = StyleSheet.create({
-  card: { backgroundColor: colors.surface, borderRadius: radius.md, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, padding: space(4), gap: space(3) },
+  card: { borderTopWidth: 1, borderTopColor: colors.border, paddingVertical: space(3), gap: space(2) },
   head: { flexDirection: 'row', alignItems: 'center', gap: space(2) },
-  title: { color: colors.text, fontFamily: fonts.serif, fontSize: 16, fontWeight: '700' },
-  dim: { color: colors.textDim, fontSize: 13 },
-  warn: { color: colors.warn, fontSize: 13, fontWeight: '600' },
+  title: { color: colors.text, fontSize: type.f2, fontWeight: '600' },
+  dim: { color: colors.textDim, fontSize: type.f2 },
+  warn: { color: colors.warn, fontSize: type.f2, fontWeight: '600' },
   doc: { flexDirection: 'row', alignItems: 'center', gap: space(3), padding: space(3), borderRadius: radius.md, backgroundColor: colors.surface2 },
-  docTitle: { color: colors.accent, fontSize: 14, fontWeight: '700' },
+  docTitle: { color: colors.accent, fontSize: type.f2, fontWeight: '600' },
   warranty: { gap: space(1), padding: space(3), borderRadius: radius.md, borderWidth: 1, borderColor: colors.border },
   actions: { flexDirection: 'row', gap: space(2), flexWrap: 'wrap' },
-  link: { color: colors.accent, fontWeight: '700' },
-  v: { color: colors.text, fontSize: 14 },
-  hit: { fontWeight: '800', backgroundColor: colors.highlight, color: colors.text },
-  cite: { color: colors.accent, fontSize: 12, fontWeight: '600' },
+  link: { color: colors.accent, fontWeight: '600' },
+  v: { color: colors.text, fontSize: type.f2 },
+  hit: { fontWeight: '600', backgroundColor: colors.litSoft, color: colors.text },
+  cite: { color: colors.accent, fontSize: type.f1, fontWeight: '600' },
   sep: { height: StyleSheet.hairlineWidth, backgroundColor: colors.border, marginVertical: space(2) },
 });

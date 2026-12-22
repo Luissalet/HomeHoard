@@ -1,6 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
-import { colors, radius, space } from '../theme';
+import { colors, radius, space, type, web } from '../theme';
 
 export interface ToastOptions {
   /** Texto de la acción opcional (p. ej. "Deshacer"). */
@@ -89,7 +89,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     left: 0,
     right: 0,
-    bottom: space(24),
+    bottom: 72,
     alignItems: 'center',
     zIndex: 1000,
   },
@@ -99,9 +99,8 @@ const styles = StyleSheet.create({
     gap: space(4),
     maxWidth: 480,
     marginHorizontal: space(5),
-    backgroundColor: colors.toast,
-    borderColor: colors.border,
-    borderWidth: StyleSheet.hairlineWidth,
+    backgroundColor: colors.surface,
+    ...web({ boxShadow: 'var(--hoard-s3, 0 12px 34px rgba(0,0,0,.45)), 0 0 0 1px var(--hoard-borde)' }),
     borderRadius: radius.md,
     paddingHorizontal: space(4),
     paddingVertical: space(3),
@@ -111,6 +110,6 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 4 },
     elevation: 8,
   },
-  msg: { color: colors.toastText, fontSize: 14, flexShrink: 1 },
-  action: { color: colors.toastAction, fontSize: 14, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.4 },
+  msg: { color: colors.text, fontSize: type.f2, flexShrink: 1 },
+  action: { color: colors.lit, fontSize: type.f2, fontWeight: '600' },
 });

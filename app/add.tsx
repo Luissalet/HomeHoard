@@ -90,7 +90,7 @@ export default function AddItemScreen() {
   }
 
   return (
-    <ScrollView style={styles.wrap} contentContainerStyle={{ padding: space(5), paddingBottom: space(20) }} keyboardShouldPersistTaps="handled">
+    <ScrollView style={styles.wrap} contentContainerStyle={{ padding: space(4), paddingBottom: space(20), width: '100%', maxWidth: 820 }} keyboardShouldPersistTaps="handled">
       {fromPurchase ? (
         <View style={styles.banner}>
           <Text style={styles.bannerTitle}>Desde una compra</Text>
@@ -121,7 +121,7 @@ export default function AddItemScreen() {
 const styles = StyleSheet.create({
   wrap: { flex: 1, backgroundColor: colors.bg },
   banner: { backgroundColor: colors.surface, borderRadius: radius.md, padding: space(3), marginBottom: space(4), gap: 2 },
-  bannerTitle: { color: colors.text, fontWeight: '700' },
+  bannerTitle: { color: colors.text, fontWeight: '600' },
   bannerText: { color: colors.textDim },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.bg },
 });

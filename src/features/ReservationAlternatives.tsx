@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import React, { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { colors, space } from '../theme';
+import { colors, space, type } from '../theme';
 import { Button } from '../ui/components';
 import type { LocationValue } from './LocationPicker';
 import { formatRestockAmount } from './RestockOrders';
@@ -51,6 +51,6 @@ export function ReservationAlternatives({ collection, place, language, busy, onC
 
 const styles = StyleSheet.create({
   group: { gap: space(2), marginVertical: space(2) },
-  detail: { color: colors.textDim, fontSize: 14 },
-  error: { color: colors.danger, fontSize: 14 },
+  detail: { color: colors.textDim, fontSize: type.f2 },
+  error: { color: colors.danger, fontSize: type.f2 },
 });

@@ -229,7 +229,7 @@ export class MemorySource implements DataSource {
       const floors = await this.listFloors(h.id);
       for (const f of floors) {
         const rooms = this.s.rooms.filter((r) => alive(r) && r.floor_id === f.id).sort(byName);
-        const prefix = `${homes.length > 1 ? h.name + ' · ' : ''}${floors.length > 1 ? f.name + ' · ' : ''}`;
+        const prefix = `${homes.length > 1 ? h.name + ' › ' : ''}${floors.length > 1 ? f.name + ' › ' : ''}`;
         for (const r of rooms) out.push({ room: r, label: prefix + r.name });
       }
     }

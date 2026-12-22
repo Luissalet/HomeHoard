@@ -6,7 +6,7 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from
 import { useSyncStatus } from '../src/db/useSync';
 import { LocationPicker, type LocationValue } from '../src/features/LocationPicker';
 import { listWarranties, type WarrantyQuery, type WarrantyStatus } from '../src/features/warranties';
-import { colors, fonts, radius, space } from '../src/theme';
+import { colors, radius, space, type } from '../src/theme';
 import { Input } from '../src/ui/components';
 import { Field } from '../src/ui/form';
 
@@ -47,7 +47,6 @@ export default function WarrantiesScreen() {
 
   return <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
     <View style={styles.intro}>
-      <Text accessibilityRole="header" style={styles.title}>Garantías registradas</Text>
       <Text style={styles.help}>Consulta las fechas anotadas en las fichas de tus objetos. Una fecha ausente no indica que el objeto carezca de garantía.</Text>
     </View>
     {!connected && <Text accessibilityLiveRegion="polite" style={styles.notice}>Conecta con HomeHoard en el ordenador para consultar las garantías registradas. Esta vista no calcula fechas sobre el inventario local ni la casa de ejemplo.</Text>}
@@ -108,21 +107,21 @@ export default function WarrantiesScreen() {
 
 const styles = StyleSheet.create({
   screen: {flex: 1, backgroundColor: colors.bg},
-  content: {width: '100%', maxWidth: 1040, alignSelf: 'center', padding: space(5), paddingBottom: space(12), gap: space(7)},
-  intro: {gap: space(3)}, title: {fontFamily: fonts.serif, color: colors.text, fontSize: 30, fontWeight: '700'},
-  help: {color: colors.textDim, fontSize: 14, lineHeight: 21},
-  notice: {color: colors.text, backgroundColor: colors.banner, padding: space(4), borderRadius: radius.md, lineHeight: 22},
+  content: {width: '100%', maxWidth: 1040, padding: space(5), paddingBottom: space(12), gap: space(7)},
+  intro: {gap: space(3)}, title: { color: colors.text, fontSize: type.f4, fontWeight: '600'},
+  help: {color: colors.textDim, fontSize: type.f2, lineHeight: 21},
+  notice: {color: colors.text, backgroundColor: colors.litSoft, padding: space(4), borderRadius: radius.md, lineHeight: 22},
   filters: {gap: space(5)}, fields: {flexDirection: 'row', flexWrap: 'wrap', gap: space(5)}, field: {flexGrow: 1, flexBasis: 260},
   actions: {flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space(3)},
   action: {minHeight: 48, justifyContent: 'center', paddingHorizontal: space(4), paddingVertical: space(3), borderRadius: radius.md, backgroundColor: colors.surface2},
-  primary: {backgroundColor: colors.accent2}, actionText: {color: colors.text, fontWeight: '700', fontSize: 14},
+  primary: {backgroundColor: colors.accent2}, actionText: {color: colors.text, fontWeight: '600', fontSize: type.f2},
   results: {gap: space(3)}, resultHeading: {flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', gap: space(3)},
-  section: {fontFamily: fonts.serif, fontSize: 24, color: colors.text, fontWeight: '700'}, count: {color: colors.textDim, fontSize: 14},
+  section: { fontSize: type.f4, color: colors.text, fontWeight: '600'}, count: {color: colors.textDim, fontSize: type.f2},
   row: {paddingVertical: space(5), borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.border, gap: space(2)},
   itemHeading: {flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space(3)},
   itemLink: {flexDirection: 'row', gap: space(2), alignItems: 'center', minHeight: 48, flexGrow: 1, flexShrink: 1},
-  itemName: {fontSize: 17, color: colors.accent, fontWeight: '700', flexShrink: 1}, state: {fontWeight: '700', fontSize: 13},
-  location: {color: colors.text, fontSize: 14, lineHeight: 21}, date: {color: colors.text, fontSize: 15, lineHeight: 23},
-  reference: {color: colors.textDim, fontSize: 13, lineHeight: 20}, empty: {gap: space(3), paddingVertical: space(7)},
-  error: {gap: space(2)}, errorText: {color: colors.danger, fontWeight: '700', fontSize: 15},
+  itemName: {fontSize: type.f3, color: colors.accent, fontWeight: '600', flexShrink: 1}, state: {fontWeight: '600', fontSize: type.f2},
+  location: {color: colors.text, fontSize: type.f2, lineHeight: 21}, date: {color: colors.text, fontSize: type.f2, lineHeight: 23},
+  reference: {color: colors.textDim, fontSize: type.f2, lineHeight: 20}, empty: {gap: space(3), paddingVertical: space(7)},
+  error: {gap: space(2)}, errorText: {color: colors.danger, fontWeight: '600', fontSize: type.f2},
 });

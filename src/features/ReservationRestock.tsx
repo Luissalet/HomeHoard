@@ -3,7 +3,7 @@ import { useRouter } from 'expo-router';
 import React, { useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { newId } from '../db/ids';
-import { colors, space } from '../theme';
+import { colors, space, type } from '../theme';
 import { Button, Input, NavRow } from '../ui/components';
 import { formatRestockAmount, type RestockOrder } from './RestockOrders';
 import { flushLocal, uiCall } from './serverApi';
@@ -116,7 +116,7 @@ export function ReservationRestock({ collection, name, finished, hasShortages, v
 
 const styles = StyleSheet.create({
   section: { gap: space(2), marginVertical: space(2) },
-  title: { color: colors.text, fontSize: 15, fontWeight: '700' },
-  detail: { color: colors.textDim, fontSize: 14 },
-  error: { color: colors.danger, fontSize: 14 },
+  title: { color: colors.text, fontSize: type.f2, fontWeight: '600' },
+  detail: { color: colors.textDim, fontSize: type.f2 },
+  error: { color: colors.danger, fontSize: type.f2 },
 });

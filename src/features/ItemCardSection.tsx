@@ -6,7 +6,7 @@ import React, { useEffect, useState } from 'react';
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useData } from '../db/provider';
 import type { Consumable, ID, ItemDetails } from '../db/types';
-import { colors, fonts, radius, space } from '../theme';
+import { colors, radius, space, type } from '../theme';
 import { Button, Input } from '../ui/components';
 import { Badge, Field, TextField } from '../ui/form';
 import { useToast } from '../ui/ToastProvider';
@@ -76,7 +76,7 @@ export function ItemCardSection({ itemId }: { itemId: ID }) {
   return (
     <View style={styles.card} {...proposed('card')}>
       <Pressable onPress={() => setOpen(!open)} style={styles.head} accessibilityRole="button" accessibilityLabel="Ficha">
-        <Ionicons name="document-text-outline" size={18} color={colors.accent} />
+        <Ionicons name="document-text-outline" size={16} color={colors.textDim} />
         <Text style={styles.title}>Ficha</Text>
         {warranty ? <Badge label={warranty.active ? 'En garantía' : 'Sin garantía'} tone={warranty.active ? 'good' : 'dim'} /> : null}
         <View style={{ flex: 1 }} />
@@ -173,16 +173,16 @@ function ReadOnly({ details }: { details: ItemDetails }) {
 }
 
 const styles = StyleSheet.create({
-  card: { backgroundColor: colors.surface, borderRadius: radius.md, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, padding: space(4), gap: space(3) },
+  card: { borderTopWidth: 1, borderTopColor: colors.border, paddingVertical: space(3), gap: space(2) },
   head: { flexDirection: 'row', alignItems: 'center', gap: space(2) },
-  title: { color: colors.text, fontFamily: fonts.serif, fontSize: 16, fontWeight: '700' },
-  dim: { color: colors.textDim, fontSize: 13 },
+  title: { color: colors.text, fontSize: type.f2, fontWeight: '600' },
+  dim: { color: colors.textDim, fontSize: type.f2 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: space(3) },
   cell: { flexGrow: 1, flexBasis: 220 },
   partRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space(2) },
-  link: { color: colors.accent, fontWeight: '700' },
-  error: { color: colors.danger, fontSize: 13, fontWeight: '600' },
+  link: { color: colors.accent, fontWeight: '600' },
+  error: { color: colors.danger, fontSize: type.f2, fontWeight: '600' },
   kv: { flexDirection: 'row', gap: space(3), alignItems: 'flex-start' },
-  k: { color: colors.textDim, fontSize: 13, width: 92 },
-  v: { color: colors.text, fontSize: 14, flex: 1 },
+  k: { color: colors.textDim, fontSize: type.f2, width: 92 },
+  v: { color: colors.text, fontSize: type.f2, flex: 1 },
 });

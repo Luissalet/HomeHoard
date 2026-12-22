@@ -5,7 +5,7 @@ import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSyncStatus } from '../src/db/useSync';
 import { flushLocal, uiCall } from '../src/features/serverApi';
 import { formatRestockAmount, RestockOrders, type RestockRow } from '../src/features/RestockOrders';
-import { colors, fonts, space } from '../src/theme';
+import { colors, space, type } from '../src/theme';
 import { Button, Input, NavRow } from '../src/ui/components';
 
 type Restock = { items: RestockRow[] };
@@ -49,9 +49,7 @@ export default function RestockScreen() {
     onSuccess: () => client.invalidateQueries({ queryKey: ['restock'] }),
   });
   return (
-    <ScrollView contentContainerStyle={styles.content}>
-      <Button label={t.back} variant="ghost" onPress={() => router.canGoBack() ? router.back() : router.replace('/')} />
-      <Text accessibilityRole="header" style={styles.heading}>{t.title}</Text>
+    <ScrollView style={{ backgroundColor: colors.bg }} contentContainerStyle={styles.content}>
       {!online ? <Text style={styles.dim}>{t.offline}</Text> : order ? <RestockOrders rows={[]} order={order} language={language} /> : query.isPending ? (
         <Text style={styles.dim} accessibilityLiveRegion="polite">{t.loading}</Text>
       ) : query.isError ? (
@@ -88,10 +86,10 @@ export default function RestockScreen() {
 }
 
 const styles = StyleSheet.create({
-  content: { alignSelf: 'center', width: '100%', maxWidth: 720, padding: space(5), gap: space(4), paddingBottom: space(20) },
-  heading: { color: colors.text, fontSize: 28, fontFamily: fonts.serif, fontWeight: '700' },
-  item: { color: colors.text, fontSize: 16, fontWeight: '700' },
-  panel: { backgroundColor: colors.surface, padding: space(4), gap: space(3) },
+  content: { width: '100%', maxWidth: 720, padding: space(5), gap: space(4), paddingBottom: space(20) },
+  heading: { color: colors.text, fontSize: type.f4, fontWeight: '600' },
+  item: { color: colors.text, fontSize: type.f2, fontWeight: '600' },
+  panel: { gap: space(2), paddingVertical: space(3), borderBottomWidth: 1, borderBottomColor: colors.border },
   dim: { color: colors.textDim },
   error: { color: colors.danger },
 });

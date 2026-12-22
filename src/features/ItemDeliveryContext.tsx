@@ -3,7 +3,7 @@ import { useRouter } from 'expo-router';
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useSyncStatus } from '../db/useSync';
-import { colors, space } from '../theme';
+import { colors, space, type } from '../theme';
 import { Button } from '../ui/components';
 import { CopyFamilyLink } from './CopyFamilyLink';
 import { receiptLineIndex, stockDeliveries, stockRefId, stockRefLink } from './stockHandoffs';
@@ -36,6 +36,6 @@ export function ItemDeliveryContext({ item, receipt, line, english }: { item: st
 
 const styles = StyleSheet.create({
   card: { gap: space(2), marginVertical: space(2), padding: space(3), borderWidth: 1, borderColor: colors.border, borderRadius: space(3) },
-  heading: { color: colors.text, fontSize: 16, fontWeight: '700' },
-  detail: { color: colors.textDim, fontSize: 14 },
+  heading: { color: colors.text, fontSize: type.f2, fontWeight: '600' },
+  detail: { color: colors.textDim, fontSize: type.f2 },
 });

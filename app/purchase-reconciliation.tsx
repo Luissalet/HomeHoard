@@ -10,7 +10,7 @@ import { currencyFractionDigits, formatPurchaseMinor, parsePurchaseMinor, purcha
 import { itemUri, isFamilyRef } from '../src/features/familyUri';
 import { flushLocal, openFamilyPaper as openFamilyReference, uiCall } from '../src/features/serverApi';
 import { purchaseReceipts, receiptLineIndex, receiptLinePayments, stockDeliveries, stockRefId, type HandoffResult, type PurchaseResult, type StockRef } from '../src/features/stockHandoffs';
-import { colors, fonts, space } from '../src/theme';
+import { colors, space, type } from '../src/theme';
 import { Button, Input, NavRow } from '../src/ui/components';
 
 const text = {
@@ -156,8 +156,8 @@ export default function PurchaseReconciliationScreen() {
   const problem = send.data?.status === 'failed' ? send.data.code : undefined;
   const source = batch ? delivery : stock;
   const sourceName = batch ? parcel?.display_label || parcel?.label : stock.data?.name;
-  return <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-    <Button label={t.back} variant="ghost" onPress={() => kind ? setKind(null) : router.canGoBack() ? router.back() : router.replace('/')} />
+  return <ScrollView style={{ backgroundColor: colors.bg }} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+    {kind ? <Button label={t.back} variant="ghost" onPress={() => setKind(null)} /> : null}
     <Text accessibilityRole="header" style={styles.heading}>{kind === 'project' ? t.project : kind === 'movement' ? t.movement : batch ? t.batch : t.title}</Text>
     {!online ? <Text style={styles.detail}>{t.offline}</Text> : kind ? <>
       <Input accessibilityLabel={t.filter} placeholder={t.filter} value={search} onChangeText={setSearch} onSubmitEditing={() => setAppliedSearch(search.trim())} />
@@ -247,11 +247,11 @@ export default function PurchaseReconciliationScreen() {
 }
 
 const styles = StyleSheet.create({
-  content: { alignSelf: 'center', width: '100%', maxWidth: 720, padding: space(5), gap: space(4), paddingBottom: space(20) },
-  heading: { color: colors.text, fontSize: 28, fontFamily: fonts.serif, fontWeight: '700' },
-  name: { color: colors.text, fontSize: 16, fontWeight: '700' },
-  detail: { color: colors.textDim, fontSize: 14 },
-  error: { color: colors.danger, fontSize: 14 },
+  content: { width: '100%', maxWidth: 720, padding: space(5), gap: space(4), paddingBottom: space(20) },
+  heading: { color: colors.text, fontSize: type.f4, fontWeight: '600' },
+  name: { color: colors.text, fontSize: type.f2, fontWeight: '600' },
+  detail: { color: colors.textDim, fontSize: type.f2 },
+  error: { color: colors.danger, fontSize: type.f2 },
   receiptLine: { gap: space(2), padding: space(3), borderWidth: 1, borderColor: colors.border, borderRadius: space(3) },
   fields: { flexDirection: 'row', gap: space(2) },
   field: { flex: 1, minWidth: 0, gap: space(1) },

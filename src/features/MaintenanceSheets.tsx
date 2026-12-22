@@ -5,8 +5,11 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useData } from '../db/provider';
 import type { ID, MaintenanceBasis, MaintenanceTarget, MaintenanceWithTarget } from '../db/types';
-import { colors, radius, space } from '../theme';
-import { Button, Input } from '../ui/components';
+import { tr } from '../i18n';
+import { colors, radius, size, space, type, useWide } from '../theme';
+import { Button, Input, merge } from '../ui/components';
+import { thing } from './houseGestures';
+import { placeUri, proposed } from './Proposals';
 import { Badge, Field, Segmented, TextField, type Tone } from '../ui/form';
 import { useToast } from '../ui/ToastProvider';
 import { SheetShell } from './CreateSheets';
@@ -14,7 +17,7 @@ import { formatDay, msFromDay, readDay, relativeDue, todayIso } from './dates';
 import { BASIS_LABEL, groupOf, intervalText, MONTHS, suggestTemplates, templateSource, type DueGroup, type MaintenanceTemplate } from './maintenanceCore';
 import { CATALOGUE, TEMPLATES } from './templates';
 
-export const GROUP_LABEL: Record<DueGroup, string> = { overdue: 'Vencido', month: 'Este mes', upcoming: 'Próximos', none: 'Sin fecha' };
+export const GROUP_LABEL: Record<DueGroup, string> = { overdue: tr('Vencidas', 'Overdue'), month: tr('Este mes', 'This month'), upcoming: tr('Próximas', 'Upcoming'), none: tr('Sin fecha', 'No date') };
 export const GROUP_TONE: Record<DueGroup, Tone> = { overdue: 'danger', month: 'warn', upcoming: 'dim', none: 'dim' };
 export const BASIS_TONE: Record<MaintenanceBasis, Tone> = { law: 'info', maker: 'warn', advice: 'dim' };
 
@@ -33,26 +36,19 @@ export function TaskRow({ task, onDone, onEdit, showTarget = true, mirror }: {
   showTarget?: boolean;
   mirror?: { ok: boolean | null; error: string | null } | null;
 }) {
+  const wide = useWide();
   const group = groupOf(task.next_due, todayIso());
+  const when = task.paused ? tr('En pausa', 'Paused') : task.next_due ? `${formatDay(task.next_due)} (${relativeDue(task.next_due)})` : GROUP_LABEL[group];
+  const facts = [showTarget ? task.targetPath : null, intervalText(task), BASIS_LABEL[task.basis], task.basis === 'law' ? task.legal_ref : null, mirror && !mirror.ok ? tr('sin enviar a Kafka', 'not sent to Kafka') : null].filter(Boolean).join(', ');
   return (
-    <Pressable onPress={onEdit} accessibilityRole="button" accessibilityLabel={`Tarea ${task.title}`} style={({ pressed }) => [styles.row, pressed && { opacity: 0.75 }]}>
-      <View style={{ flex: 1, gap: 3 }}>
-        <Text style={styles.rowTitle}>{task.title}</Text>
-        {showTarget && task.targetPath ? <Text style={styles.dim} numberOfLines={1}>{task.targetPath}</Text> : null}
-        <View style={styles.badges}>
-          <Badge label={task.paused ? 'En pausa' : `${GROUP_LABEL[group]} · ${formatDay(task.next_due)} (${relativeDue(task.next_due)})`} tone={task.paused ? 'dim' : GROUP_TONE[group]} />
-          <Badge label={BASIS_LABEL[task.basis]} tone={BASIS_TONE[task.basis]} />
-          <Text style={styles.dim}>{intervalText(task)}</Text>
-          {mirror ? <Badge label={mirror.ok ? 'Aviso en Kafka' : 'Pendiente de enviar a Kafka'} tone={mirror.ok ? 'good' : 'warn'} /> : null}
-        </View>
-        {task.basis === 'law' && task.legal_ref ? <Text style={styles.ref} numberOfLines={2}>{task.legal_ref}</Text> : null}
+    <Pressable onPress={onEdit} accessibilityRole="button" accessibilityLabel={tr(`Tarea ${task.title}`, `Task ${task.title}`)} style={styles.row} {...merge(thing('task', task.id, task.title, proposed('*', placeUri('task', task.id))), 'lookRow')}>
+      <View style={wide && showTarget ? styles.wideText : styles.stack}>
+        <Text style={styles.rowTitle} numberOfLines={1}>{task.title}</Text>
+        <Text style={[styles.dim, wide && showTarget && { flex: 1 }]} numberOfLines={1}>{facts}</Text>
+        {!(wide && showTarget) ? <Text style={[styles.dim, group === 'overdue' && !task.paused && { color: colors.danger }]} numberOfLines={1}>{when}</Text> : null}
       </View>
-      {!task.paused ? (
-        <Pressable onPress={onDone} accessibilityRole="button" accessibilityLabel={`Marcar hecho: ${task.title}`} hitSlop={6} style={styles.doneBtn}>
-          <Ionicons name="checkmark" size={16} color={colors.onAccent} />
-          <Text style={styles.doneText}>Hecho</Text>
-        </Pressable>
-      ) : null}
+      {wide && showTarget ? <Text style={[styles.dim, group === 'overdue' && !task.paused && { color: colors.danger }]} numberOfLines={1}>{when}</Text> : null}
+      {!task.paused ? <Button small label={tr('Hecho', 'Done')} icon="checkmark" variant="ghost" onPress={onDone} /> : null}
     </Pressable>
   );
 }
@@ -374,17 +370,17 @@ export function EditTaskSheet({ task, onClose, onSaved }: { task: MaintenanceWit
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center', gap: space(3), padding: space(3), backgroundColor: colors.surface, borderRadius: radius.md, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
-  rowTitle: { color: colors.text, fontSize: 15, fontWeight: '600' },
-  dim: { color: colors.textDim, fontSize: 12 },
-  ref: { color: colors.textDim, fontSize: 12, fontStyle: 'italic' },
+  row: { flexDirection: 'row', alignItems: 'center', gap: space(3), minHeight: size.row, paddingHorizontal: space(3), borderBottomWidth: 1, borderBottomColor: colors.border },
+  wideText: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: space(3), minWidth: 0 },
+  stack: { flex: 1, minWidth: 0, gap: 1, paddingVertical: 6 },
+  rowTitle: { color: colors.text, fontSize: type.f2, fontWeight: '500', flexShrink: 0, maxWidth: '100%' },
+  dim: { color: colors.textDim, fontSize: type.f1 },
+  ref: { color: colors.textDim, fontSize: type.f1 },
   badges: { flexDirection: 'row', flexWrap: 'wrap', gap: space(1.5), alignItems: 'center' },
-  doneBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: colors.accent2, paddingHorizontal: space(3), paddingVertical: space(2), borderRadius: radius.pill },
-  doneText: { color: colors.onAccent, fontWeight: '700', fontSize: 13 },
   choice: { flexDirection: 'row', alignItems: 'center', gap: space(3), padding: space(3), borderRadius: radius.md, backgroundColor: colors.surface2 },
   pickedRow: { flexDirection: 'row', alignItems: 'center', gap: space(2), flexWrap: 'wrap' },
-  link: { color: colors.accent, fontWeight: '700' },
-  section: { color: colors.textDim, fontSize: 12, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.5, marginTop: space(2) },
-  error: { color: colors.danger, fontSize: 13, fontWeight: '600' },
-  warn: { color: colors.text, fontSize: 14, textAlign: 'center' },
+  link: { color: colors.accent, fontWeight: '600' },
+  section: { color: colors.textDim, fontSize: type.f1, fontWeight: '600', marginTop: space(2) },
+  error: { color: colors.danger, fontSize: type.f2, fontWeight: '600' },
+  warn: { color: colors.text, fontSize: type.f2, textAlign: 'center' },
 });

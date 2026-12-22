@@ -2,16 +2,25 @@ import { Ionicons } from '@expo/vector-icons';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
-import { listPackingProgress } from '../../src/features/packingKits';
-import { uiCall } from '../../src/features/serverApi';
-import { listSavedSearches } from '../../src/features/savedSearches';
-import { useData } from '../../src/db/provider';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { hasExampleItems, onlyExampleItems } from '../../src/db/demo';
+import { useData } from '../../src/db/provider';
 import { seedInitialHome } from '../../src/db/seed';
-import { colors, fonts, radius, space } from '../../src/theme';
 import { useSyncStatus } from '../../src/db/useSync';
+import { todayIso } from '../../src/features/dates';
+import { dropOn, thing } from '../../src/features/houseGestures';
+import { ItemQuick, useItemActions } from '../../src/features/ItemActionsSheet';
+import { FloorPlanView } from '../../src/plan/FloorPlanView';
+import { groupOf } from '../../src/features/maintenanceCore';
+import { listPackingProgress } from '../../src/features/packingKits';
+import { listSavedSearches } from '../../src/features/savedSearches';
+import { uiCall } from '../../src/features/serverApi';
+import { things, tr } from '../../src/i18n';
+import { colors, radius, size, space, type, useWide } from '../../src/theme';
+import { Button, EmptyState, NavRow } from '../../src/ui/components';
 import { ItemRow } from '../../src/ui/ItemRow';
+import { roomLineIcon } from '../../src/ui/kinds';
+import { Block, Dim, ListTitle, Page } from '../../src/ui/Page';
 import { usePrompt } from '../../src/ui/PromptProvider';
 import { useToast } from '../../src/ui/ToastProvider';
 
@@ -21,14 +30,7 @@ export default function InicioScreen() {
   const prompt = usePrompt();
   const toast = useToast();
   const qc = useQueryClient();
-  const { width } = useWindowDimensions();
   const sync = useSyncStatus();
-  const english = Intl.DateTimeFormat().resolvedOptions().locale.startsWith('en');
-  const loansLabel = english ? 'Loans' : 'Préstamos';
-  const restockLabel = english ? 'Restock' : 'Reposición';
-  const resumeLabel = english ? 'Resume saved packing list' : 'Reanudar recogida guardada';
-  const collectionsLabel = english ? 'Saved packing lists' : 'Recogidas guardadas';
-  const inboxLabel = english ? 'To put away' : 'Por colocar';
   const inbox = useQuery({
     queryKey: ['purchaseInbox', sync.version],
     enabled: sync.mode === 'online',
@@ -42,19 +44,17 @@ export default function InicioScreen() {
   const restockCount = overview.data?.restock_count ?? 0;
   const recentDelivery = overview.data?.latest_delivery;
   const pendingOrder = overview.data?.pending_order;
-  const recentLabel = english ? 'Latest delivery' : 'Última recepción';
-  const waitingLabel = english ? 'Purchase transfers waiting' : 'Envíos de compra pendientes';
   const savedSearches = useQuery({ queryKey: ['savedSearches', sync.version], enabled: sync.mode === 'online',
     queryFn: listSavedSearches, placeholderData: previous => previous });
   const savedCollection = useQuery({ queryKey: ['packingProgress', sync.version], placeholderData: previous => previous, enabled: sync.mode === 'online', queryFn: listPackingProgress });
   const collections = savedCollection.data?.collections ?? [];
-  const where = sync.base === null ? 'En este dispositivo' : sync.mode === 'online' ? 'Sincronizado con el ordenador' : sync.mode === 'demo' ? 'Casa de ejemplo: solo en este navegador' : sync.mode === 'connecting' ? 'Conectando con el ordenador…' : 'Sin conexión con el ordenador';
   const [confirmDemoReset, setConfirmDemoReset] = useState(false);
   const homesQ = useQuery({ queryKey: ['homes'], queryFn: () => data.listHomes() });
   const roomsQ = useQuery({ queryKey: ['allRooms'], queryFn: () => data.listAllRooms() });
-  const recentQ = useQuery({ queryKey: ['recent'], queryFn: () => data.listRecentItems(5) });
+  const recentQ = useQuery({ queryKey: ['recent', 12], queryFn: () => data.listRecentItems(12) });
   const statsQ = useQuery({ queryKey: ['stats'], queryFn: () => data.getStats() });
   const demoQ = useQuery({ queryKey: ['demoDetection'], queryFn: () => data.searchItems('') });
+  const actions = useItemActions();
   const home = homesQ.data?.[0];
   const rooms = roomsQ.data ?? [];
   const recent = recentQ.data ?? [];
@@ -65,19 +65,19 @@ export default function InicioScreen() {
     await data.clearAll();
     setConfirmDemoReset(false);
     await qc.invalidateQueries();
-    toast('Casa de ejemplo eliminada');
+    toast(tr('Casa de ejemplo eliminada', 'Example home removed'));
   }
 
   async function createFirstHome() {
-    const name = await prompt({ title: 'Tu vivienda', placeholder: 'Por ejemplo, Mi casa', confirmLabel: 'Continuar' });
+    const name = await prompt({ title: tr('Tu vivienda', 'Your home'), placeholder: tr('Por ejemplo, Mi casa', 'For example, My home'), confirmLabel: tr('Continuar', 'Continue') });
     if (!name?.trim()) return;
-    const roomName = await prompt({ title: 'Primera habitación', placeholder: 'Por ejemplo, Salón', confirmLabel: 'Crear' });
+    const roomName = await prompt({ title: tr('Primera habitación', 'First room'), placeholder: tr('Por ejemplo, Salón', 'For example, Living room'), confirmLabel: tr('Crear', 'Create') });
     if (!roomName?.trim()) return;
     const created = await data.addHome(name.trim(), 'home');
-    const floor = await data.addFloor(created.id, 'Planta principal', 900, 700);
+    const floor = await data.addFloor(created.id, tr('Planta principal', 'Main floor'), 900, 700);
     await data.addRoom(floor.id, roomName.trim(), { x_cm: 10, y_cm: 10, width_cm: 300, height_cm: 300 });
     await qc.invalidateQueries();
-    toast('Ya puedes guardar tu primer objeto');
+    toast(tr('Ya puedes guardar tu primer objeto', 'You can add your first item now'));
     router.push('/add');
   }
 
@@ -85,130 +85,112 @@ export default function InicioScreen() {
     if (!(await data.isEmpty())) return;
     await seedInitialHome(data);
     await qc.invalidateQueries();
-    toast('Casa de ejemplo cargada');
+    toast(tr('Casa de ejemplo cargada', 'Example home loaded'));
   }
 
-  if (homesQ.isLoading) return <View style={styles.loading}><ActivityIndicator color={colors.accent} /></View>;
+  const tasksQ = useQuery({ queryKey: ['maintenance', 'all'], queryFn: () => data.listMaintenance() });
+  const boxesQ = useQuery({ queryKey: ['roomBoxes', rooms.map((x) => x.room.id).join(',')], enabled: rooms.length > 0,
+    queryFn: async () => Object.fromEntries(await Promise.all(rooms.map(async ({ room }) => [room.id, (await data.listRootContainers(room.id)).map((c) => c.name)]))) as Record<string, string[]> });
+  const plansQ = useQuery({ queryKey: ['plan', 'every', home?.id], enabled: !!home,
+    queryFn: async () => (await Promise.all((await data.listFloors(home!.id)).map((f) => data.getFloorPlan(f.id)))).filter((x) => x.rooms.length) });
+  const [chosen, setChosen] = useState<string | null>(null);
+  const wide = useWide();
+
+  if (homesQ.isLoading) return <View style={styles.loading}><ActivityIndicator color={colors.textDim} /></View>;
+
+  if (!home) {
+    return (
+      <Page title={tr('Casa', 'Home')}>
+        <EmptyState title={tr('Todavía no hay casa', 'There is no home yet')} subtitle={tr('Crea la primera habitación y apunta en qué mueble y cajón está cada cosa.', 'Create the first room and note which piece of furniture and drawer holds each thing.')}>
+          <View style={styles.buttons}>
+            <Button label={tr('Crear mi casa', 'Create my home')} icon="add" onPress={createFirstHome} />
+            <Button label={tr('Ver una casa de ejemplo', 'See an example home')} variant="ghost" onPress={loadExample} />
+          </View>
+          <Dim>{tr('La casa de ejemplo tiene datos ficticios y no se guarda en el ordenador.', 'The example home has made-up data and is not saved on the computer.')}</Dim>
+        </EmptyState>
+      </Page>
+    );
+  }
+
+  const today = todayIso();
+  const due = (tasksQ.data ?? []).filter((t) => !t.paused && ['overdue', 'month'].includes(groupOf(t.next_due, today)));
+  const late = due.filter((t) => groupOf(t.next_due, today) === 'overdue').length;
+  const count = (room: string) => (demoQ.data ?? []).filter((x) => x.room_id === room).length;
+  const pending: [string, string, () => void][] = [];
+  if (late) pending.push([tr('Mantenimiento vencido', 'Overdue maintenance'), String(late), () => router.push('/(tabs)/maintenance')]);
+  if (due.length - late) pending.push([tr('Mantenimiento este mes', 'Maintenance this month'), String(due.length - late), () => router.push('/(tabs)/maintenance')]);
+  if (intake?.room && intake.count > 0) pending.push([tr('Compras por colocar', 'Purchases to put away'), String(intake.count), () => router.push({ pathname: '/(tabs)/search', params: { scope: intake.room!.id, kind: 'room' } })]);
+  if (restockCount) pending.push([tr('Por reponer', 'To restock'), String(restockCount), () => router.push('/restock')]);
+  if (pendingOrder) pending.push([tr('Envíos de compra pendientes', 'Purchase transfers waiting'), String(overview.data?.pending_count ?? ''), () => router.push(overview.data?.pending_count === 1 ? { pathname: '/restock', params: { order: pendingOrder.id } } : '/restock')]);
+  if (collections.length) pending.push([collections.length === 1 ? tr('Recogida a medias', 'Unfinished packing list') : tr('Recogidas a medias', 'Unfinished packing lists'), String(collections.length), () => router.push(collections.length === 1 ? { pathname: '/kits', params: { collection: collections[0].id } } : '/kits')]);
+  if (recentDelivery) pending.push([tr('Última recepción', 'Latest delivery'), recentDelivery.label, () => router.push({ pathname: '/deliveries', params: { receipt: recentDelivery.id } })]);
+  const picked = recent.some((x) => x.id === chosen) ? chosen : null;
 
   return (
-    <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
-      <View style={styles.brandRow}>
-        <View style={styles.brandMark}><Ionicons name="home" size={20} color={colors.onAccent} /></View>
-        <Text style={styles.brand}>HomeHoard</Text>
-        <Text style={[styles.local, sync.mode === 'offline' && { color: colors.warn }]}>{where}</Text>
-      </View>
-      {!home ? (
-        <View style={styles.onboarding}>
-          <Text style={styles.heroTitle}>Tu casa</Text>
-          <Text style={styles.heroText}>Anota en qué habitación, mueble y cajón está cada objeto, y búscalo después por nombre, etiqueta o sitio.</Text>
-          <Pressable accessibilityRole="button" style={styles.primaryAction} onPress={createFirstHome}><Ionicons name="add" size={21} color={colors.onAccent} /><Text style={styles.primaryText}>Crear mi casa</Text></Pressable>
-          <Pressable accessibilityRole="button" style={styles.exampleAction} onPress={loadExample}><Text style={styles.exampleText}>Explorar con una casa de ejemplo</Text><Ionicons name="arrow-forward" size={16} color={colors.accent} /></Pressable>
-          <Text style={styles.hint}>La casa de ejemplo contiene datos ficticios y no se guarda en el ordenador. {sync.base === null ? 'Tus datos se guardan en este dispositivo.' : 'Tu casa se guarda en el ordenador.'}</Text>
+    <Page title={home.name} count={things(statsQ.data?.items ?? 0)}
+      tools={[
+        { label: wide ? tr('Guardar un objeto', 'Add an item') : tr('Objeto', 'Item'), icon: 'add', primary: true, onPress: () => router.push('/add') },
+        { label: tr('Escanear', 'Scan'), icon: 'qr-code-outline', onPress: () => router.push('/scan') },
+        { label: tr('Preparar un kit', 'Prepare a kit'), menu: true, onPress: () => router.push('/kits') },
+        { label: tr('Consultar garantías', 'Check warranties'), menu: true, onPress: () => router.push('/warranties') },
+        { label: tr('Préstamos', 'Loans'), menu: true, onPress: () => router.push('/loans') },
+        { label: tr('Recepciones', 'Deliveries'), menu: true, onPress: () => router.push('/deliveries') },
+        { label: tr('Reposición', 'Restock'), menu: true, onPress: () => router.push('/restock') },
+      ]}
+      inspector={<>
+        {picked ? <ItemQuick key={picked} itemId={picked} onGone={() => setChosen(null)} /> : null}
+        <Block title={tr('Pendiente', 'Pending')}>
+          {pending.length ? pending.map(([title, n, onPress]) => <NavRow key={title} title={title} subtitle={n} onPress={onPress} />) : <Dim>{tr('Todo al día', 'All up to date')}</Dim>}
+        </Block>
+        {savedSearches.data?.searches.length ? <Block title={tr('Búsquedas guardadas', 'Saved searches')}>
+          {savedSearches.data.searches.slice(0, 6).map((search) => <NavRow key={search.id} title={search.name} onPress={() => router.push({ pathname: '/(tabs)/search', params: { saved: search.id } })} />)}
+        </Block> : null}
+      </>}>
+      {isDemo ? (
+        <View style={styles.demo}>
+          <Text style={styles.demoText}>{pureDemo ? tr('Casa de ejemplo con objetos ficticios.', 'Example home with made-up items.') : tr('Esta casa todavía tiene los objetos de ejemplo. También hay objetos tuyos: guarda una copia antes de empezar de cero.', 'This home still has the example items. There are items of yours too: save a copy before starting over.')}</Text>
+          {pureDemo ? (confirmDemoReset ? <><Button small label={tr('Empezar de cero', 'Start over')} variant="danger" onPress={clearDemo} /><Button small label={tr('Cancelar', 'Cancel')} variant="ghost" onPress={() => setConfirmDemoReset(false)} /></> : <Button small label={tr('Empezar con mi casa', 'Start with my home')} variant="ghost" onPress={() => setConfirmDemoReset(true)} />) : null}
         </View>
-      ) : (
-        <>
-          {isDemo ? <View style={styles.demoBanner}><Text style={styles.demoText}>{pureDemo ? 'Esta es una casa de ejemplo con objetos ficticios.' : 'Esta casa todavía contiene los objetos de ejemplo. También hay objetos añadidos: guarda una copia antes de empezar de cero.'}</Text>{pureDemo ? (confirmDemoReset ? <><Pressable onPress={clearDemo}><Text style={styles.demoLink}>Sí, empezar de cero</Text></Pressable><Pressable onPress={() => setConfirmDemoReset(false)}><Text style={styles.demoLink}>Cancelar</Text></Pressable></> : <Pressable onPress={() => setConfirmDemoReset(true)}><Text style={styles.demoLink}>Empezar con mi casa</Text></Pressable>) : null}</View> : null}
-          <View style={styles.hero}>
-            <View><Text style={styles.heroTitle}>{home.name}</Text><Text style={styles.heroText}>Busca un objeto por nombre, etiqueta o sitio y ve a su ubicación.</Text></View>
-            <Pressable accessibilityRole="button" accessibilityLabel="Buscar objetos" style={styles.searchAction} onPress={() => router.push('/(tabs)/search')}><Ionicons name="search" size={23} color={colors.accent} /><Text style={styles.searchActionText}>Buscar objeto, habitación o mueble…</Text><Ionicons name="arrow-forward" size={18} color={colors.accent} /></Pressable>
-          </View>
-          <View style={[styles.main, width >= 850 && styles.mainWide]}>
-            <View style={styles.primaryColumn}>
-              {savedSearches.data?.searches.length ? (
-                <View style={{ gap: space(2) }}>
-                  <Text style={styles.sectionTitle}>{english ? 'Saved searches' : 'Búsquedas guardadas'}</Text>
-                  {savedSearches.data.searches.slice(0, 3).map(search => (
-                    <Pressable key={search.id} accessibilityRole="button" accessibilityLabel={search.name} style={styles.addAction}
-                      onPress={() => router.push({ pathname: '/(tabs)/search', params: { saved: search.id } })}>
-                      <Ionicons name="bookmark-outline" size={22} color={colors.accent} />
-                      <Text style={styles.addText}>{search.name}</Text>
-                      <Ionicons name="arrow-forward" size={17} color={colors.textDim} />
-                    </Pressable>
-                  ))}
-                </View>
-              ) : null}
-              {intake?.room && intake.count > 0 ? (
-                <Pressable accessibilityRole="button" accessibilityLabel={inboxLabel} style={styles.addAction}
-                  onPress={() => router.push({ pathname: '/(tabs)/search', params: { scope: intake.room!.id, kind: 'room' } })}>
-                  <Ionicons name="file-tray-outline" size={23} color={colors.accent} />
-                  <Text style={styles.addText}>{inboxLabel + ' (' + intake.count + ')'}</Text>
-                  <Ionicons name="arrow-forward" size={17} color={colors.textDim} />
-                </Pressable>
-              ) : null}
-              {recentDelivery ? <Pressable accessibilityRole="button" accessibilityLabel={`${recentLabel} · ${recentDelivery.label}`}
-                style={styles.addAction} onPress={() => router.push({ pathname: '/deliveries', params: { receipt: recentDelivery.id } })}>
-                <Ionicons name="cube-outline" size={23} color={colors.accent} />
-                <Text style={styles.addText}>{recentLabel} · {recentDelivery.label}</Text>
-                <Ionicons name="arrow-forward" size={17} color={colors.textDim} />
-              </Pressable> : null}
-              {pendingOrder ? <Pressable accessibilityRole="button" accessibilityLabel={`${waitingLabel} (${overview.data?.pending_count})`}
-                style={styles.addAction} onPress={() => router.push(overview.data?.pending_count === 1
-                  ? { pathname: '/restock', params: { order: pendingOrder.id } } : '/restock')}>
-                <Ionicons name="time-outline" size={23} color={colors.accent} />
-                <Text style={styles.addText}>{waitingLabel} ({overview.data?.pending_count})</Text>
-                <Ionicons name="arrow-forward" size={17} color={colors.textDim} />
-              </Pressable> : null}
-              <View style={styles.sectionTop}><Text style={styles.sectionTitle}>Tus espacios</Text><Pressable onPress={() => router.push('/(tabs)/plan')}><Text style={styles.link}>Ver plano →</Text></Pressable></View>
-              {rooms.length ? <View style={styles.rooms}>{rooms.slice(0, 8).map(({ room, label }) => <Pressable key={room.id} accessibilityRole="button" style={styles.roomRow} onPress={() => router.push(`/room/${room.id}`)}><View style={styles.roomIcon}><Ionicons name="grid-outline" size={20} color={colors.accent} /></View><View style={{ flex: 1 }}><Text style={styles.roomName}>{room.name}</Text>{label !== room.name ? <Text style={styles.roomLocation}>{label}</Text> : null}</View><Ionicons name="chevron-forward" size={17} color={colors.textDim} /></Pressable>)}</View> : <Text style={styles.hint}>Aún no hay habitaciones. Añade una desde el plano.</Text>}
-              <Pressable accessibilityRole="button" style={styles.addAction} onPress={() => router.push('/add')}><Ionicons name="add-circle" size={23} color={colors.accent} /><Text style={styles.addText}>Guardar un objeto</Text><Ionicons name="arrow-forward" size={17} color={colors.accent} /></Pressable>
-              <Pressable accessibilityRole="button" style={styles.addAction} onPress={() => router.push('/kits')}><Ionicons name="bag-handle-outline" size={23} color={colors.accent} /><Text style={styles.addText}>Preparar un kit</Text><Ionicons name="arrow-forward" size={17} color={colors.accent} /></Pressable>
-              {collections.length ? (
-                <Pressable accessibilityRole="button" accessibilityLabel={collections.length === 1 ? resumeLabel : collectionsLabel}
-                  style={styles.addAction} onPress={() => router.push(collections.length === 1
-                    ? { pathname: '/kits', params: { collection: collections[0].id } } : '/kits')}>
-                  <Ionicons name="checkbox-outline" size={23} color={colors.accent} />
-                  <Text style={styles.addText}>{collections.length === 1 ? resumeLabel : collectionsLabel + ' (' + collections.length + ')'}</Text>
-                  <Ionicons name="arrow-forward" size={17} color={colors.textDim} />
-                </Pressable>
-              ) : null}
-              <Pressable accessibilityRole="button" accessibilityLabel={loansLabel} style={styles.addAction} onPress={() => router.push('/loans')}><Ionicons name="swap-horizontal-outline" size={23} color={colors.accent} /><Text style={styles.addText}>{loansLabel}</Text><Ionicons name="arrow-forward" size={17} color={colors.textDim} /></Pressable>
-              <Pressable accessibilityRole="button" accessibilityLabel={english ? 'Deliveries' : 'Recepciones'} style={styles.addAction} onPress={() => router.push('/deliveries')}><Ionicons name="cube-outline" size={23} color={colors.accent} /><Text style={styles.addText}>{english ? 'Deliveries' : 'Recepciones'}</Text><Ionicons name="arrow-forward" size={17} color={colors.textDim} /></Pressable>
-              <Pressable accessibilityRole="button" accessibilityLabel={restockLabel} style={styles.addAction} onPress={() => router.push('/restock')}><Ionicons name="basket-outline" size={23} color={colors.accent} /><Text style={styles.addText}>{restockCount ? `${restockLabel} (${restockCount})` : restockLabel}</Text><Ionicons name="arrow-forward" size={17} color={colors.textDim} /></Pressable>
-              <Pressable accessibilityRole="button" style={styles.addAction} onPress={() => router.push('/warranties')}><Ionicons name="calendar-outline" size={23} color={colors.accent} /><Text style={styles.addText}>Consultar garantías</Text><Ionicons name="arrow-forward" size={17} color={colors.accent} /></Pressable>
+      ) : null}
+      {!wide ? (
+        <Pressable accessibilityRole="button" accessibilityLabel={tr('Buscar objetos', 'Search items')} style={styles.search} onPress={() => router.push('/(tabs)/search')}>
+          <Ionicons name="search-outline" size={17} color={colors.textDim} /><Text style={styles.searchText}>{tr('Buscar un objeto', 'Find an item')}</Text>
+        </Pressable>
+      ) : null}
+      {wide && plansQ.data?.length ? (
+        <View style={styles.plans}>
+          {plansQ.data.map((plan) => (
+            <View key={plan.floor.id} style={styles.plan}>
+              {plansQ.data.length > 1 ? <Text style={styles.floor}>{plan.floor.name}</Text> : null}
+              <FloorPlanView still plan={plan} roomCounts={Object.fromEntries(plan.rooms.map((x) => [x.id, count(x.id)]))} onSelectRoom={(id) => router.push(`/room/${id}`)} onSelectContainer={(id) => router.push(`/container/${id}`)} />
             </View>
-            <View style={styles.secondaryColumn}>
-              <View style={styles.sectionTop}><Text style={styles.sectionTitle}>Últimos objetos</Text><Text style={styles.count}>{statsQ.data?.items ?? 0} en total</Text></View>
-              {recent.length ? recent.map((item) => <ItemRow key={item.id} title={item.name} subtitle={item.containerName ? `${item.roomName} › ${item.containerName}` : item.roomName} photoUri={item.photo_uri} quantity={item.quantity} onPress={() => router.push(`/item/${item.id}`)} />) : <View style={styles.emptyRecent}><Ionicons name="cube-outline" size={28} color={colors.accent} /><Text style={styles.emptyTitle}>Aún no hay objetos</Text><Text style={styles.hint}>Añade un objeto y anota dónde está. Aparecerá en esta lista.</Text></View>}
-            </View>
-          </View>
-        </>
-      )}
-    </ScrollView>
+          ))}
+        </View>
+      ) : null}
+      {wide && plansQ.data?.length ? null : <ListTitle>{tr('Habitaciones', 'Rooms')}</ListTitle>}
+      {wide && plansQ.data?.length ? null : rooms.length ? rooms.map(({ room, label }) => {
+        const n = count(room.id);
+        return <NavRow key={room.id} icon={roomLineIcon(room.kind)} title={label} mark={thing('room', room.id, room.name, { dataSet: dropOn('room', room.id) })} onPress={() => router.push(`/room/${room.id}`)}
+          about={wide ? (boxesQ.data?.[room.id] ?? []).join(', ') : undefined} subtitle={n ? things(n) : tr('vacía', 'empty')} />;
+      }) : <View style={styles.pad}><Dim>{tr('Aún no hay habitaciones. Añade una desde el plano.', 'No rooms yet. Add one from the plan.')}</Dim></View>}
+      <ListTitle>{tr('Últimos objetos', 'Latest items')}</ListTitle>
+      {recent.length ? recent.map((item) => (
+        <ItemRow key={item.id} mark={thing('item', item.id, item.name)} title={item.name} subtitle={item.containerName ? `${item.roomName} › ${item.containerName}` : item.roomName} photoUri={item.photo_uri} quantity={item.quantity} favorite={item.favorite === 1}
+          chosen={wide ? picked === item.id : undefined} onPress={() => (wide ? setChosen(item.id) : router.push(`/item/${item.id}`))} onOpen={() => router.push(`/item/${item.id}`)} onLongPress={() => actions.open(item.id)} />
+      )) : <View style={styles.pad}><Dim>{tr('Aún no hay objetos.', 'No items yet.')}</Dim></View>}
+    </Page>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.bg },
-  content: { width: '100%', maxWidth: 1040, alignSelf: 'center', paddingHorizontal: space(5), paddingTop: space(7), paddingBottom: space(12), gap: space(9) },
   loading: { flex: 1, backgroundColor: colors.bg, justifyContent: 'center' },
-  brandRow: { flexDirection: 'row', alignItems: 'center', gap: space(2) },
-  brandMark: { width: 34, height: 34, borderRadius: 10, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
-  brand: { color: colors.accent, fontFamily: fonts.serif, fontWeight: '700', fontSize: 20 },
-  local: { marginLeft: 'auto', color: colors.textDim, fontSize: 12 },
-  onboarding: { maxWidth: 650, paddingTop: space(13), gap: space(5) },
-  hero: { gap: space(7), paddingVertical: space(5) },
-  homeLabel: { color: colors.accent, fontSize: 14, fontWeight: '700', marginBottom: space(2) },
-  heroTitle: { color: colors.text, fontFamily: fonts.serif, fontSize: 40, fontWeight: '700', lineHeight: 48 },
-  heroText: { color: colors.textDim, fontSize: 17, lineHeight: 25, marginTop: space(3), maxWidth: 550 },
-  searchAction: { flexDirection: 'row', alignItems: 'center', gap: space(3), padding: space(5), backgroundColor: colors.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, maxWidth: 680 },
-  searchActionText: { color: colors.textDim, fontSize: 16, flex: 1 },
-  primaryAction: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: space(2), paddingHorizontal: space(6), paddingVertical: space(4), backgroundColor: colors.accent, borderRadius: radius.md },
-  primaryText: { color: colors.onAccent, fontSize: 16, fontWeight: '700' },
-  exampleAction: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: space(2), paddingVertical: space(2) },
-  exampleText: { color: colors.accent, fontWeight: '700' },
-  main: { gap: space(8) }, mainWide: { flexDirection: 'row' },
-  primaryColumn: { flex: 1.15, gap: space(3) }, secondaryColumn: { flex: 1, gap: space(3) },
-  sectionTop: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
-  sectionTitle: { color: colors.text, fontFamily: fonts.serif, fontSize: 22, fontWeight: '700' },
-  link: { color: colors.accent, fontWeight: '700' }, count: { color: colors.textDim, fontSize: 13 },
-  rooms: { backgroundColor: colors.surface, borderRadius: radius.lg, overflow: 'hidden' },
-  roomRow: { flexDirection: 'row', alignItems: 'center', gap: space(3), paddingHorizontal: space(4), paddingVertical: space(3), borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
-  roomIcon: { width: 37, height: 37, borderRadius: 10, backgroundColor: colors.surface2, justifyContent: 'center', alignItems: 'center' },
-  roomName: { color: colors.text, fontWeight: '700', fontSize: 15 }, roomLocation: { color: colors.textDim, fontSize: 12, marginTop: 2 },
-  addAction: { flexDirection: 'row', alignItems: 'center', gap: space(2), paddingVertical: space(3) }, addText: { color: colors.accent, fontWeight: '700', fontSize: 15, flex: 1 },
-  emptyRecent: { backgroundColor: colors.surface, borderRadius: radius.lg, padding: space(6), gap: space(2) }, emptyTitle: { color: colors.text, fontSize: 16, fontWeight: '700' },
-  hint: { color: colors.textDim, fontSize: 14, lineHeight: 21, maxWidth: 500 },
-  demoBanner: { flexDirection: 'row', flexWrap: 'wrap', gap: space(3), alignItems: 'center', backgroundColor: colors.banner, borderRadius: radius.md, padding: space(3) },
-  demoText: { color: colors.text, flexGrow: 1, fontSize: 13 },
-  demoLink: { color: colors.accent, fontWeight: '700', fontSize: 13 },
+  buttons: { flexDirection: 'row', flexWrap: 'wrap', gap: space(2), marginVertical: space(2) },
+  demo: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space(2), paddingHorizontal: space(3), paddingVertical: space(2), backgroundColor: colors.litSoft },
+  demoText: { color: colors.text, fontSize: type.f2, flexGrow: 1, flexShrink: 1, flexBasis: 240 },
+  search: { flexDirection: 'row', alignItems: 'center', gap: space(2), height: size.control, margin: space(3), marginBottom: 0, paddingHorizontal: 10, borderRadius: radius.md, backgroundColor: colors.sunken },
+  searchText: { color: colors.textDim, fontSize: type.f2 },
+  pad: { padding: space(3) },
+  plans: { flexDirection: 'row', flexWrap: 'wrap', borderBottomWidth: 1, borderBottomColor: colors.border },
+  plan: { flexGrow: 1, flexBasis: 420, height: 400 },
+  floor: { color: colors.textDim, fontSize: type.f1, paddingHorizontal: space(3), paddingTop: space(2) },
 });

@@ -5,7 +5,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { newId } from '../db/ids';
 import { useData } from '../db/provider';
 import { useSyncStatus } from '../db/useSync';
-import { colors, space } from '../theme';
+import { colors, space, type } from '../theme';
 import { Button, Input, NavRow } from '../ui/components';
 import { LocationPicker, type LocationValue } from './LocationPicker';
 import { flushLocal, refreshFromServer, openFamilyPaper as openFamilyReference, uiCall } from './serverApi';
@@ -440,9 +440,9 @@ const styles = StyleSheet.create({
   filter: { borderWidth: 1, borderColor: colors.border, paddingHorizontal: space(3), borderRadius: space(3),
     minHeight: 44, justifyContent: 'center' },
   activeFilter: { borderColor: colors.accent },
-  activeFilterText: { color: colors.accent, fontSize: 14, fontWeight: '700' },
+  activeFilterText: { color: colors.accent, fontSize: type.f2, fontWeight: '600' },
   card: { gap: space(3), borderWidth: 1, borderColor: colors.border, padding: space(3), borderRadius: space(3) },
-  title: { color: colors.text, fontSize: 16, fontWeight: '700' },
-  detail: { color: colors.textDim, fontSize: 14 },
-  error: { color: colors.danger, fontSize: 14 },
+  title: { color: colors.text, fontSize: type.f2, fontWeight: '600' },
+  detail: { color: colors.textDim, fontSize: type.f2 },
+  error: { color: colors.danger, fontSize: type.f2 },
 });

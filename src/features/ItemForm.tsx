@@ -2,12 +2,14 @@ import { Ionicons } from '@expo/vector-icons';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Image } from 'expo-image';
 import React, { useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { useData } from '../db/provider';
 import { normalizeText } from '../db/searchUtil';
 import type { ID } from '../db/types';
-import { colors, radius, space } from '../theme';
-import { Button, Chip, Input } from '../ui/components';
+import { tr } from '../i18n';
+import { colors, radius, space, type, useWide } from '../theme';
+import { Button, Chip, IconButton, Input, Stepper } from '../ui/components';
+import { Field } from '../ui/form';
 import { usePrompt } from '../ui/PromptProvider';
 import { LocationPicker, type LocationValue } from './LocationPicker';
 import { proposed } from './Proposals';
@@ -43,6 +45,7 @@ export function ItemForm({
   onSubmitAndAnother,
   onSubmitted,
   checkDuplicates = false,
+  saveWhenChanged = false,
 }: {
   initial?: ItemFormInitial;
   submitLabel: string;
@@ -51,7 +54,10 @@ export function ItemForm({
   onSubmitted?: () => void;
   /** En alta: avisa si ya existe un objeto con nombre parecido. */
   checkDuplicates?: boolean;
+  /** En la ficha: el botón de guardar sale cuando hay algo que guardar. */
+  saveWhenChanged?: boolean;
 }) {
+  const wide = useWide();
   const data = useData();
   const prompt = usePrompt();
   const qc = useQueryClient();
@@ -130,7 +136,7 @@ export function ItemForm({
   }
 
   async function newTag() {
-    const tagName = await prompt({ title: 'Nueva etiqueta', placeholder: 'p. ej. Frágil', confirmLabel: 'Crear' });
+    const tagName = await prompt({ title: tr('Nueva etiqueta', 'New tag'), placeholder: tr('Frágil', 'Fragile'), confirmLabel: tr('Crear', 'Create') });
     if (!tagName) return;
     const tag = await data.createTag(tagName);
     qc.invalidateQueries({ queryKey: ['tags'] });
@@ -167,90 +173,43 @@ export function ItemForm({
     }
   }
 
+  const dirty = Object.keys(changedItemFields(saved.current, current.current)).length > 0;
   return (
-    <View style={{ gap: space(4) }}>
-      <View {...proposed('name')}>
-        <Text style={styles.label}>Nombre</Text>
-        <Input placeholder="¿Qué objeto es?" value={name} onChangeText={setName} autoFocus />
-        {duplicate ? (
-          <View style={styles.dupHint}>
-            <Ionicons name="alert-circle-outline" size={16} color={colors.warn} />
-            <Text style={styles.dupText} numberOfLines={2}>
-              Ya tienes "{duplicate.name}" en {duplicate.containerName ? `${duplicate.roomName} › ${duplicate.containerName}` : duplicate.roomName}
-              {duplicate.quantity > 1 ? ` (×${duplicate.quantity})` : ''}. Quizá prefieras subir su cantidad.
-            </Text>
+    <View style={[styles.form, wide && styles.formWide]}>
+      <View style={styles.photoCol}>
+        <View style={[styles.photoBox, wide && styles.photoWide]}>
+          {photoUri ? <Image source={{ uri: photoUri }} style={StyleSheet.absoluteFill} contentFit="cover" /> : <Ionicons name="image-outline" size={24} color={colors.textOff} />}
+        </View>
+        <View style={styles.photoButtons}>
+          <Button small label={photoUri ? tr('Cambiar foto', 'Change photo') : tr('Añadir foto', 'Add photo')} variant="ghost" onPress={() => addPhoto(false)} />
+          {cameraAvailable ? <Button small label={tr('Cámara', 'Camera')} variant="ghost" onPress={() => addPhoto(true)} /> : null}
+          {photoUri ? <IconButton icon="trash-outline" label={tr('Quitar foto', 'Remove photo')} onPress={() => setPhotoUri(null)} /> : null}
+        </View>
+      </View>
+      <View style={styles.fields}>
+        <View {...proposed('name')}>
+          <Field label={tr('Nombre', 'Name')}><Input placeholder={tr('Qué es', 'What it is')} value={name} onChangeText={setName} autoFocus={!initial?.name} accessibilityLabel={tr('Nombre', 'Name')} /></Field>
+          {duplicate ? <Text style={styles.dup}>{tr('Ya tienes', 'You already have')} {duplicate.name}{duplicate.quantity > 1 ? ` (×${duplicate.quantity})` : ''} {tr('en', 'in')} {duplicate.containerName ? `${duplicate.roomName} › ${duplicate.containerName}` : duplicate.roomName}. {tr('Quizá prefieras subir su cantidad.', 'You may prefer to raise its quantity.')}</Text> : null}
+        </View>
+        <View {...proposed('place')}><Field label={tr('Está en', 'Kept in')}><LocationPicker value={location} onChange={setLocation} /></Field></View>
+        <View style={styles.pair}>
+          <View {...proposed('quantity')}><Field label={tr('Cantidad', 'Quantity')}><Stepper label={tr('Cantidad', 'Quantity')} value={quantity} onChange={setQuantity} /></Field></View>
+          <View {...proposed('favorite')}><Field label={tr('Favorito', 'Favourite')}>
+            <IconButton icon={favorite ? 'star' : 'star-outline'} label={favorite ? tr('Quitar de favoritos', 'Remove from favourites') : tr('Marcar como favorito', 'Mark as favourite')} color={favorite ? colors.accent2 : undefined} onPress={() => setFavorite((f) => !f)} />
+          </Field></View>
+        </View>
+        <View {...proposed('tags')}><Field label={tr('Etiquetas', 'Tags')}>
+          <View style={styles.tags}>
+            {(tagsQ.data ?? []).map((t) => <Chip key={t.id} label={t.name} color={t.color} selected={tagIds.includes(t.id)} onPress={() => toggleTag(t.id)} />)}
+            <Button small label={tr('Nueva', 'New')} icon="add" variant="ghost" onPress={newTag} />
           </View>
-        ) : null}
-      </View>
-
-      <View {...proposed('place')}>
-        <Text style={styles.label}>Ubicación</Text>
-        <LocationPicker value={location} onChange={setLocation} />
-      </View>
-
-      <View style={styles.row}>
-        <View style={styles.photoBox}>
-          {photoUri ? (
-            <>
-              <Image source={{ uri: photoUri }} style={styles.photo} contentFit="cover" />
-              <Pressable style={styles.photoRemove} onPress={() => setPhotoUri(null)} hitSlop={8}>
-                <Ionicons name="close-circle" size={22} color="#fff" />
-              </Pressable>
-            </>
-          ) : (
-            <Ionicons name="image-outline" size={28} color={colors.textDim} />
-          )}
-        </View>
-        <View style={{ flex: 1, gap: space(2) }}>
-          <Button label="Galería" variant="ghost" onPress={() => addPhoto(false)} />
-          {cameraAvailable ? <Button label="Cámara" variant="ghost" onPress={() => addPhoto(true)} /> : null}
-        </View>
-      </View>
-
-      <View style={styles.inlineRow}>
-        <View style={{ flex: 1 }} {...proposed('quantity')}>
-          <Text style={styles.label}>Cantidad</Text>
-          <View style={styles.stepper}>
-            <Pressable style={styles.stepBtn} onPress={() => setQuantity((q) => Math.max(1, q - 1))}>
-              <Ionicons name="remove" size={20} color={colors.text} />
-            </Pressable>
-            <Text style={styles.qty}>{quantity}</Text>
-            <Pressable style={styles.stepBtn} onPress={() => setQuantity((q) => q + 1)}>
-              <Ionicons name="add" size={20} color={colors.text} />
-            </Pressable>
+        </Field></View>
+        <View {...proposed('note')}><Field label={tr('Notas', 'Notes')}><Input value={description} onChangeText={setDescription} multiline accessibilityLabel={tr('Notas', 'Notes')} /></Field></View>
+        {!saveWhenChanged || dirty || busy ? (
+          <View style={styles.pair}>
+            <Button label={busy ? tr('Guardando…', 'Saving…') : submitLabel} disabled={!canSubmit} onPress={() => submit(false)} />
+            {onSubmitAndAnother ? <Button label={tr('Guardar y añadir otro', 'Save and add another')} variant="ghost" disabled={!canSubmit} onPress={() => submit(true)} /> : null}
           </View>
-        </View>
-        <View {...proposed('favorite')}>
-          <Text style={styles.label}>Favorito</Text>
-          <Pressable
-            style={[styles.favBtn, favorite && styles.favBtnOn]}
-            onPress={() => setFavorite((f) => !f)}
-            accessibilityLabel={favorite ? 'Quitar de favoritos' : 'Marcar como favorito'}
-          >
-            <Ionicons name={favorite ? 'star' : 'star-outline'} size={22} color={favorite ? colors.warn : colors.textDim} />
-          </Pressable>
-        </View>
-      </View>
-
-      <View {...proposed('tags')}>
-        <Text style={styles.label}>Etiquetas</Text>
-        <View style={styles.tags}>
-          {(tagsQ.data ?? []).map((t) => (
-            <Chip key={t.id} label={t.name} color={t.color} selected={tagIds.includes(t.id)} onPress={() => toggleTag(t.id)} />
-          ))}
-          <Chip label="＋ Nueva" onPress={newTag} />
-        </View>
-      </View>
-
-      <View {...proposed('note')}>
-        <Text style={styles.label}>Notas (opcional)</Text>
-        <Input placeholder="Detalles…" value={description} onChangeText={setDescription} multiline />
-      </View>
-
-      <View style={{ gap: space(2), marginTop: space(2) }}>
-        <Button label={busy ? 'Guardando…' : submitLabel} onPress={() => submit(false)} />
-        {onSubmitAndAnother ? (
-          <Button label="Guardar y añadir otro" variant="ghost" onPress={() => submit(true)} />
         ) : null}
       </View>
     </View>
@@ -258,57 +217,14 @@ export function ItemForm({
 }
 
 const styles = StyleSheet.create({
-  label: { color: colors.textDim, fontSize: 12, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: space(2) },
-  row: { flexDirection: 'row', gap: space(3), alignItems: 'center' },
-  inlineRow: { flexDirection: 'row', gap: space(5), alignItems: 'flex-start' },
-  dupHint: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space(2),
-    marginTop: space(2),
-    backgroundColor: colors.surface2,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: colors.warn,
-    paddingHorizontal: space(3),
-    paddingVertical: space(2),
-  },
-  dupText: { flex: 1, color: colors.textDim, fontSize: 13 },
-  photoBox: {
-    width: 90,
-    height: 90,
-    borderRadius: radius.md,
-    backgroundColor: colors.surface2,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-    alignItems: 'center',
-    justifyContent: 'center',
-    overflow: 'hidden',
-  },
-  photo: { width: 90, height: 90 },
-  photoRemove: { position: 'absolute', top: 2, right: 2, backgroundColor: 'rgba(0,0,0,0.5)', borderRadius: 12 },
-  stepper: { flexDirection: 'row', alignItems: 'center', gap: space(4) },
-  stepBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: radius.md,
-    backgroundColor: colors.surface2,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  favBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: radius.md,
-    backgroundColor: colors.surface2,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  favBtnOn: { borderColor: colors.warn },
-  qty: { color: colors.text, fontSize: 18, fontWeight: '700', minWidth: 30, textAlign: 'center' },
-  tags: { flexDirection: 'row', flexWrap: 'wrap', gap: space(2) },
+  form: { gap: space(4), paddingVertical: space(2) },
+  formWide: { flexDirection: 'row', gap: space(6) },
+  photoCol: { gap: space(2) },
+  photoBox: { height: 170, borderRadius: radius.md, backgroundColor: colors.sunken, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  photoWide: { width: 210, height: 210 },
+  photoButtons: { flexDirection: 'row', flexWrap: 'wrap', gap: space(1.5) },
+  fields: { flex: 1, minWidth: 0, gap: space(3) },
+  pair: { flexDirection: 'row', flexWrap: 'wrap', gap: space(3), alignItems: 'flex-end' },
+  tags: { flexDirection: 'row', flexWrap: 'wrap', gap: space(1.5) },
+  dup: { color: colors.warn, fontSize: type.f1, marginTop: space(1), lineHeight: 18 },
 });

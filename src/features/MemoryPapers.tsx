@@ -53,7 +53,7 @@ export function MemoryPapers({ itemId, itemName }: { itemId: string; itemName: s
       {search.data?.ok && !search.data.documents.length ? <Text style={{ color: colors.textDim }}>{t.empty}</Text> : null}
       {search.data?.documents.map(doc => (
         <View key={doc.uri} style={{ gap: space(2), padding: space(3), backgroundColor: colors.surface2 }}>
-          <Text style={{ color: colors.text, fontWeight: '700' }}>{doc.title}</Text>
+          <Text style={{ color: colors.text, fontWeight: '600' }}>{doc.title}</Text>
           <FamilyRef value={doc.uri} style={{ color: colors.accent }} />
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space(2) }}>
             <Button label={t.attach} variant="ghost" disabled={attach.isPending} onPress={() => attach.mutate({ uri: doc.uri, warranty: false })} />
