@@ -1,57 +1,91 @@
-// Colores y medidas de Home. En la web son las variables del tema de la familia (public/hoard-theme.css), así que el paso de
-// oscuro a claro es inmediato; en el móvil, sus mismos valores escritos aquí.
-import { Platform, type TextStyle, type ViewStyle, useWindowDimensions } from 'react-native';
+// Colores de HomeHoard. Por defecto, la paleta oscura de la familia Hoard (hoard-theme.css,
+// html[data-hoard-app="homehoard"]); la paleta clara anterior sigue disponible en Ajustes.
+// El tema se lee al arrancar (los estilos se crean al importar cada pantalla), así que cambiarlo recarga la app.
+import { Platform } from 'react-native';
 import { readThemePref, writeThemePref } from './themePref';
 
 export type ThemeName = 'dark' | 'light';
-const onWeb = Platform.OS === 'web';
 
-const NATIVE = {
-  dark: { bg: '#212120', sunken: '#191918', surface: '#2a2a29', surface2: '#30302f', key: '#3a3a39', chosen: '#3d3d3c', border: '#343433', line: '#121211', text: '#ecebe8', textMid: '#c2c1bd', textDim: '#acaba7', textOff: '#6d6d6a',
-    accent: '#c2c1bd', accent2: '#ecb84f', onAccent: '#1d1503', lit: '#f0c672', litSoft: '#40372a', danger: '#e58b7b', onDanger: '#1d1503', good: '#8cc59d', warn: '#f0c672' },
-  light: { bg: '#ecebe8', sunken: '#ffffff', surface: '#f6f5f3', surface2: '#e2e1de', key: '#fdfdfc', chosen: '#d9d8d4', border: '#d9d8d4', line: '#c4c3bf', text: '#1f1f1e', textMid: '#474744', textDim: '#5c5b57', textOff: '#92918c',
-    accent: '#474744', accent2: '#e2a52f', onAccent: '#1d1503', lit: '#7b5200', litSoft: '#ecdfc2', danger: '#a12e1f', onDanger: '#ffffff', good: '#2f6b41', warn: '#7b5200' },
+const PALETTES = {
+  // Familia Hoard: deep, surface, elevated, border, text, muted, accent y accent-ink.
+  dark: {
+    bg: '#1c1814',
+    surface: '#24201b',
+    surface2: '#2f2a25',
+    border: '#433c35',
+    text: '#ece7e1',
+    textDim: '#beb9b4',
+    accent: '#e5913f', // enlaces e iconos (contraste 7,1:1 sobre el fondo)
+    accent2: '#e5913f', // fondo de botones principales
+    onAccent: '#1b1713', // texto sobre el acento (7,2:1)
+    danger: '#e0685c', // texto de error y fondo del botón de borrar (5,3:1 sobre el fondo)
+    onDanger: '#1b1713',
+    good: '#6cbf8c',
+    warn: '#d4a843',
+    banner: '#38322b',
+    highlight: 'rgba(229, 145, 63, 0.30)',
+    toast: '#38322b',
+    toastText: '#ece7e1',
+    toastAction: '#e5913f',
+  },
+  // Paleta cálida clara de la versión 0.2.
+  light: {
+    bg: '#F6F3EB',
+    surface: '#FFFEFA',
+    surface2: '#ECE8DE',
+    border: '#D9D5C9',
+    text: '#182A24',
+    textDim: '#52635A',
+    accent: '#1D6450',
+    accent2: '#16523F',
+    onAccent: '#FFFFFF',
+    danger: '#B3342D',
+    onDanger: '#FFFFFF',
+    good: '#23735C',
+    warn: '#A15D20',
+    banner: '#E9DFCB',
+    highlight: '#F1E3B8',
+    toast: '#26262E',
+    toastText: '#F6F3EB',
+    toastAction: '#8FD3BB',
+  },
 } as const;
-const WEB = { bg: 'var(--hoard-base)', sunken: 'var(--hoard-campo)', surface: 'var(--hoard-alza)', surface2: 'var(--hoard-pasar)', key: 'var(--hoard-tecla)', chosen: 'var(--hoard-elegido)', border: 'var(--hoard-linea-suave)', line: 'var(--hoard-linea)',
-  text: 'var(--hoard-tinta)', textMid: 'var(--hoard-tinta-2)', textDim: 'var(--hoard-tinta-3)', textOff: 'var(--hoard-tinta-off)', accent: 'var(--hoard-tinta-2)', accent2: 'var(--hoard-acento)', onAccent: 'var(--hoard-sobre-acento)',
-  lit: 'var(--hoard-acento-tinta)', litSoft: 'var(--hoard-acento-velo)', danger: 'var(--hoard-peligro-tinta)', onDanger: 'var(--hoard-base)', good: 'var(--hoard-bien)', warn: 'var(--hoard-acento-tinta)' };
 
-export type Palette = { [K in keyof (typeof NATIVE)['dark']]: string };
+export type Palette = { [K in keyof (typeof PALETTES)['dark']]: string };
 
-export let themeName: ThemeName = readThemePref() === 'light' ? 'light' : 'dark';
+export const themeName: ThemeName = readThemePref() === 'light' ? 'light' : 'dark';
+export const colors: Palette = { ...PALETTES[themeName] };
 export const isDark = themeName === 'dark';
-export const colors: Palette = onWeb ? WEB : { ...NATIVE[themeName] };
 
-function paintPage(name: ThemeName) {
-  document.documentElement.dataset.theme = name;
-  document.documentElement.style.colorScheme = name;
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', NATIVE[name].bg);
-}
-if (onWeb && typeof document !== 'undefined') paintPage(themeName);
-
-/** Guarda el tema. En la web cambia en el momento; en el móvil, al volver a abrir la app. Devuelve si ya se ve. */
+/** Guarda el tema y recarga (en web); en el móvil se aplica al volver a abrir la app. Devuelve si se recargó. */
 export function setTheme(name: ThemeName): boolean {
   writeThemePref(name);
-  themeName = name;
-  if (!onWeb || typeof document === 'undefined') return false;
-  paintPage(name);
-  return true;
+  if (Platform.OS === 'web' && typeof window !== 'undefined') {
+    window.location.reload();
+    return true;
+  }
+  return false;
 }
 
-const px = (variable: string, native: number): number => (onWeb ? (`var(${variable})` as unknown as number) : native);
-/** Letra: los cinco tamaños de la familia. */
-export const type = { f0: px('--hoard-f0', 12), f1: px('--hoard-f1', 13), f2: px('--hoard-f2', 15), f3: px('--hoard-f3', 17), f4: px('--hoard-f4', 20) };
-/** Alto de un botón o un campo y de una fila; en el teléfono crecen hasta lo que pide un dedo. */
-export const size = { control: px('--hoard-alto', 40), row: px('--home-fila', 48) };
-export const fonts = { sans: onWeb ? 'var(--hoard-sans)' : undefined };
-export const radius = { sm: 3, md: 5, lg: 7 };
+/** Títulos con serifa, como el resto de la familia. */
+export const fonts = {
+  serif: Platform.select({
+    web: "'Cinzel', 'Iowan Old Style', Charter, Georgia, 'Liberation Serif', 'Noto Serif', 'Times New Roman', serif",
+    ios: 'Georgia',
+    default: 'serif',
+  }) as string,
+};
+
+// En web, el fondo de la página y la barra del navegador siguen el tema.
+if (Platform.OS === 'web' && typeof document !== 'undefined') {
+  document.documentElement.style.backgroundColor = colors.bg;
+  document.documentElement.style.colorScheme = themeName;
+  if (document.body) document.body.style.backgroundColor = colors.bg;
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute('content', colors.bg);
+}
+
+export const radius = { sm: 8, md: 12, lg: 18, pill: 999 };
 
 /** Escala de espaciado en múltiplos de 4. */
 export const space = (n: number): number => n * 4;
-
-/** Estilo que solo entiende el navegador (sombras de tecla, cursor…). */
-export const web = (style: object): ViewStyle & TextStyle => (onWeb ? style : {}) as ViewStyle & TextStyle;
-
-export const WIDE = 860;
-/** ¿Cabe el panel lateral al lado del contenido? */
-export const useWide = (): boolean => useWindowDimensions().width >= WIDE;
