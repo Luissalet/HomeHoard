@@ -58,6 +58,9 @@ figure { display: flex; align-items: center; gap: 16px; margin: 6px 0 0; }
 figure img { border-radius: 2px; }
 code { font: inherit; color: var(--tinta); overflow-wrap: anywhere; }
 @media (max-width: 1000px) {
+  .tabs button { min-height: 44px; padding: 0 12px; }
+  .top .button { min-width: 36px; }
+  summary { padding: 10px 0; }
   button, .button, input, select { min-height: 40px; }
   input, select { font-size: 16px; }
   .work { grid-template-columns: 1fr; height: auto; }

@@ -96,7 +96,7 @@ export function CheckRow({ title, subtitle, checked, onPress, disabled }: { titl
   const inset = useContext(Inset);
   return (
     <Pressable accessibilityRole="checkbox" accessibilityState={{ checked, disabled: !!disabled }} accessibilityLabel={title} disabled={disabled} onPress={onPress} style={[styles.navRow, inset && { paddingHorizontal: 0 }]} {...look('lookRow')}>
-      <Ionicons name={checked ? 'checkbox' : 'square-outline'} size={17} color={checked ? colors.accent2 : colors.textOff} />
+      <Ionicons name={checked ? 'checkbox' : 'square-outline'} size={17} color={checked ? colors.accent2 : colors.textDim} />
       <Text style={styles.navTitle} numberOfLines={1}>{title}</Text>
       {subtitle ? <Text style={styles.navSub} numberOfLines={1}>{subtitle}</Text> : null}
     </Pressable>

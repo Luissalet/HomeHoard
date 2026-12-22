@@ -326,9 +326,11 @@ export function FloorPlanView({
         const room = rooms.find((x) => x.id === c.room_id);
         if (!room || c.x_cm == null || c.y_cm == null || !c.width_cm || !c.height_cm) return null;
         const w = c.width_cm * scale, h = c.height_cm * scale;
+        const at = { left: (room.x_cm + c.x_cm) * scale, top: (room.y_cm + c.y_cm) * scale, width: w, height: h };
+        if (flow && (w < 32 || h < 28)) return <View key={c.id} pointerEvents="none" style={[styles.box, at]} />; // no cabe un dedo: se entra por la habitación
         return (
           <Pressable key={c.id} accessibilityRole="button" accessibilityLabel={c.name} onPress={() => onSelectContainer(c.id)} {...merge(thing('container', c.id, c.name, { dataSet: dropOn('container', c.id) }), 'lookRoom')} {...({ title: c.name } as object)}
-            style={[styles.box, { left: (room.x_cm + c.x_cm) * scale, top: (room.y_cm + c.y_cm) * scale, width: w, height: h }]}>
+            style={[styles.box, at]}>
             {w >= 6 * Math.min(10, c.name.length) && h >= 20 ? <Text style={styles.boxName} numberOfLines={h >= 34 ? 2 : 1}>{c.name}</Text> : null}
           </Pressable>
         );

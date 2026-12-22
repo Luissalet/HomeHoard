@@ -28,10 +28,10 @@ function SideRow({ icon, label, count, on, onPress, depth = 0, open, onToggle, m
     <Pressable accessibilityRole="link" onPress={onPress} style={[styles.side, { paddingLeft: 8 + depth * 14 }]} {...({ dataSet: { ...((mark as { dataSet?: object } | undefined)?.dataSet ?? {}), lookRow: '' }, 'aria-current': on ? 'page' : undefined } as object)}>
       <Ionicons name={icon} size={15} color={on ? colors.text : colors.textDim} />
       <Text style={[styles.sideText, on && { color: colors.text }]} numberOfLines={1}>{label}</Text>
-      {count ? <Text style={styles.count}>{count}</Text> : null}
+      {count ? <Text style={[styles.count, on && { color: colors.textMid }]}>{count}</Text> : null}
       {onToggle ? (
         <Pressable accessibilityRole="button" accessibilityLabel={open ? tr(`Plegar ${label}`, `Collapse ${label}`) : tr(`Desplegar ${label}`, `Expand ${label}`)} onPress={(e) => { e.stopPropagation?.(); onToggle(); }} hitSlop={8} style={styles.toggle}>
-          <Ionicons name={open ? 'chevron-down' : 'chevron-forward'} size={12} color={colors.textDim} />
+          <Ionicons name={open ? 'chevron-down' : 'chevron-forward'} size={12} color={on ? colors.textMid : colors.textDim} />
         </Pressable>
       ) : <View style={{ width: 4 }} />}
     </Pressable>
@@ -137,7 +137,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
     <ShellContext.Provider value={context}>
       {wide ? (
         <View style={styles.top} {...({ dataSet: { lookPanel: '' } } as object)}>
-          <Pressable accessibilityRole="link" onPress={() => router.push('/(tabs)')} style={styles.brand}><View style={styles.canal} /><Text style={styles.brandText}>Home</Text></Pressable>
+          <Pressable accessibilityRole="link" onPress={() => router.push('/(tabs)')} style={styles.brand}><View style={styles.canal} /><Text style={styles.brandText} {...({ dataSet: { look: 'content' } } as object)}>Home</Text></Pressable>
           <Where />
           <View style={{ flex: 1 }} />
           <Pressable accessibilityRole="button" onPress={find} style={styles.find} {...({ dataSet: { lookKey: '' } } as object)}>
@@ -156,7 +156,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
             const on = to === '/' ? path === '/' : path.startsWith(to);
             return (
               <Pressable key={to} accessibilityRole="tab" accessibilityState={{ selected: on }} style={styles.tab} onPress={() => router.navigate(to as never)}>
-                <Ionicons name={icon} size={20} color={on ? colors.text : colors.textDim} /><Text style={[styles.tabText, on && { color: colors.text, fontWeight: '600' }]} numberOfLines={1}>{label}</Text>
+                <Ionicons name={icon} size={19} color={on ? colors.text : colors.textDim} /><Text style={[styles.tabText, on && { color: colors.text, fontWeight: '600' }]} numberOfLines={1}>{label}</Text>
               </Pressable>
             );
           })}
@@ -165,7 +165,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
       <Modal visible={menu && !wide} transparent animationType="fade" onRequestClose={() => setMenu(false)}>
         <Pressable style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(10,10,10,0.42)' }]} accessibilityLabel={tr('Cerrar', 'Close')} onPress={() => setMenu(false)} />
         <View style={[styles.drawer, { paddingTop: insets.top }]}>
-          <View style={styles.drawerHead}><View style={styles.brand}><View style={styles.canal} /><Text style={styles.brandText}>Home</Text></View><Where /><View style={{ flex: 1 }} /><ThemeButton /><IconButton icon="close" label={tr('Cerrar', 'Close')} onPress={() => setMenu(false)} /></View>
+          <View style={styles.drawerHead}><View style={styles.brand}><View style={styles.canal} /><Text style={styles.brandText} {...({ dataSet: { look: 'content' } } as object)}>Home</Text></View><Where /><View style={{ flex: 1 }} /><ThemeButton /><IconButton icon="close" label={tr('Cerrar', 'Close')} onPress={() => setMenu(false)} /></View>
           <Side onGo={() => setMenu(false)} />
         </View>
       </Modal>
@@ -179,7 +179,7 @@ const styles = StyleSheet.create({
   canal: { width: 3, height: 13, borderRadius: 1, backgroundColor: '#c7a26a', ...web({ backgroundColor: 'var(--hoard-tono)' }) },
   brandText: { color: colors.text, fontSize: type.f2, fontWeight: '600' },
   find: { flexDirection: 'row', alignItems: 'center', gap: space(1.5), height: size.control, paddingHorizontal: 10, borderRadius: radius.md, backgroundColor: colors.key, ...web({ backgroundImage: 'linear-gradient(var(--hoard-tecla-alta), var(--hoard-tecla))', boxShadow: 'inset 0 1px 0 var(--hoard-filo), 0 0 0 1px var(--hoard-borde), var(--hoard-s1)' }) },
-  findText: { color: colors.textDim, fontSize: type.f2, marginRight: space(2) },
+  findText: { color: colors.textMid, fontSize: type.f2, marginRight: space(2) },
   middle: { flex: 1, flexDirection: 'row', minHeight: 0 },
   lateral: { width: 216, backgroundColor: colors.surface, borderRightWidth: 1, borderRightColor: colors.line },
   content: { flex: 1, minWidth: 0 },

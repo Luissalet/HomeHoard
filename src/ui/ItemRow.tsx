@@ -49,9 +49,9 @@ export function ItemRow({ title, subtitle, quantity, tags, photoUri, favorite, o
       accessibilityLabel={selected === undefined ? undefined : title}
       style={styles.row}
     >
-      {selected !== undefined ? <Ionicons name={selected ? 'checkbox' : 'square-outline'} size={wide ? 17 : 22} color={selected ? colors.accent2 : colors.textOff} /> : null}
+      {selected !== undefined ? <Ionicons name={selected ? 'checkbox' : 'square-outline'} size={wide ? 17 : 22} color={selected ? colors.accent2 : colors.textDim} /> : null}
       {photoUri ? <Image source={{ uri: photoUri }} style={wide ? styles.thumb : styles.thumbBig} contentFit="cover" />
-        : <View style={wide ? styles.thumb : styles.thumbBig}><Ionicons name="cube-outline" size={wide ? 15 : 18} color={colors.textOff} /></View>}
+        : <View style={wide ? styles.thumb : styles.thumbBig}><Ionicons name="cube-outline" size={wide ? 15 : 18} color={colors.textDim} /></View>}
       <View style={wide ? styles.oneLine : styles.twoLines}>
         <View style={wide ? styles.nameWide : styles.name}>
           <Now change={now[''] ? { ...now[''], before: title, after: '' } : now.name} style={styles.title}>{title}</Now>
@@ -64,7 +64,7 @@ export function ItemRow({ title, subtitle, quantity, tags, photoUri, favorite, o
         </> : under ? <Now change={under} style={styles.dim} /> : subtitle || names ? <Text style={styles.dim} numberOfLines={1}>{[subtitle, names].filter(Boolean).join(', ')}</Text> : null}
       </View>
       {more ?? (selected === undefined && onMore ? (
-        <Pressable onPress={(e) => { e.stopPropagation?.(); onMore(); }} hitSlop={8} accessibilityRole="button" accessibilityLabel={tr(`Acciones de ${title}`, `Actions for ${title}`)} style={styles.more} {...({ dataSet: { lookMore: '' } } as object)}>
+        <Pressable onPress={(e) => { e.stopPropagation?.(); onMore(); }} hitSlop={8} accessibilityRole="button" accessibilityLabel={tr(`Acciones de ${title}`, `Actions for ${title}`)} style={[styles.more, !wide && styles.moreBig]} {...({ dataSet: { lookMore: '' } } as object)}>
           <Ionicons name="ellipsis-horizontal" size={16} color={colors.textMid} />
         </Pressable>
       ) : null)}
@@ -84,5 +84,6 @@ const styles = StyleSheet.create({
   dim: { color: colors.textDim, fontSize: type.f1 },
   place: { flex: 5, minWidth: 0 },
   tags: { flex: 2, minWidth: 0 },
+  moreBig: { width: 44, height: 44, marginRight: -10 },
   more: { width: 28, height: 28, alignItems: 'center', justifyContent: 'center' },
 });

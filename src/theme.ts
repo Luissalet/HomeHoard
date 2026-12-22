@@ -44,7 +44,7 @@ export const type = { f0: px('--hoard-f0', 12), f1: px('--hoard-f1', 13), f2: px
 /** Alto de un botón o un campo y de una fila; en el teléfono crecen hasta lo que pide un dedo. */
 export const size = { control: px('--hoard-alto', 40), row: px('--home-fila', 48) };
 export const fonts = { sans: onWeb ? 'var(--hoard-sans)' : undefined };
-export const radius = { sm: 4, md: 6, lg: 9 };
+export const radius = { sm: 3, md: 5, lg: 7 };
 
 /** Escala de espaciado en múltiplos de 4. */
 export const space = (n: number): number => n * 4;

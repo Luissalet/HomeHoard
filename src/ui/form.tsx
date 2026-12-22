@@ -55,7 +55,7 @@ const styles = StyleSheet.create({
   label: { color: colors.textDim, fontSize: type.f1 },
   hint: { color: colors.textDim, fontSize: type.f1 },
   error: { color: colors.danger, fontSize: type.f1, fontWeight: '500' },
-  badge: { borderRadius: radius.sm, paddingHorizontal: 5, minHeight: 18, justifyContent: 'center', backgroundColor: colors.surface2, alignSelf: 'flex-start' },
+  badge: { borderRadius: radius.sm, paddingHorizontal: 5, minHeight: 18, justifyContent: 'center', backgroundColor: colors.sunken, alignSelf: 'flex-start' },
   badgeText: { fontSize: type.f1, fontWeight: '500' },
   segRow: { flexDirection: 'row', flexWrap: 'wrap', alignSelf: 'flex-start', borderRadius: radius.md, padding: 1, backgroundColor: colors.sunken, ...web({ boxShadow: 'inset 0 0 0 1px var(--hoard-linea)' }) },
   seg: { minHeight: size.control, justifyContent: 'center', paddingHorizontal: space(2.5), borderRadius: 5 },

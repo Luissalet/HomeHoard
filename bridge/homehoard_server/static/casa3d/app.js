@@ -457,6 +457,7 @@ const itemRows = (items) => items.map((i) => `<li>${dot(i.status)}<button type="
 
 function showCard(inner) {
   const card = $('card');
+  $('toast').hidden = true; // va en el mismo sitio
   card.innerHTML = `<button class="close plain" type="button" aria-label="${tr('Cerrar', 'Close')}">${icon('close')}</button>` + inner;
   card.hidden = false;
   card.querySelector('.close').onclick = () => select(null);

@@ -183,7 +183,7 @@ export function ItemForm({
     <View style={[styles.form, wide && styles.formWide]}>
       <View style={styles.photoCol}>
         <View style={[styles.photoBox, wide && styles.photoWide]}>
-          {photoUri ? <Image source={{ uri: photoUri }} style={StyleSheet.absoluteFill} contentFit="cover" /> : <Ionicons name="image-outline" size={24} color={colors.textOff} />}
+          {photoUri ? <Image source={{ uri: photoUri }} style={StyleSheet.absoluteFill} contentFit="cover" /> : <Ionicons name="image-outline" size={19} color={colors.textDim} />}
         </View>
         <View style={styles.photoButtons}>
           <Button small label={photoUri ? tr('Cambiar foto', 'Change photo') : tr('Añadir foto', 'Add photo')} variant="ghost" onPress={() => addPhoto(false)} />

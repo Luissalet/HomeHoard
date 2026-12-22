@@ -467,8 +467,8 @@ export default function KitsScreen() {
           accessibilityLabel={combining ? tr(`Incluir ${kit.name}`, `Include ${kit.name}`) : undefined}
           {...(combining ? {'aria-checked': selectedKits.some(value => value.id === kit.id)} : {'aria-selected': kit.id === kitId})} aria-disabled={!editable}
           disabled={!editable} onPress={() => combining ? toggleKit(kit) : load(kit.id)} style={[styles.kitRow, (combining ? selectedKits.some(value => value.id === kit.id) : kit.id === kitId) && styles.selectedKit]}>
-          <Ionicons name={combining ? selectedKits.some(value => value.id === kit.id) ? 'checkbox' : 'square-outline' : 'bag-handle-outline'} color={(combining ? selectedKits.some(value => value.id === kit.id) : kit.id === kitId) ? colors.accent : colors.textDim} size={20}/>
-          <Text style={[styles.itemName, {flex: 1}]} numberOfLines={1}>{kit.name}</Text><View><Text style={styles.help}>{kinds(kit.items)}</Text></View>
+          <Ionicons name={combining ? selectedKits.some(value => value.id === kit.id) ? 'checkbox' : 'square-outline' : 'bag-handle-outline'} color={(combining ? selectedKits.some(value => value.id === kit.id) : kit.id === kitId) ? colors.accent : colors.textDim} size={18}/>
+          <Text style={[styles.itemName, {flex: 1}]} numberOfLines={2}>{kit.name}</Text><View><Text style={styles.help}>{kinds(kit.items)}</Text></View>
         </Pressable>)}
         {kits.data && (kitOffset > 0 || kits.data.has_more) ? <View style={styles.actions}>
           <Action label={tr('Anteriores', 'Previous')} accessibilityLabel={tr('Kits anteriores', 'Previous kits')} disabled={!editable || kits.isFetching || kitOffset === 0} onPress={() => setKitOffset(Math.max(0, kitOffset - pageSize))}/>

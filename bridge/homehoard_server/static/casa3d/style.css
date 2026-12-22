@@ -69,7 +69,7 @@ body { display: flex; flex-direction: column; }
 .label.item, .label.furniture { margin-top: -8px; }
 .label.item { font-weight: 600; }
 .label.item.found { background: var(--acento); color: var(--sobre-acento); }
-.label.alert { display: grid; place-items: center; width: 16px; height: 16px; margin-top: -4px; border-radius: 3px; background: #c4432f; color: #fff; font-size: 12px; font-weight: 700; line-height: 1; }
+.label.alert { display: grid; place-items: center; width: 16px; height: 16px; margin-top: -4px; border-radius: 3px; background: #c4432f; color: #fff; font-size: 12px; font-weight: 600; line-height: 1; }
 .label.alert.due { background: var(--acento); color: var(--sobre-acento); }
 .label.item.stock-pin { padding: 0; background: none; box-shadow: none; pointer-events: auto; z-index: 1; }
 .stock-pin button { color: var(--tinta); max-width: 42vw; overflow: hidden; text-overflow: ellipsis; }
