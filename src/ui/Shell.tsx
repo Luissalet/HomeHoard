@@ -141,8 +141,9 @@ export function Shell({ children }: { children: React.ReactNode }) {
           <Where />
           <View style={{ flex: 1 }} />
           <Pressable accessibilityRole="button" onPress={find} style={styles.find} {...({ dataSet: { lookKey: '' } } as object)}>
-            <Ionicons name="search-outline" size={14} color={colors.textDim} /><Text style={styles.findText}>{tr('Buscar u ordenar', 'Search or run')}</Text>{Platform.OS === 'web' ? <Text style={styles.count}>Ctrl K</Text> : null}
+            <Ionicons name="search-outline" size={14} color={colors.textDim} /><Text style={styles.findText}>{tr('Buscar o hacer', 'Search or do')}</Text>{Platform.OS === 'web' ? <Text style={styles.count}>Ctrl K</Text> : null}
           </Pressable>
+          <View style={{ flex: 1 }} />
           <ThemeButton />
         </View>
       ) : null}
@@ -178,8 +179,8 @@ const styles = StyleSheet.create({
   brand: { flexDirection: 'row', alignItems: 'center', gap: space(2), paddingHorizontal: 4 },
   canal: { width: 3, height: 13, borderRadius: 1, backgroundColor: '#c7a26a', ...web({ backgroundColor: 'var(--hoard-tono)' }) },
   brandText: { color: colors.text, fontSize: type.f2, fontWeight: '600' },
-  find: { flexDirection: 'row', alignItems: 'center', gap: space(1.5), height: size.control, paddingHorizontal: 10, borderRadius: radius.md, backgroundColor: colors.key, ...web({ backgroundImage: 'linear-gradient(var(--hoard-tecla-alta), var(--hoard-tecla))', boxShadow: 'inset 0 1px 0 var(--hoard-filo), 0 0 0 1px var(--hoard-borde), var(--hoard-s1)' }) },
-  findText: { color: colors.textMid, fontSize: type.f2, marginRight: space(2) },
+  find: { flexDirection: 'row', alignItems: 'center', gap: space(2), width: 300, height: size.control, paddingHorizontal: 10, borderRadius: radius.md, backgroundColor: colors.sunken, ...web({ backgroundColor: 'var(--hoard-campo)', boxShadow: 'inset 0 0 0 1px var(--hoard-linea), 0 1px 0 var(--hoard-linea-suave)' }) },
+  findText: { flex: 1, color: colors.textMid, fontSize: type.f2 },
   middle: { flex: 1, flexDirection: 'row', minHeight: 0 },
   lateral: { width: 216, backgroundColor: colors.surface, borderRightWidth: 1, borderRightColor: colors.line },
   content: { flex: 1, minWidth: 0 },
