@@ -315,7 +315,7 @@ const acts = {
     const photo = await pickPhoto(), box = document.getElementById('shot');
     if (!photo || !box) return;
     shot = photo;
-    box.innerHTML = `<img src="${photo}" alt=""><p class="muted small">${L.photoHelp}</p><label>${L.beside}<select name="reference">${Object.entries(L.references).map(([id, text]) => `<option value="${id}">${text}</option>`).join('')}</select></label><label>${L.thickness}<input name="thick" inputmode="decimal" autocomplete="off" placeholder="4"></label><label class="check"><input type="checkbox" name="broken">${L.missingSide}</label>`;
+    box.innerHTML = `<img src="${photo}" alt=""><p class="muted small">${L.photoHelp}</p><label>${L.beside}<select name="reference">${Object.entries(L.references).map(([id, text]) => `<option value="${id}">${text}</option>`).join('')}</select></label><label>${L.thickness}<input name="thick" inputmode="decimal" autocomplete="off" placeholder="4"></label><label class="check"><input type="checkbox" name="broken">${L.missingSide}</label><label class="whole">${L.wholeLength}<input name="whole" inputmode="decimal" autocomplete="off"></label>`;
   },
   'design-again'(b) { shot = ''; document.getElementById('made').innerHTML = makeForm(b.dataset.fault); },
   answer(b) { const f = b.closest('form'); return design({ piece: f.dataset.piece, params: { [b.dataset.name]: JSON.parse(b.dataset.value) } }, f.dataset.fault); },
@@ -415,9 +415,9 @@ const forms = {
     closeSheet(); await again(); toast(L.ordered);
   },
   async design(f) {
-    const text = f.elements.text.value.trim(), thick = Number(String(f.elements.thick?.value || '').replace(',', '.'));
+    const mm = (name) => Number(String(f.elements[name]?.value || '').replace(',', '.')), text = f.elements.text.value.trim(), thick = mm('thick'), whole = mm('whole');
     if (!text && !shot) { f.elements.text.focus(); return; }
-    const args = shot ? { photo: shot, reference: f.elements.reference?.value || 'auto', broken: Boolean(f.elements.broken?.checked), ...(thick > 0 ? { thick } : {}), ...(text ? { label: text } : {}) } : { text };
+    const args = shot ? { photo: shot, reference: f.elements.reference?.value || 'auto', broken: Boolean(f.elements.broken?.checked), ...(f.elements.broken?.checked && whole > 0 ? { whole } : {}), ...(thick > 0 ? { thick } : {}), ...(text ? { label: text } : {}) } : { text };
     shot = '';
     await design(args, f.dataset.fault);
   },

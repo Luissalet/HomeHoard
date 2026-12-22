@@ -201,9 +201,9 @@ class LabelTest(unittest.TestCase):
 
     def test_a_photo_from_the_phone_reaches_vulcan_as_a_file(self):
         pixel = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
-        self.call("home_item_parts", action="design", item="washer", photo=pixel, broken=True, thick=3)
+        self.call("home_item_parts", action="design", item="washer", photo=pixel, broken=True, thick=3, whole=90)
         sent = next(a for _, t, a in self.vulcan.calls if t == "heron_piece_from_photo")
-        self.assertTrue(Path(sent["path"]).read_bytes().startswith(b"\x89PNG") and sent["complete"] == "auto" and sent["thick"] == 3)
+        self.assertTrue(Path(sent["path"]).read_bytes().startswith(b"\x89PNG") and sent["complete"] == "auto" and sent["thick"] == 3 and sent["whole_mm"] == 90)
         with self.assertRaises(T.ToolError):
             LB.phone_arguments({"action": "design", "photo": "/etc/hostname"})
 

@@ -503,14 +503,14 @@ def _design(ctx: T.Ctx, item: dict[str, Any], a: dict[str, Any]) -> dict[str, An
     uri, fault_id = address("item", item["id"]), T._arg(a, "fault", str, "")
     text, photo, piece_id = T._arg(a, "text", str, "").strip(), T._arg(a, "photo", str, ""), T._arg(a, "piece", str, "")
     named = T._arg(a, "label", str, "")[:120] or (_fault(ctx, fault_id)["title"] if fault_id else "")
-    thick = T._arg(a, "thick", float, None)
+    thick, whole = T._arg(a, "thick", float, None), T._arg(a, "whole", float, None)
     source = {"origin": uri, "origin_title": item["name"]}
     if piece_id:                                                             # the answers to what it asked
         made = _vulcan(ctx, "heron_piece_set", {"id": piece_id, "params": T._arg(a, "params", dict, {})}, timeout=120)
     elif photo:
         made = _vulcan(ctx, "heron_piece_from_photo", {"path": str(_picture(ctx, photo)), "title": named or item["name"], "complete": "auto" if T._arg(a, "broken", bool, False) else "no",
                                                        "reference": T._arg(a, "reference", str, "auto") or "auto",
-                                                       **({"thick": thick} if thick else {}), **source}, timeout=150)
+                                                       **({"thick": thick} if thick else {}), **({"whole_mm": whole} if whole else {}), **source}, timeout=150)
     elif text:
         made = _vulcan(ctx, "heron_piece_from_text", {"text": text, **source}, timeout=200)
     else:
@@ -907,7 +907,7 @@ LABEL_TOOLS: list[T.Tool] = [
                                  "imprimir la pieza que se ha roto, repuesto en 3D, hacer la pieza que falta, vincular modelo, volver a imprimir"),
            _o({"action": _S("Operation", enum=["list", "search", "design", "link", "unlink", "print"]), "item": T.ITEM, "part": _S("hoard://vulcan/model/<id>, or its number."),
                "query": _S("Words to look for."), "text": _S("design: the part and its measures, e.g. «tapa de 62 x 48 mm con pestaña»."), "photo": _S("design: absolute path of a photo with a coin, a card or an A4 sheet beside the part."),
-               "broken": {"type": "boolean", "description": "design: a side is missing; copy it from the good one."}, "reference": _S("design: what lies next to the part in the photo; auto tells a euro coin from a card.", enum=["auto", "coin_2eur", "coin_1eur", "coin_50c", "coin_20c", "coin_10c", "coin_5c", "card", "a4"]),
+               "broken": {"type": "boolean", "description": "design: a side is missing; copy it from the good one."}, "whole": {"type": "number", "description": "design: what the part measured when whole, in mm, if an end broke off."}, "reference": _S("design: what lies next to the part in the photo; auto tells a euro coin from a card.", enum=["auto", "coin_2eur", "coin_1eur", "coin_50c", "coin_20c", "coin_10c", "coin_5c", "card", "a4"]),
                "thick": {"type": "number", "description": "design: thickness in mm, which a photo cannot tell."},
                "piece": _S("design: id of a part already drawn, to answer its questions."), "params": {"type": "object", "description": "design: answers by the names in questions."},
                "label": _S("What the part is, e.g. «pestillo del depósito»."), "note": _S("Note."), "copies": _I("Copies to print.", minimum=1, maximum=100),

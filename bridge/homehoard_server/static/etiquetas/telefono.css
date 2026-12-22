@@ -79,6 +79,7 @@ dd span { display: block; }
 #made .actions .design { grid-column: auto; }
 #shot img { display: block; width: 100%; max-height: 220px; object-fit: contain; margin: 10px 0 6px; border-radius: 2px; background: var(--pozo); }
 #shot .check { display: flex; align-items: center; gap: 10px; min-height: 44px; margin: 0; }
+#shot .check:not(:has(:checked)) + .whole { display: none; }
 #shot .check input { width: 22px; min-height: 22px; height: 22px; }
 #shot label { margin-top: 8px; }
 .measures { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; margin: 6px 0 12px; }
