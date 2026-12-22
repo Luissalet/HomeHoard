@@ -5,7 +5,7 @@ import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { useData } from '../../src/db/provider';
 import type { ID, Rect } from '../../src/db/types';
 import { RoomSheet } from '../../src/features/CreateSheets';
-import { FloorPlanView } from '../../src/plan/FloorPlanView';
+import { FloorPlanView, PlanZoom } from '../../src/plan/FloorPlanView';
 import { House3DView } from '../../src/plan/House3DView';
 import { things, tr } from '../../src/i18n';
 import { dropOn, thing } from '../../src/features/houseGestures';
@@ -13,7 +13,7 @@ import { colors, space, useWide } from '../../src/theme';
 import { Button, EmptyState, NavRow } from '../../src/ui/components';
 import { Segmented } from '../../src/ui/form';
 import { roomLineIcon } from '../../src/ui/kinds';
-import { Block, Dim, Page } from '../../src/ui/Page';
+import { Block, Dim, ListTitle, Page } from '../../src/ui/Page';
 import { useToast } from '../../src/ui/ToastProvider';
 
 export default function MapaScreen() {
@@ -26,6 +26,7 @@ export default function MapaScreen() {
   const [roomSheet, setRoomSheet] = useState(false);
   const wide = useWide();
   const [box, setBox] = useState(0);
+  const [zoom, setZoom] = useState(0);
   // /plan?vista=3d&objeto=<id> abre la casa en 3D mirando a ese objeto (lo usa «Ver en la casa 3D» de la ficha).
   const params = useLocalSearchParams<{ vista?: string; objeto?: string }>();
   const wantedItem = typeof params.objeto === 'string' && params.objeto ? params.objeto : undefined;
@@ -118,8 +119,12 @@ export default function MapaScreen() {
   );
   const rooms = plan?.rooms ?? [];
   const drawing = rooms.length > 0 && view === '2d';
+  const flow = !wide && drawing && !editing; // en el móvil, el plano arriba y las habitaciones debajo
+  const list = rooms.map((room) => <NavRow key={room.id} icon={roomLineIcon(room.kind)} title={room.name} subtitle={roomCounts[room.id] ? things(roomCounts[room.id]) : tr('vacía', 'empty')} mark={thing('room', room.id, room.name, { dataSet: dropOn('room', room.id) })} onPress={() => router.push(`/room/${room.id}`)} />);
+  const drawn = <FloorPlanView flow={flow} zoom={flow ? zoom : undefined} plan={plan!} roomCounts={roomCounts} editable={editing} onSelectRoom={(id) => router.push(`/room/${id}`)} onSelectContainer={(id) => router.push(`/container/${id}`)}
+    onRoomGeometry={saveRoomGeometry} onContainerGeometry={saveContainerGeometry} />;
   return (
-    <Page title={tr('Plano', 'Plan')} count={floors.length > 1 ? null : plan?.floor.name} scroll={false}
+    <Page title={tr('Plano', 'Plan')} count={floors.length > 1 ? null : plan?.floor.name} scroll={flow}
       search={<View style={styles.switches}>
         <Segmented options={[{ key: '2d' as const, label: tr('Plano', 'Plan') }, { key: '3d' as const, label: '3D' }]} value={view} onChange={(v) => { if (v === '3d') setEditing(false); setView(v); }} />
         {floors.length > 1 ? <Segmented options={floors.map((f) => ({ key: f.id, label: f.name }))} value={floorId} onChange={setFloorId} /> : null}
@@ -131,17 +136,15 @@ export default function MapaScreen() {
       ]}
       inspector={wide && drawing ? <>
         <Block title={tr('Habitaciones', 'Rooms')}>
-          {rooms.map((room) => <NavRow key={room.id} icon={roomLineIcon(room.kind)} title={room.name} subtitle={things(roomCounts[room.id] ?? 0)} mark={thing('room', room.id, room.name, { dataSet: dropOn('room', room.id) })} onPress={() => router.push(`/room/${room.id}`)} />)}
+          {list}
         </Block>
         {editing ? <Block><Dim>{tr('Arrastra una habitación o un mueble para moverlo y tira de su esquina para cambiar su tamaño.', 'Drag a room or a piece of furniture to move it and pull its corner to resize it.')}</Dim></Block> : null}
       </> : undefined}>
       {view === '3d' ? <House3DView focusItemId={focusItem} onShowPlan={() => setView('2d')} />
+        : flow ? <>{drawn}<ListTitle extra={<PlanZoom value={zoom} onChange={setZoom} />}>{tr('Habitaciones', 'Rooms')}</ListTitle>{list}</>
         : rooms.length ? (
           <View style={styles.plan} onLayout={(e) => setBox(e.nativeEvent.layout.height)}>
-            {box ? <View style={{ height: box }}>
-              <FloorPlanView plan={plan!} roomCounts={roomCounts} editable={editing} onSelectRoom={(id) => router.push(`/room/${id}`)} onSelectContainer={(id) => router.push(`/container/${id}`)}
-                onRoomGeometry={saveRoomGeometry} onContainerGeometry={saveContainerGeometry} />
-            </View> : null}
+            {box ? <View style={{ height: box }}>{drawn}</View> : null}
           </View>
         ) : (
           <EmptyState title={tr('Esta planta está vacía', 'This floor is empty')} subtitle={tr('Añade la primera habitación y colócala.', 'Add the first room and place it.')}><Button label={tr('Añadir habitación', 'Add room')} onPress={() => setRoomSheet(true)} /></EmptyState>

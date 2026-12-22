@@ -43,6 +43,8 @@ export function arranged(rooms: Room[]): Room[] {
 
 export function FloorPlanView({
   still = false,
+  flow = false,
+  zoom,
   plan,
   roomCounts,
   onSelectRoom,
@@ -53,6 +55,10 @@ export function FloorPlanView({
 }: {
   /** Sin botones de zoom: para enseñarlo dentro de otra pantalla. */
   still?: boolean;
+  /** Dentro de una página que se desplaza: ocupa el ancho y toma el alto que le toque. */
+  flow?: boolean;
+  /** El aumento, cuando los botones (PlanZoom) los pone la página. */
+  zoom?: number;
   plan: FloorPlan;
   roomCounts?: Record<ID, number>;
   onSelectRoom: (roomId: ID) => void;
@@ -63,7 +69,8 @@ export function FloorPlanView({
   onContainerGeometry?: (containerId: ID, rect: DbRect) => void | Promise<void>;
 }) {
   const [box, setBox] = useState({ w: 0, h: 0 });
-  const [zoomIdx, setZoomIdx] = useState(0);
+  const [ownZoom, setZoomIdx] = useState(0);
+  const zoomIdx = zoom ?? ownZoom;
   const [selected, setSelected] = useState<Sel>(null);
   const [ghost, setGhost] = useState<Ghost | null>(null);
 
@@ -80,7 +87,7 @@ export function FloorPlanView({
     [floor.height_cm, rooms, editable]
   );
 
-  const fitScale = box.w && box.h ? Math.min((box.w - 24) / contentW, (box.h - 24) / contentH) : 0;
+  const fitScale = !box.w || (!flow && !box.h) ? 0 : Math.min((box.w - 24) / contentW, ((flow ? 520 : box.h) - 24) / contentH);
   // El nivel inicial siempre muestra el plano completo, también en pantallas anchas.
   const scale = editable ? fitScale : fitScale * ZOOM_STEPS[zoomIdx];
   const svgW = contentW * scale;
@@ -288,24 +295,30 @@ export function FloorPlanView({
   const selectedRect = selected && editable ? currentRectOf(selected) : null;
 
   // Para mirar: cada habitación y cada mueble es una pieza que se pulsa, se elige con el teclado y recibe lo que se arrastra.
+  const names: React.ReactElement[] = [];
   const house = editable || !scale ? null : (
     <>
       {rooms.map((room) => {
         const w = room.width_cm * scale, h = room.height_cm * scale;
         const n = roomCounts?.[room.id];
-        // El nombre va abajo; si hay un mueble, arriba; y si también, en medio.
+        // El nombre va abajo; si hay un mueble, arriba; y si también, en medio. Siempre por encima de los muebles.
         const boxes = rootContainers.filter((c) => c.room_id === room.id && c.y_cm != null && c.height_cm);
-        const text = 48 / scale;
+        const small = w < 90, counted = !!n && h > 70;
+        const text = (counted ? 48 : 26) / scale;
         const free = (from: number) => !boxes.some((c) => c.y_cm! < from + text && c.y_cm! + c.height_cm! > from && (c.x_cm ?? 0) < 150 / scale);
-        const at = free(room.height_cm - text) ? { bottom: 6 } : free(0) ? { top: 6 } : { top: h / 2 - 20 };
+        const at = free(room.height_cm - text) ? { bottom: 6 } : free(0) ? { top: 6 } : { top: h / 2 - (counted ? 20 : 10) };
+        names.push(
+          <View key={`n${room.id}`} pointerEvents="none" style={[styles.roomNames, { left: room.x_cm * scale, top: room.y_cm * scale, width: w, height: h }]}>
+            <View style={[styles.roomText, small && { left: 4, right: 0 }, at]}>
+              <Text style={[styles.roomName, small && { fontSize: type.f1 }]} numberOfLines={small && h > 60 && !counted ? 2 : 1}>{room.name}</Text>
+              {counted ? <Text style={styles.roomCount}>{small ? n : things(n!)}</Text> : null}
+            </View>
+          </View>
+        );
         return (
           <Pressable key={room.id} accessibilityRole="button" accessibilityLabel={n ? `${room.name}, ${things(n)}` : room.name} onPress={() => onSelectRoom(room.id)} {...merge(thing('room', room.id, room.name, { dataSet: dropOn('room', room.id) }), 'lookRoom')}
             style={[styles.room, { left: room.x_cm * scale, top: room.y_cm * scale, width: w, height: h }]}>
             {room.color ? <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: room.color, opacity: 0.13 }]} {...({ dataSet: { look: 'data' } } as object)} /> : null}
-            <View pointerEvents="none" style={[styles.roomText, at]}>
-              <Text style={[styles.roomName, w < 90 && { fontSize: type.f1 }]} numberOfLines={1}>{room.name}</Text>
-              {n && h > 70 ? <Text style={styles.roomCount}>{w < 90 ? n : things(n)}</Text> : null}
-            </View>
           </Pressable>
         );
       })}
@@ -316,10 +329,11 @@ export function FloorPlanView({
         return (
           <Pressable key={c.id} accessibilityRole="button" accessibilityLabel={c.name} onPress={() => onSelectContainer(c.id)} {...merge(thing('container', c.id, c.name, { dataSet: dropOn('container', c.id) }), 'lookRoom')} {...({ title: c.name } as object)}
             style={[styles.box, { left: (room.x_cm + c.x_cm) * scale, top: (room.y_cm + c.y_cm) * scale, width: w, height: h }]}>
-            {w >= 44 && h >= 16 ? <Text style={styles.boxName} numberOfLines={h >= 34 ? 2 : 1}>{c.name}</Text> : null}
+            {w >= 6 * Math.min(10, c.name.length) && h >= 20 ? <Text style={styles.boxName} numberOfLines={h >= 34 ? 2 : 1}>{c.name}</Text> : null}
           </Pressable>
         );
       })}
+      {names}
     </>
   );
 
@@ -425,7 +439,7 @@ export function FloorPlanView({
     ) : null;
 
   return (
-    <View style={styles.wrap} onLayout={onLayout}>
+    <View style={[styles.wrap, flow && { flex: undefined, height: contentH * fitScale + 24 }]} onLayout={onLayout}>
       {editable ? (
         <View style={styles.editCanvas}>
           <View style={{ width: svgW, height: svgH }} {...panResponder.panHandlers}>
@@ -453,12 +467,16 @@ export function FloorPlanView({
         </ScrollView>
       ) : null}
 
-      {!editable && !still ? (
-        <View style={styles.zoom}>
-          <IconButton icon="remove" label={tr('Alejar', 'Zoom out')} disabled={zoomIdx === 0} onPress={() => setZoomIdx((i) => Math.max(i - 1, 0))} />
-          <IconButton icon="add" label={tr('Acercar', 'Zoom in')} disabled={zoomIdx === ZOOM_STEPS.length - 1} onPress={() => setZoomIdx((i) => Math.min(i + 1, ZOOM_STEPS.length - 1))} />
-        </View>
-      ) : null}
+      {!editable && !still && zoom === undefined ? <View style={styles.zoom}><PlanZoom value={zoomIdx} onChange={setZoomIdx} /></View> : null}
+    </View>
+  );
+}
+
+export function PlanZoom({ value, onChange }: { value: number; onChange: (value: number) => void }) {
+  return (
+    <View style={{ flexDirection: 'row' }}>
+      <IconButton icon="remove" label={tr('Alejar', 'Zoom out')} disabled={value === 0} onPress={() => onChange(value - 1)} />
+      <IconButton icon="add" label={tr('Acercar', 'Zoom in')} disabled={value === ZOOM_STEPS.length - 1} onPress={() => onChange(value + 1)} />
     </View>
   );
 }
@@ -484,6 +502,7 @@ const styles = StyleSheet.create({
   zoom: { position: 'absolute', left: space(2), bottom: space(2), flexDirection: 'row', borderRadius: radius.md, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line },
   middle: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', padding: 12 },
   room: { position: 'absolute', overflow: 'hidden', backgroundColor: colors.surface, borderWidth: 2, borderColor: colors.line },
+  roomNames: { position: 'absolute', overflow: 'hidden' },
   roomText: { position: 'absolute', left: 8, right: 8 },
   roomName: { color: colors.text, fontSize: type.f2, fontWeight: '600' },
   roomCount: { color: colors.textDim, fontSize: type.f1 },
