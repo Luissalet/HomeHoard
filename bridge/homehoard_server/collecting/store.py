@@ -5,10 +5,12 @@ and photo. Everything lives in ``data/collections.db``. Each change goes through
 as they were, so any of them can be undone without touching what came later."""
 from __future__ import annotations
 
+import base64
 import contextlib
 import hashlib
 import json
 import re
+import sqlite3
 import threading
 import time
 import uuid
@@ -268,6 +270,54 @@ class Collecting:
                 path.unlink(missing_ok=True)
                 gone += 1
         return gone
+
+    # ------------------------------------------------------------------ backup
+    def backup(self) -> dict[str, list[dict[str, Any]]]:
+        """Every row, to travel inside the backup of the home. Its pictures are asked for by name."""
+        return {} if self.empty else {t: rows for t in TABLES if (rows := self.rows(t, order="id"))}
+
+    def restore(self, tables: Any, photos: Any = None) -> int:
+        """Put a backup back: what is missing returns, and of each row the latest change stays. One entry to undo per collection."""
+        for name, picture in (photos if isinstance(photos, dict) else {}).items():
+            self._restore_photo(str(name), str(picture))
+        given = {t: rows for t in TABLES if (rows := [r for r in (tables if isinstance(tables, dict) else {}).get(t) or [] if isinstance(r, dict)])}
+        if not given:
+            return 0
+        mine: dict[str, list[tuple[str, dict[str, Any]]]] = {}
+        for table, rows in given.items():
+            columns = {c["name"] for c in self.db.query(f"PRAGMA table_info({table})")}
+            for row in rows:
+                clean = {k: v for k, v in row.items() if k in columns and (v is None or isinstance(v, (str, int, float)))}
+                cid = clean.get("id" if table == "collections" else "collection_id")
+                if all(isinstance(x, str) and 0 < len(x) <= 64 for x in (clean.get("id"), cid)):
+                    mine.setdefault(cid, []).append((table, clean))
+        done = 0
+        for cid, rows in mine.items():
+            named = next((r.get("name") for t, r in rows if t == "collections"), "") or (self.row("collections", cid) or {}).get("name")
+            if not named:
+                continue                                        # rows of a collection that is neither here nor in the backup
+            try:
+                with self.change(cid, "restore", name=named) as batch:
+                    for table, row in rows:
+                        here = self.row(table, row["id"])
+                        if here and (here.get("collection_id", cid) != cid or here["updated_at"] >= int(row.get("updated_at") or 0)):
+                            continue
+                        if table == "barcodes" and self.db.one("SELECT 1 FROM barcodes WHERE collection_id=? AND code=? AND id<>?", (cid, row.get("code"), row["id"])):
+                            continue
+                        batch.put(table, {**row, **({"rev": here["rev"]} if here and table == "collections" else {})})
+                    done += len(batch.rows)
+            except (sqlite3.IntegrityError, ValueError, TypeError) as exc:
+                raise Problem("invalid", f"La colección «{named}» de la copia no se puede leer.") from exc
+        return done
+
+    def _restore_photo(self, name: str, picture: str) -> None:
+        """A picture of the backup, only under the name its content gives it."""
+        try:
+            raw = base64.b64decode(picture.partition(",")[2], validate=True)
+        except ValueError:
+            return
+        if PHOTO_NAME.match(name) and len(raw) <= MAX_PHOTO and hashlib.sha256(raw).hexdigest()[:8] == name.rsplit("-", 1)[1][:8] and not (self.photos / name).is_file():
+            write_bytes_atomic(self.photos / name, raw)
 
     # ------------------------------------------------------------------ reading
     def collections(self) -> list[dict[str, Any]]:

@@ -29,7 +29,7 @@ El servidor de HomeHoard (`python bridge/server.py`, solo en loopback, `127.0.0.
 - Vistas de habitación y mueble con contenido anidado. En Ajustes puedes gestionar las etiquetas y consultar las estadísticas del inventario.
 - Etiquetas para cosas, muebles y habitaciones, en papel o en la impresora 3D (ver «Etiquetas»). La app del móvil sigue leyendo las etiquetas QR anteriores sin conexión.
 - Rollos de filamento contados en gramos: lo que queda, dónde está cada uno y en qué se ha ido. Lo que se acaba pasa a la lista de la compra.
-- Copia de seguridad JSON portátil con las fotos incrustadas; las versiones antiguas siguen siendo importables.
+- Copia de seguridad JSON portátil con las fotos incrustadas; las versiones antiguas siguen siendo importables. Hecha desde la web con el ordenador, lleva también lo que solo guarda él: préstamos, mínimos, búsquedas guardadas, etiquetas con código, averías, bobinas, la historia de cada objeto y las colecciones con sus fotos.
 - Primer arranque vacío; la casa de ejemplo solo se carga si la eliges.
 
 **Etiquetas**

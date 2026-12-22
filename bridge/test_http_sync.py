@@ -91,7 +91,7 @@ class ServerHttpTest(unittest.TestCase):
         with Running(self.app) as base:
             port = int(base.rsplit(":", 1)[1])
             for endpoint, size in (
-                ("/api/import", server.MAX_BODY + 1),
+                ("/api/import", server.MAX_SYNC_BODY + 1),
                 ("/api/home/sync", server.MAX_SYNC_BODY + 1),
                 ("/api/kafka/upload", 60_000_001),
             ):
@@ -107,7 +107,7 @@ class ServerHttpTest(unittest.TestCase):
                         conn.close()
 
     def test_oversized_import_delivers_413_after_sending_the_body(self):
-        body = b'{"fixture":"' + b"x" * server.MAX_BODY + b'"}'
+        body = b'{"fixture":"' + b"x" * server.MAX_SYNC_BODY + b'"}'
         with Running(self.app) as base:
             port = int(base.rsplit(":", 1)[1])
             connection = http.client.HTTPConnection("127.0.0.1", port, timeout=30)

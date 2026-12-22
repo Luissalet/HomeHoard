@@ -281,6 +281,8 @@ export interface ExportBundle {
     maintenance_log?: MaintenanceLog[];
     packing_kits?: PackingKit[];
   };
+  /** Las colecciones, que guarda el ordenador: sus filas y las fotos de cada ejemplar (nombre -> data:image/...). */
+  collections?: { tables?: Record<string, unknown[]>; photos?: Record<string, string> };
 }
 
 // Entradas de mutacion

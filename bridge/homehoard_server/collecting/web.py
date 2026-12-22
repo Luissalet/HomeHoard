@@ -57,6 +57,8 @@ def get(app: Any, handler: Any, path: str, raw_query: str, *, phone: bool = Fals
         elif path == API:
             rows = T.call(ctx, "collections", {})["collections"]
             handler._json(200, {"collections": rows, "places": _places(ctx), "phone": _phone(ctx), "full": not phone})
+        elif path == API + "/backup" and not phone:
+            handler._json(200, {"tables": ctx.collecting.backup()})
         elif path.startswith(API + "/photo/"):
             file = ctx.collecting.photo_path(unquote(path.rsplit("/", 1)[1]))
             if file is None:

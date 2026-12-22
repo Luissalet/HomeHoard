@@ -20,7 +20,8 @@ Use `Authorization: Bearer <token>` for `POST /api/agent/call` and `GET /api/fam
 | `GET /api/home/version` | `{version, instance}`, cheap to poll |
 | `POST /api/home/sync` | `{base_version, records, photos}`: merge the web app's changes (the most recent change of each record wins) and return the new state |
 | `POST /api/home/item-patch` | `{id, patch}`: atomically change only submitted item fields on the current computer row; returns `{ok, state}`. Fields: `name`, `description`, `quantity`, `room_id`, `container_id`, `photo_uri`, `favorite`, `tagIds`; null and empty tag lists retain their clearing meaning. Photos use the existing data-image or stored-photo representation. |
-| `POST /api/import` | merge a JSON backup (versions 1–4) by record and preserve existing server photos when the backup omits them |
+| `POST /api/import` | merge a JSON backup (versions 1–4) by record and preserve existing server photos when the backup omits them. `collections: {tables, photos}` puts the collections back, one undoable change for each |
+| `GET /api/collecting/backup` | `{tables}`: every row of the collections, for the backup of the web app. Not served to the phone |
 | `GET /photos/<id>` | an object's photo |
 | `GET /importar` | the import page |
 | `GET /api/settings`, `POST /api/settings` | `kafka_mirror`, `wall_height_cm`, `infer_doors`, `ha_url`, `ha_token`, `ha_notify`. The Home Assistant token is never returned: it comes back empty with `ha_token_set` |

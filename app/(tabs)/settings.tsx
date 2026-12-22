@@ -68,8 +68,9 @@ export default function AjustesScreen() {
 
   async function doExport() {
     try {
-      const filename = await exportBackup(data);
-      toast(tr(`Copia guardada: ${filename}`, `Copy saved: ${filename}`));
+      const { filename, whole } = await exportBackup(data);
+      toast(whole ? tr(`Copia guardada: ${filename}`, `Copy saved: ${filename}`)
+        : tr(`Copia guardada sin lo que solo guarda el ordenador (préstamos, colecciones…): ${filename}`, `Copy saved without what only the computer keeps (loans, collections…): ${filename}`));
     } catch (e) {
       toast(tr('No se pudo exportar la copia', 'The copy could not be exported'));
     }
@@ -93,9 +94,12 @@ export default function AjustesScreen() {
     }
     try {
       await data.importAll(bundle);
+      const sent = getServerSync();
+      const whole = sent ? await sent.restoreKept(bundle) : !bundle.collections;
       refresh();
       const n = bundle.data.items.filter((i) => i.deleted_at == null).length;
       toast(connected ? tr(`Copia combinada con la casa del ordenador: ${things(n)}`, `Copy merged with the home on the computer: ${things(n)}`) : tr(`Inventario restaurado: ${things(n)}`, `Inventory restored: ${things(n)}`));
+      if (!whole) toast(tr('Los préstamos, las colecciones y lo demás que guarda el ordenador no se han importado', 'Loans, collections and the rest the computer keeps were not imported'));
     } catch (error) {
       await discardRestoredPhotos(bundle);
       toast(error instanceof Error && error.message.includes('espacio disponible')

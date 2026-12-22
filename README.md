@@ -29,7 +29,7 @@ The HomeHoard server (`python bridge/server.py`, loopback only, `127.0.0.1:5196`
 - Room and furniture views with nested contents. Manage tags and view inventory statistics in Settings.
 - Labels for items, furniture and rooms, on paper or from the 3D printer (see “Labels”). The phone app still reads earlier QR labels offline.
 - Filament spools counted in grams: what is left, where each one is and what each print used. What runs out goes to the shopping list.
-- Portable JSON backup with embedded photos; older backup versions remain importable.
+- Portable JSON backup with embedded photos; older backup versions remain importable. Made from the web app next to the computer, it also carries what only the computer keeps: loans, reorder levels, saved searches, labels, faults, spools, the history of each object and the collections with their photos.
 - An empty first launch; a sample home loads only when you select it.
 
 **Labels**

@@ -35,7 +35,7 @@ from .gestures import Gestures
 from .collecting import web as CW
 from .collecting.market import Lookout
 from .photo_look import Looks
-from .collecting.store import Collecting
+from .collecting.store import Collecting, Problem
 from .hoard_link import family, fam_open, fam_refs
 from .hoard_link.atomic import write_text_atomic
 from .hoard_link.guard import _dock_origins, _url_origin
@@ -400,6 +400,12 @@ def make_handler(app: App, *, phone_only: bool = False) -> type[BaseHTTPRequestH
             except ValueError as exc:
                 raise T.ToolError("invalid", "El cuerpo no es JSON válido.") from exc
 
+        def _restore_collections(self, kept: dict[str, Any]) -> int:
+            try:
+                return app.ctx.collecting.restore(kept.get("tables"), kept.get("photos"))
+            except Problem as exc:
+                raise T.ToolError(exc.code, exc.message, exc.hint) from exc
+
         def _discard_rejected_body(self, length: int) -> None:
             # End the response before draining so the client can read the error while still sending.
             deadline = time.monotonic() + BODY_DISCARD_TIMEOUT
@@ -666,7 +672,11 @@ def make_handler(app: App, *, phone_only: bool = False) -> type[BaseHTTPRequestH
                 elif path == FR.OPEN_PATH:
                     self._json(*FR.handle_post(path, self._body(FR.MAX_OPEN_BODY)))
                 elif path == "/api/import":
-                    self._json(200, inventory.save(self._body()))
+                    body = self._body(MAX_SYNC_BODY)
+                    done, kept = inventory.save(body), body.get("collections")
+                    if isinstance(kept, dict):
+                        done["applied"] = done.get("applied", 0) + self._restore_collections(kept)
+                    self._json(200, done)
                 elif path == "/api/agent/call":
                     self._agent_call()
                 elif path == "/api/ui/call":

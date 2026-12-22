@@ -66,6 +66,66 @@ class Case(unittest.TestCase):
         return self.call("collection_import", name="Estampas del monte", text=CS.csv_text())
 
 
+class Backup(Case):
+    """The backup of the home carries what only the computer keeps, and puts it back."""
+
+    def ask(self, url, body=None):
+        req = urllib.request.Request(url, data=json.dumps(body).encode() if body is not None else None, headers={"Content-Type": "application/json"})
+        with urllib.request.urlopen(req) as answer:
+            return json.load(answer)
+
+    def bundle(self, base):
+        home, kept = self.ask(base + "/api/home")["tables"], self.ask(base + "/api/collecting/backup")["tables"]
+        photos = {c["photo"]: "data:image/png;base64," + base64.b64encode(self.app.ctx.collecting.photo_path(c["photo"]).read_bytes()).decode()
+                  for c in kept["copies"] if c["photo"]}
+        return {"format": "homehoard-export", "version": 3, "exported_at": 1, "data": home, "collections": {"tables": kept, "photos": photos}}
+
+    def test_a_backup_put_back_in_an_empty_home_is_the_same(self):
+        self.load()
+        store = self.app.ctx.collecting
+        copy = store.rows("copies")[0]
+        with store.change(copy["collection_id"], "edit_copy") as batch:
+            batch.put("copies", {"id": copy["id"], "photo": store.save_photo(copy["id"], PIXEL), "note": "Firmada"})
+        self.app.store.merge({"item_loans": [{"id": "l1", "item_id": "torch", "to": "Zoë", "updated_at": 5, "deleted_at": None}]})
+        with Running(self.app) as base:
+            saved = json.loads(json.dumps(self.bundle(base)))
+        with tempdir() as other:
+            app, _, _, _ = make_app(other)
+            self.addCleanup(app.ctx.collecting.close)
+            with Running(app) as base:
+                self.assertEqual(self.ask(base + "/api/collecting/backup"), {"tables": {}})
+                self.assertGreater(self.ask(base + "/api/import", saved)["applied"], 1200)
+                again = self.ask(base + "/api/import", saved)
+            there, plain = app.ctx.collecting, lambda st, t: [{k: v for k, v in r.items() if k not in ("updated_at", "rev")} for r in st.rows(t, order="id")]
+            for table in saved["collections"]["tables"]:
+                self.assertEqual(plain(there, table), plain(store, table), table)
+            self.assertEqual(there.photo_path(there.row("copies", copy["id"])["photo"]).read_bytes(), PIXEL)
+            self.assertEqual(app.store.get("item_loans", "l1")["to"], "Zoë")
+            self.assertEqual(again["applied"], 0)
+            self.assertEqual([j["what"] for j in there.journal(copy["collection_id"])], ["restore"])
+            there.undo(copy["collection_id"])
+            self.assertEqual(there.backup(), {})
+            there.close()
+
+    def test_a_backup_never_undoes_what_changed_later_nor_takes_what_it_should_not(self):
+        self.load()
+        store = self.app.ctx.collecting
+        saved = json.loads(json.dumps(store.backup()))
+        kept, lost = store.rows("copies")[:2]
+        cid = kept["collection_id"]
+        self.clock.advance(60)
+        with store.change(cid, "edit_copy") as batch:
+            batch.put("copies", {"id": kept["id"], "note": "Escrita después"})
+            batch.drop("copies", lost["id"])
+        saved["copies"] += [{"id": "x", "collection_id": "nobody", "piece_id": "p"}, "not a row", {"id": 7}]
+        saved["pieces"][0]["name); DROP TABLE copies; --"] = "x"
+        self.assertEqual(store.restore(saved, {"../../out.png": "data:image/png;base64,aa==", "aaaa-00000000.png": "data:image/png;base64,aGk="}), 1)
+        self.assertEqual(store.row("copies", kept["id"])["note"], "Escrita después")
+        self.assertEqual(store.row("copies", lost["id"])["piece_id"], lost["piece_id"])
+        self.assertIsNone(store.row("copies", "x"))
+        self.assertFalse(store.photos.exists() and any(store.photos.iterdir()))
+
+
 class Lists(Case):
     def test_twelve_hundred_pieces_in_fourteen_series_and_again(self):
         got = self.load()

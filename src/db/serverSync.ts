@@ -4,8 +4,8 @@
 // - Cada cambio local se envía a /api/home/sync al poco (agrupado), con reintentos si el ordenador no responde.
 // - Mientras la página está visible pregunta /api/home/version cada pocos segundos para ver los cambios de Faustus.
 // Sin dependencias de React ni de Expo: se prueba en Node con fetch y almacenamiento simulados.
-import { mergeInto, recordKey, TABLES, type AnyRecord, type TableName, type Tables } from './records';
-import type { UpdateItemInput } from './types';
+import { LEGACY_TABLES, mergeInto, recordKey, TABLES, type AnyRecord, type TableName, type Tables } from './records';
+import type { ExportBundle, UpdateItemInput } from './types';
 
 export const SERVER_URL = 'http://127.0.0.1:5196';
 const META_KEY = 'homehoard.sync.v1';
@@ -56,6 +56,13 @@ interface ServerState {
   version: number;
   tables: Partial<Record<TableName, AnyRecord[]>>;
 }
+
+type Rows = Record<string, unknown[]>;
+const ours = new Set<string>(TABLES);
+/** Las tablas de una copia que solo guarda el ordenador: préstamos, mínimos, averías, bobinas, códigos… */
+const onlyTheirs = (tables: object | undefined): Rows =>
+  Object.fromEntries(Object.entries(tables ?? {}).filter(([name, rows]) => !ours.has(name) && Array.isArray(rows) && rows.length)) as Rows;
+const PHOTOS_AT_ONCE = 20_000_000;
 
 let current: ServerSync | null = null;
 export const getServerSync = (): ServerSync | null => current;
@@ -344,6 +351,43 @@ export class ServerSync {
     } catch {
       this.set({ mode: 'offline', pending: dirty.length, error: 'sin conexión con el ordenador' });
       this.scheduleRetry();
+      return false;
+    }
+  }
+
+  /** Lo que solo guarda el ordenador, para que viaje en la copia de seguridad. */
+  async kept(): Promise<{ data: Rows; collections: Rows }> {
+    const state = (await this.request('/api/home', undefined, 60000)) as ServerState;
+    const album = (await this.request('/api/collecting/backup', undefined, 60000)) as { tables: Rows };
+    return { data: onlyTheirs(state.tables), collections: album.tables };
+  }
+
+  /** Devuelve al ordenador lo que solo guarda él. Dice si no se ha quedado nada de la copia por el camino. */
+  async restoreKept(bundle: ExportBundle): Promise<boolean> {
+    const data = onlyTheirs(bundle.data);
+    const { tables = {}, photos = {} } = bundle.collections ?? {};
+    if (!Object.keys(data).length && !Object.keys(tables).length) return true;
+    if (!this.active) return false;
+    const send = (rest: object, collections: object) => this.request('/api/import', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ format: bundle.format, version: 3, exported_at: bundle.exported_at, data: { ...Object.fromEntries(LEGACY_TABLES.map((t) => [t, []])), ...rest }, collections }),
+    }, 120000);
+    try {
+      let some: Record<string, string> = {}, size = 0;
+      for (const [name, picture] of Object.entries(photos)) {
+        if (size && size + picture.length > PHOTOS_AT_ONCE) {
+          await send({}, { photos: some });
+          some = {};
+          size = 0;
+        }
+        some[name] = picture;
+        size += picture.length;
+      }
+      if (size) await send({}, { photos: some });
+      await send(data, { tables });
+      return true;
+    } catch {
       return false;
     }
   }

@@ -35,8 +35,23 @@ async function photoAsDataUrl(uri: string): Promise<string> {
   return `data:image/${mime};base64,${base64}`;
 }
 
-async function makePortable(data: DataSource): Promise<ExportBundle> {
-  const bundle = await data.exportAll();
+/** La copia con lo que solo guarda el ordenador; `whole` es false si el ordenador no contesta y eso falta. */
+async function withKept(bundle: ExportBundle): Promise<{ bundle: ExportBundle; whole: boolean }> {
+  const sync = getServerSync();
+  if (!sync?.active) return { bundle, whole: true };
+  try {
+    const { data, collections } = await sync.kept();
+    const photos: Record<string, string> = {};
+    for (const { photo } of (collections.copies ?? []) as { photo?: string }[]) {
+      if (photo && !photos[photo]) photos[photo] = await photoAsDataUrl(sync.url(`/api/collecting/photo/${photo}`)).catch(() => '');
+    }
+    return { bundle: { ...bundle, data: { ...bundle.data, ...data }, collections: { tables: collections, photos } }, whole: Object.values(photos).every(Boolean) };
+  } catch {
+    return { bundle, whole: false };
+  }
+}
+
+async function makePortable(bundle: ExportBundle): Promise<ExportBundle> {
   const photos: Record<string, string> = {};
   const items = bundle.data.items.map((item) => ({ ...item }));
   for (const item of items) {
@@ -98,8 +113,9 @@ function stamp(): string {
 }
 
 /** Exporta todo a un JSON y lo descarga (web) o lo comparte (nativo). */
-export async function exportBackup(data: DataSource): Promise<string> {
-  const bundle = await makePortable(data);
+export async function exportBackup(data: DataSource): Promise<{ filename: string; whole: boolean }> {
+  const { bundle: all, whole } = await withKept(await data.exportAll());
+  const bundle = await makePortable(all);
   const json = JSON.stringify(bundle, null, 2);
   const filename = `homehoard-${stamp()}.json`;
 
@@ -115,7 +131,7 @@ export async function exportBackup(data: DataSource): Promise<string> {
     a.click();
     // eslint-disable-next-line no-undef
     URL.revokeObjectURL(url);
-    return filename;
+    return { filename, whole };
   }
 
   const uri = `${FileSystem.cacheDirectory}${filename}`;
@@ -123,7 +139,7 @@ export async function exportBackup(data: DataSource): Promise<string> {
   if (await Sharing.isAvailableAsync()) {
     await Sharing.shareAsync(uri, { mimeType: 'application/json', dialogTitle: tr('Copia de HomeHoard', 'HomeHoard backup') });
   }
-  return filename;
+  return { filename, whole };
 }
 
 /**

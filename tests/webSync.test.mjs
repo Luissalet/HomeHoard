@@ -240,6 +240,39 @@ test('old stores migrate: favorites, tag links with ids and dates, new tables; e
   assert.equal(tables.maintenance_tasks[0].id, task.id);
 });
 
+test('a backup asks the computer for what only it keeps, and gives it back', async () => {
+  const server = fakeServer(), sent = [], home = server.fetch;
+  const album = { collections: [{ id: 'c', name: 'Estampas' }], copies: [{ id: 'e', photo: 'aaaa-11111111.png' }] };
+  server.tables.item_loans = [{ id: 'l', item_id: 'i', updated_at: 5, deleted_at: null }];
+  server.tables.faults = [];
+  server.fetch = async (url, init) => {
+    if (server.down) throw new TypeError('connection refused');
+    const reply = (body) => ({ ok: true, status: 200, json: async () => body });
+    if (url.endsWith('/api/collecting/backup')) return reply({ tables: album });
+    if (url.endsWith('/api/import')) { sent.push(JSON.parse(init.body)); return reply({ applied: 1 }); }
+    return home(url, init);
+  };
+  const { source } = browser(server);
+  await source.ready();
+  const { data, collections } = await source.sync.kept();
+  assert.deepEqual(data, { item_loans: server.tables.item_loans });
+  assert.deepEqual(collections, album);
+
+  const bundle = await source.exportAll();
+  assert.equal(await source.sync.restoreKept(bundle), true);
+  assert.equal(sent.length, 0);                                     // nothing of the computer's in this one
+  const big = 'data:image/png;base64,' + 'A'.repeat(15_000_000);
+  const whole = { ...bundle, data: { ...bundle.data, ...data }, collections: { tables: collections, photos: { one: big, two: big } } };
+  assert.equal(await source.sync.restoreKept(whole), true);
+  assert.deepEqual(sent.map((b) => Object.keys(b.collections.photos ?? {})), [['one'], ['two'], []]);
+  assert.deepEqual(sent[2].data, { ...Object.fromEntries(R.LEGACY_TABLES.map((t) => [t, []])), item_loans: server.tables.item_loans });
+  assert.deepEqual(sent[2].collections.tables, album);
+
+  server.down = true;
+  await assert.rejects(source.sync.kept());
+  assert.equal(await source.sync.restoreKept(whole), false);
+});
+
 test('version 1 and 2 bundles still import, links take their object time', () => {
   for (const version of [1, 2]) {
     const bundle = { format: 'homehoard-export', version, exported_at: 100, data: {
