@@ -36,7 +36,7 @@ El servidor de HomeHoard (`python bridge/server.py`, solo en loopback, `127.0.0.
 
 - Cada cosa, mueble o habitación puede llevar una etiqueta con un código corto que no cambia aunque la cosa cambie de nombre o de sitio. Al leerla con la cámara del móvil se abre su página (`/t/<código>`).
 - La página de una cosa enseña la foto, dónde está, el mantenimiento con su botón **Hecho**, la garantía y lo que queda, el manual por la página guardada o por la que habla de lo que toca, la factura y los demás papeles, las piezas para imprimir y el historial.
-- **Se ha roto** abre una avería. Desde ella se imprime la pieza vinculada en Vulcan con los ajustes de la última vez, se busca otra en su biblioteca, se pide a la lista de la compra o se cierra con lo que se hizo.
+- **Se ha roto** abre una avería. Desde ella se imprime la pieza vinculada en Vulcan con los ajustes de la última vez, se busca otra en su biblioteca, se diseña una nueva diciendo qué es o con una foto junto a una moneda, se pide a la lista de la compra o se cierra con lo que se hizo.
 - La página de un cajón, una caja o una habitación enseña lo que hay dentro. **Meter aquí** y **Sacar** mueven las cosas según se van leyendo, y cada movimiento se puede deshacer.
 - Las etiquetas sin estrenar se imprimen y se pegan primero. Al leer una, el móvil pregunta qué es y puede hacerle la foto.
 - **Hacer etiquetas** (`/etiquetas`) prepara un PDF para hojas de pegatinas de 8 a 189 por página, rollos u otras medidas, empezando en el hueco que quede libre, y muestra la hoja antes de imprimirla. También pide a Vulcan etiquetas 3D en relieve, a dos colores o hundidas, con agujero o hueco para adhesivo, varias por placa.

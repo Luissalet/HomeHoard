@@ -492,7 +492,7 @@ def make_handler(app: App, *, phone_only: bool = False) -> type[BaseHTTPRequestH
                 name = str(body.get("tool") or "") if isinstance(body, dict) else ""
                 if name not in LB.PHONE_TOOLS:
                     raise T.ToolError("invalid", "Eso no se hace desde el móvil.")
-                self._json(200, T.call(app.ctx, name, body.get("arguments")))
+                self._json(200, T.call(app.ctx, name, LB.phone_arguments(body.get("arguments"))))
             elif path == "/api/t/new":
                 self._json(200, LB.new_thing(app.ctx, self._body(MAX_SYNC_BODY)))
             elif path == "/api/t/photo":

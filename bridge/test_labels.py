@@ -54,6 +54,11 @@ class Vulcan:
                                                  for i, label in self.links.items()]},
             "made_for_link": lambda: self.links.pop(args["id"], None) and {} or {} if args["remove"] else self.links.update({args["id"]: args["label"]}) or {},
             "models_search": lambda: {"hits": [{"id": 7, "name": "pestillo", "bbox": [10, 20, 5], "format": "stl"}]},
+            "heron_piece_from_text": lambda: {"found": "tapa" in args["text"], "piece": {"id": "abc123abc123", "uri": "hoard://vulcan/piece/abc123abc123", "title": "Tapa"},
+                                              "questions": [{"id": "tabs", "es": "¿Cuántas pestañas?", "en": "How many tabs?", "params": ["tabs"], "fields": [{"name": "tabs", "kind": "count"}]}]},
+            "heron_piece_from_photo": lambda: {"piece": {"id": "f00f00f00f00", "uri": "hoard://vulcan/piece/f00f00f00f00", "title": args["title"], "questions": []}},
+            "heron_piece_set": lambda: {"piece": {"id": args["id"], "uri": f"hoard://vulcan/piece/{args['id']}", "title": "Tapa", "questions": []}},
+            "heron_piece_finish": lambda: {"library": {"id": 21, "size_mm": [62, 48, 4], "grams": 9.6, "minutes": 24}},
             "print_again": lambda: {"name": "pestillo", "recipe_text": "PETG · 0,2 mm", "opened": True, "dry_run": args["dry_run"]},
         }[tool]()
         return {"ok": True, "status": 200, "result": result}
@@ -180,6 +185,26 @@ class LabelTest(unittest.TestCase):
         history = [h["what"] for h in self.call("home_label_read", code=self.code("washer"))["history"]]
         self.assertTrue({"fault", "printed", "fixed"} <= set(history))
         self.assertEqual([t for t, _ in self.events if "fault" in t], ["homehoard.fault.opened", "homehoard.fault.fixed"])
+
+    def test_the_part_that_broke_is_drawn_and_stays_linked(self):
+        fault = self.call("home_faults", action="open", item="washer", title="Tapa del filtro rota")["fault"]
+        made = self.call("home_item_parts", action="design", item="washer", text="tapa de 62 x 48 mm", fault=fault["id"])
+        self.assertEqual((made["ok"], made["part"]["ref"], made["part"]["grams"], made["questions"][0]["id"]), (True, "hoard://vulcan/model/21", 9.6, "tabs"))
+        asked = next(a for _, t, a in self.vulcan.calls if t == "heron_piece_from_text")
+        self.assertTrue(asked["origin"].startswith("hoard://homehoard/item/") and asked["origin_title"])
+        self.call("home_item_parts", action="design", item="washer", piece=made["piece"]["id"], params={"tabs": 2}, fault=fault["id"])
+        now = self.call("home_faults", item="washer")["faults"][0]
+        self.assertEqual([s["what"] for s in now["steps"]], ["designed"])                       # answering is not another part
+        self.assertEqual(now["part_ref"], "hoard://vulcan/model/21")
+        self.assertEqual(self.call("home_item_parts", action="design", item="washer", text="algo raro")["reason"], "no_recipe")
+
+    def test_a_photo_from_the_phone_reaches_vulcan_as_a_file(self):
+        pixel = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+        self.call("home_item_parts", action="design", item="washer", photo=pixel, broken=True, thick=3)
+        sent = next(a for _, t, a in self.vulcan.calls if t == "heron_piece_from_photo")
+        self.assertTrue(Path(sent["path"]).read_bytes().startswith(b"\x89PNG") and sent["complete"] == "auto" and sent["thick"] == 3)
+        with self.assertRaises(T.ToolError):
+            LB.phone_arguments({"action": "design", "photo": "/etc/hostname"})
 
     def test_vulcan_closed_is_said_and_nothing_is_lost(self):
         self.vulcan.down = True

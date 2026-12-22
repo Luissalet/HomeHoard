@@ -8,6 +8,7 @@ Everything here works on the store; papers come from Kafka and printable parts f
 of their own so that the page is on screen before they answer."""
 from __future__ import annotations
 
+import base64
 import hashlib
 import re
 import uuid
@@ -479,6 +480,61 @@ def _link_part(ctx: T.Ctx, item: dict[str, Any], ref: str, label: str, note: str
         return ctx.store.put("item_parts", {**row, "deleted_at": None, "label": label or (old or {}).get("label") or "", "note": note or (old or {}).get("note") or ""})
 
 
+def _picture(ctx: T.Ctx, given: str) -> Path:
+    """The photo of a part, as a file another app of this computer can open: the one named, or the one the phone sends."""
+    if not given.startswith("data:image/"):
+        path = Path(given).expanduser()
+        if not path.is_absolute() or not path.is_file():
+            raise T.ToolError("invalid", "photo es la ruta completa de una foto de este ordenador.")
+        return path
+    head, _, body = given.partition(",")
+    kind = {"data:image/jpeg;base64": "jpg", "data:image/png;base64": "png", "data:image/webp;base64": "webp"}.get(head)
+    if kind is None:
+        raise T.ToolError("invalid", "Foto no válida: solo JPEG, PNG o WebP.")
+    folder = ctx.store.paths.photos.parent / "parts"
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / f"{uuid.uuid4().hex}.{kind}"
+    write_bytes_atomic(path, base64.b64decode(body))
+    return path
+
+
+def _design(ctx: T.Ctx, item: dict[str, Any], a: dict[str, Any]) -> dict[str, Any]:
+    """A part that does not exist yet: Vulcan draws it from what is said or from a photo, and it stays linked to the thing."""
+    uri, fault_id = address("item", item["id"]), T._arg(a, "fault", str, "")
+    text, photo, piece_id = T._arg(a, "text", str, "").strip(), T._arg(a, "photo", str, ""), T._arg(a, "piece", str, "")
+    named = T._arg(a, "label", str, "")[:120] or (_fault(ctx, fault_id)["title"] if fault_id else "")
+    thick = T._arg(a, "thick", float, None)
+    source = {"origin": uri, "origin_title": item["name"]}
+    if piece_id:                                                             # the answers to what it asked
+        made = _vulcan(ctx, "heron_piece_set", {"id": piece_id, "params": T._arg(a, "params", dict, {})}, timeout=120)
+    elif photo:
+        made = _vulcan(ctx, "heron_piece_from_photo", {"path": str(_picture(ctx, photo)), "title": named or item["name"], "complete": "auto" if T._arg(a, "broken", bool, False) else "no",
+                                                       "reference": T._arg(a, "reference", str, "auto") or "auto",
+                                                       **({"thick": thick} if thick else {}), **source}, timeout=150)
+    elif text:
+        made = _vulcan(ctx, "heron_piece_from_text", {"text": text, **source}, timeout=200)
+    else:
+        raise T.ToolError("invalid", "Di qué pieza hace falta (text) o da una foto suya junto a una moneda (photo).")
+    if not made["ok"]:
+        reason = "not_measured" if made["reason"] == "error" and photo else made["reason"]
+        return {**{k: made[k] for k in ("ok", "message", "detail")}, "reason": reason}
+    if not made.get("found", True):
+        return {"ok": False, "reason": "no_recipe", "message": "Vulcan no sabe qué pieza es: dilo con otras palabras o hazle una foto."}
+    piece = made["piece"]
+    out = {"ok": True, "piece": {"id": piece["id"], "uri": piece["uri"], "title": piece["title"]}, "questions": made.get("questions") or piece.get("questions") or [],
+           **({"reference": made["seen"].get("reference")} if isinstance(made.get("seen"), dict) and made["seen"].get("reference") else {})}
+    kept = _vulcan(ctx, "heron_piece_finish", {"id": piece["id"], "library": True}, timeout=200)
+    if not kept["ok"]:                                                       # drawn, but its library is off: it waits in Vulcan
+        return {**out, "part": None, "reason": kept["reason"], "message": kept["message"]}
+    model = kept["library"]
+    ref = f"hoard://vulcan/model/{model['id']}"
+    row = _link_part(ctx, item, ref, piece["title"])
+    out["part"] = {**_part_out(row), **{k: model.get(k) for k in ("size_mm", "grams", "minutes")}}
+    if fault_id and not piece_id:
+        _fault_step(ctx, fault_id, "designed", piece["title"], ref=ref, part_ref=ref, part_name=piece["title"])
+    return out
+
+
 def t_item_parts(ctx: T.Ctx, a: dict[str, Any]) -> dict[str, Any]:
     action = T._arg(a, "action", str, "list") or "list"
     item = T._resolve_item(ctx, T._arg(a, "item", str, required=True))
@@ -501,6 +557,8 @@ def t_item_parts(ctx: T.Ctx, a: dict[str, Any]) -> dict[str, Any]:
             return {**{k: found[k] for k in ("ok", "reason", "message")}, "query": query, "models": []}
         return {"ok": True, "query": query, "models": [{"ref": f"hoard://vulcan/model/{h['id']}", "name": h.get("name"), "size_mm": h.get("bbox"),
                                                        "format": h.get("format")} for h in found.get("hits") or [] if h.get("id")]}
+    if action == "design":
+        return _design(ctx, item, a)
     ref = T._arg(a, "part", str, required=True)
     if ref.isdigit():
         ref = f"hoard://vulcan/model/{ref}"
@@ -541,7 +599,7 @@ def t_item_parts(ctx: T.Ctx, a: dict[str, Any]) -> dict[str, Any]:
             if fault_id:
                 _fault_step(ctx, fault_id, "printed", name, ref=ref, state="waiting", part_ref=ref, part_name=name)
         return sent
-    raise T.ToolError("invalid", "action: list, search, link, unlink o print.")
+    raise T.ToolError("invalid", "action: list, search, design, link, unlink o print.")
 
 
 # ====================================================================== reading one after another
@@ -720,6 +778,13 @@ def t_phone_access(ctx: T.Ctx, a: dict[str, Any]) -> dict[str, Any]:
     return ctx.phone.status(fresh=T._arg(a, "refresh", bool, False))
 
 
+def phone_arguments(arguments: Any) -> Any:
+    """What a phone asks for: it sends its photos, it does not name files of this computer."""
+    if isinstance(arguments, dict) and arguments.get("photo") and not str(arguments["photo"]).startswith("data:image/"):
+        raise T.ToolError("invalid", "Se espera la foto, no una ruta.")
+    return arguments
+
+
 PHONE_TOOLS = frozenset({"home_label_read", "home_labels", "home_scan_move", "home_faults", "home_item_parts", "home_manual_pages", "maintenance_done",
                          "maintenance_undo", "home_move_item", "home_add_item", "home_find_item", "home_list_location", "home_update_item"})
 
@@ -833,12 +898,17 @@ LABEL_TOOLS: list[T.Tool] = [
            _o({"action": _S("Operation", enum=["list", "open", "update", "order", "fix", "reopen"]), "item": T.ITEM, "fault": _S("Fault id."), "title": _S("What broke, in a few words."),
                "note": _S("Details."), "part": _S("Part to order; the title when empty."), "quantity": _I("How many to order.", minimum=1), "resolution": _S("How it was fixed."),
                "closed": _B("List also the fixed ones.")}), False, t_faults),
-    T.Tool("home_item_parts", _d("Vulcan's printable parts of a thing: find, link, print again. Piezas imprimibles.",
-                                 "list shows the parts made for the thing with their last print settings; search looks in Vulcan's library (the make and model by default); link "
+    T.Tool("home_item_parts", _d("Vulcan's printable parts of a thing: find, design, link, print again. Piezas imprimibles.",
+                                 "list shows the parts made for the thing with their last print settings; search looks in Vulcan's library (the make and model by default); design draws a new one from text or from a photo next to a coin, "
+                                 "links it and returns what is still to be asked (answer with piece and params); link "
                                  "and unlink keep both apps in step; print opens the part in the slicer with the settings of the last time.",
-                                 "imprimir la pieza que se ha roto, repuesto en 3D, vincular modelo, volver a imprimir"),
-           _o({"action": _S("Operation", enum=["list", "search", "link", "unlink", "print"]), "item": T.ITEM, "part": _S("hoard://vulcan/model/<id>, or its number."),
-               "query": _S("Words to look for."), "label": _S("What the part is, e.g. «pestillo del depósito»."), "note": _S("Note."), "copies": _I("Copies to print.", minimum=1, maximum=100),
+                                 "imprimir la pieza que se ha roto, repuesto en 3D, hacer la pieza que falta, vincular modelo, volver a imprimir"),
+           _o({"action": _S("Operation", enum=["list", "search", "design", "link", "unlink", "print"]), "item": T.ITEM, "part": _S("hoard://vulcan/model/<id>, or its number."),
+               "query": _S("Words to look for."), "text": _S("design: the part and its measures, e.g. «tapa de 62 x 48 mm con pestaña»."), "photo": _S("design: absolute path of a photo with a coin, a card or an A4 sheet beside the part."),
+               "broken": {"type": "boolean", "description": "design: a side is missing; copy it from the good one."}, "reference": _S("design: what lies next to the part in the photo; auto tells a euro coin from a card.", enum=["auto", "coin_2eur", "coin_1eur", "coin_50c", "coin_20c", "coin_10c", "coin_5c", "card", "a4"]),
+               "thick": {"type": "number", "description": "design: thickness in mm, which a photo cannot tell."},
+               "piece": _S("design: id of a part already drawn, to answer its questions."), "params": {"type": "object", "description": "design: answers by the names in questions."},
+               "label": _S("What the part is, e.g. «pestillo del depósito»."), "note": _S("Note."), "copies": _I("Copies to print.", minimum=1, maximum=100),
                "fault": _S("Fault it is printed for."), "limit": _I("Search results.", minimum=1, maximum=50), "thumbs": _B("Include small pictures in list."),
                "dry_run": _B("Prepare the print without opening the slicer."), "tell": _B("Also tell Vulcan (default true).")}, ("item",)), False, t_item_parts),
     T.Tool("home_manual_pages", _d("The useful pages of a thing's manual: find, mark, list. Páginas útiles del manual.",

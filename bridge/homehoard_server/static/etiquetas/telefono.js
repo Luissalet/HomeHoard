@@ -86,7 +86,7 @@ function taskRow(t) {
   return `<li class="row ${late ? 'late' : ''}" data-task="${t.id}"><div><strong>${esc(t.title)}</strong><span>${when}</span>${t.last_done ? `<span>${L.lastDone(day(t.last_done))}</span>` : ''}</div>${button('done', L.done, 'check', late ? 'primary' : '', `data-id="${t.id}"`)}</li>`;
 }
 function partRow(p, fault = '') {
-  const meta = [p.recipe_text, p.size_mm ? p.size_mm.map((v) => num(Math.round(v * 10) / 10)).join(' × ') + ' mm' : '', p.last_print ? L.printedOn(day(p.last_print)) : ''].filter(Boolean).map((x) => `<span>${esc(x)}</span>`).join('');
+  const meta = [p.recipe_text, p.grams ? `${num(Math.round(p.grams))} g` : '', p.size_mm ? p.size_mm.map((v) => num(Math.round(v * 10) / 10)).join(' × ') + ' mm' : '', p.last_print ? L.printedOn(day(p.last_print)) : ''].filter(Boolean).map((x) => `<span>${esc(x)}</span>`).join('');
   return `<li class="row part">${p.thumb ? `<img src="${p.thumb}" alt="" loading="lazy">` : `<span class="noimg">${icon('cube')}</span>`}<div><strong>${esc(p.label || p.name || L.part)}</strong>${meta}</div>${button('print', L.print, 'print', fault ? 'primary' : '', `data-ref="${esc(p.ref)}" data-name="${esc(p.label || p.name || '')}" data-fault="${fault}"`)}</li>`;
 }
 function faultCard(f) {
@@ -132,7 +132,7 @@ async function loadLater(v) {
   api(`/api/t/${v.code}/parts`).then((p) => {
     if (!still()) return;
     v.parts = p.parts;
-    document.getElementById('parts-body').innerHTML = (p.parts.length ? `<ul class="list">${p.parts.map((x) => partRow(x)).join('')}</ul>` : `<p class="muted">${p.ok ? L.noParts : L.vulcanDown}</p>`) + (p.ok ? button('parts', p.parts.length ? L.addPart : L.searchParts, 'search') : button('retry', L.retry));
+    document.getElementById('parts-body').innerHTML = (p.parts.length ? `<ul class="list">${p.parts.map((x) => partRow(x)).join('')}</ul>` : `<p class="muted">${p.ok ? L.noParts : p.reason === 'library_off' ? L.vulcanOff : L.vulcanDown}</p>`) + (p.ok ? button('parts', p.parts.length ? L.addPart : L.searchParts, 'search') : button('retry', L.retry));
   }).catch(() => { if (still()) document.getElementById('parts-body').innerHTML = `<p class="muted">${L.vulcanDown}</p>`; });
 }
 
@@ -262,8 +262,32 @@ async function repairSheet(fault) {
   const f = seen.faults.find((x) => x.id === fault);
   openSheet(f ? f.title : L.searchParts, `<div id="repair"><p class="muted">${L.loading}</p></div>`);
   const mine = seen.parts.length ? `<ul class="list">${seen.parts.map((p) => partRow(p, fault || 'none')).join('')}</ul>` : '';
-  document.getElementById('repair').innerHTML = `${mine}<h3>${L.inVulcan}</h3><form data-form="parts" class="find" data-fault="${fault || ''}"><input type="search" name="q" value="${esc(f && !seen.parts.length ? f.title : [seen.card.brand, seen.card.model].filter(Boolean).join(' ') || seen.name)}" aria-label="${L.search}"><button type="submit" aria-label="${L.search}">${icon('search')}</button></form><div id="part-hits"></div>`;
-  if (!seen.parts.length) sheet.querySelector('form').requestSubmit();
+  document.getElementById('repair').innerHTML = `${mine}<div id="made">${makeForm(fault)}</div><h3>${L.inVulcan}</h3><form data-form="parts" class="find" data-fault="${fault || ''}"><input type="search" name="q" value="${esc(f && !seen.parts.length ? f.title : [seen.card.brand, seen.card.model].filter(Boolean).join(' ') || seen.name)}" aria-label="${L.search}"><button type="submit" aria-label="${L.search}">${icon('search')}</button></form><div id="part-hits"></div>`;
+  if (!seen.parts.length) sheet.querySelector('form[data-form=parts]').requestSubmit();
+}
+// ---- una pieza que todavía no existe: Vulcan la dibuja con lo que se le dice o con una foto
+let shot = '';
+const makeForm = (fault) => `<h3>${L.makeIt}</h3><form data-form="design" data-fault="${fault || ''}"><label>${L.sayPart}<input name="text" maxlength="500" autocomplete="off" placeholder="${L.sayExample}"></label><div id="shot"></div><div class="actions">${button('design-photo', L.byPhoto, 'camera')}<button type="submit" class="design primary">${L.design}</button></div></form>`;
+const answer = (q) => {
+  const [f] = q.fields, name = (x) => esc(lang === 'en' ? x.en : x.es);
+  if (q.fields.length === 1 && (f.kind === 'choice' || f.kind === 'bool')) return `<div class="picks">${(f.options || [{ value: true, es: L.yes, en: L.yes }, { value: false, es: L.no, en: L.no }]).map((o) => `<button type="button" data-do="answer" data-name="${f.name}" data-value="${esc(JSON.stringify(o.value))}">${name(o)}</button>`).join('')}</div>`;
+  return `<div class="measures">${q.fields.map((x) => `<label>${q.fields.length > 1 ? name(x) : ''}<input name="${x.name}" inputmode="decimal" autocomplete="off" placeholder="${x.now ?? ''}" aria-label="${name(x)}"></label>`).join('')}<button type="submit">${L.setIt}</button></div>`;
+};
+async function design(args, fault) {
+  const box = document.getElementById('made');
+  box.innerHTML = `<p class="muted" role="status">${L.measuring}</p>`;
+  let r;
+  try { r = await call('home_item_parts', { action: 'design', item: seen.id, ...(fault ? { fault } : {}), ...args }); } catch (e) { r = { ok: false, message: e.message }; }
+  if (!box.isConnected) return;
+  if (!r.ok) {
+    box.innerHTML = makeForm(fault) + `<p class="bad" role="alert">${esc({ app_down: L.vulcanDown, hub_down: L.vulcanDown }[r.reason] || r.message)}</p>`;
+    if (args.text) box.querySelector('input[name=text]').value = args.text;
+    return;
+  }
+  const q = r.questions[0], p = r.part || { name: r.piece.title };
+  box.innerHTML = `<h3>${r.part ? L.designed : esc(r.piece.title)}</h3><ul class="list">${r.part ? partRow({ ...p, label: r.piece.title }, fault || 'none') : ''}</ul>${r.part ? '' : `<p class="muted">${esc(r.message)}</p>`}${r.reference ? `<p class="muted small">${esc(L.measuredWith(L.references[r.reference] || r.reference))}</p>` : ''}${q ? `<form data-form="answer" data-piece="${r.piece.id}" data-fault="${fault || ''}"><p>${esc(lang === 'en' ? q.en : q.es)}</p>${answer(q)}</form>` : ''}${button('design-again', L.otherPart, '', '', `data-fault="${fault || ''}"`)}`;
+  if (r.part && !seen.parts.some((x) => x.ref === p.ref)) seen.parts.push({ ...p, label: r.piece.title });
+  if (r.part) document.querySelectorAll('#part-hits > .muted').forEach((x) => x.remove());   // "library off" and the like, no longer true
 }
 
 // ------------------------------------------------------------------ lo que hace cada botón
@@ -287,6 +311,14 @@ const acts = {
   },
   pick(b) { const i = sheet.querySelector('input[name=title]'); i.value = b.dataset.value; i.focus(); },
   repair: (b) => repairSheet(b.dataset.id),
+  async 'design-photo'() {
+    const photo = await pickPhoto(), box = document.getElementById('shot');
+    if (!photo || !box) return;
+    shot = photo;
+    box.innerHTML = `<img src="${photo}" alt=""><p class="muted small">${L.photoHelp}</p><label>${L.beside}<select name="reference">${Object.entries(L.references).map(([id, text]) => `<option value="${id}">${text}</option>`).join('')}</select></label><label>${L.thickness}<input name="thick" inputmode="decimal" autocomplete="off" placeholder="4"></label><label class="check"><input type="checkbox" name="broken">${L.missingSide}</label>`;
+  },
+  'design-again'(b) { shot = ''; document.getElementById('made').innerHTML = makeForm(b.dataset.fault); },
+  answer(b) { const f = b.closest('form'); return design({ piece: f.dataset.piece, params: { [b.dataset.name]: JSON.parse(b.dataset.value) } }, f.dataset.fault); },
   parts: () => repairSheet(''),
   async print(b) {
     const fault = b.dataset.fault === 'none' ? '' : b.dataset.fault;
@@ -382,13 +414,25 @@ const forms = {
     if (!r.ok) throw new Error(L.listDown);
     closeSheet(); await again(); toast(L.ordered);
   },
+  async design(f) {
+    const text = f.elements.text.value.trim(), thick = Number(String(f.elements.thick?.value || '').replace(',', '.'));
+    if (!text && !shot) { f.elements.text.focus(); return; }
+    const args = shot ? { photo: shot, reference: f.elements.reference?.value || 'auto', broken: Boolean(f.elements.broken?.checked), ...(thick > 0 ? { thick } : {}), ...(text ? { label: text } : {}) } : { text };
+    shot = '';
+    await design(args, f.dataset.fault);
+  },
+  async answer(f) {
+    const params = {};
+    for (const i of f.querySelectorAll('input')) { const v = Number(i.value.replace(',', '.')); if (i.value.trim() && Number.isFinite(v)) params[i.name] = v; }
+    if (Object.keys(params).length) await design({ piece: f.dataset.piece, params }, f.dataset.fault);
+  },
   async fix(f) { await call('home_faults', { action: 'fix', fault: f.dataset.fault, resolution: f.elements.resolution.value }); closeSheet(); await again(); toast(L.faultClosed); },
   async parts(f) {
     const box = document.getElementById('part-hits'), known = new Set(seen.parts.map((p) => p.ref));
     box.innerHTML = `<p class="muted">${L.loading}</p>`;
     const r = await call('home_item_parts', { action: 'search', item: seen.id, query: f.elements.q.value.trim() });
     const rows = r.models.filter((m) => !known.has(m.ref));
-    box.innerHTML = !r.ok ? `<p class="muted">${L.vulcanDown}</p>` : !rows.length ? `<p class="muted">${L.noModels}</p>`
+    box.innerHTML = !r.ok ? `<p class="muted">${r.reason === 'library_off' ? L.vulcanOff : L.vulcanDown}</p>` : !rows.length ? `<p class="muted">${L.noModels}</p>`
       : `<ul class="list">${rows.map((m) => `<li class="row"><span class="noimg">${icon('cube')}</span><div><strong>${esc(m.name)}</strong><span>${m.size_mm ? m.size_mm.map((v) => num(Math.round(v))).join(' × ') + ' mm' : ''}</span></div>${button('link', L.isThis, 'check', '', `data-ref="${esc(m.ref)}" data-name="${esc(m.name)}" data-fault="${f.dataset.fault}"`)}</li>`).join('')}</ul>`;
   },
   async new(f) {

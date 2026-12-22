@@ -36,7 +36,7 @@ The HomeHoard server (`python bridge/server.py`, loopback only, `127.0.0.1:5196`
 
 - Every item, piece of furniture or room can carry a label with a short code that stays the same when the item is renamed or moved. Reading it with the phone camera opens its page (`/t/<code>`).
 - The page of an item shows the photo, where it is, maintenance with a **Done** button, the warranty and the time left, the manual at the kept page or at the one about what is due, the invoice and other papers, printable parts and history.
-- **It broke** opens a fault. From there you print the part linked in Vulcan with the settings of the last time, search its library for another, add it to the shopping list, or close the fault with what was done.
+- **It broke** opens a fault. From there you print the part linked in Vulcan with the settings of the last time, search its library for another, have a new one designed from a sentence or a photo next to a coin, add it to the shopping list, or close the fault with what was done.
 - The page of a drawer, box or room shows what is inside. **Put things here** and **Take out** move items as they are scanned, and every move can be undone.
 - Unused labels are printed and stuck first. When you scan one, the phone asks what it is and can take its photo.
 - **Labels** (`/etiquetas`) makes a PDF for sticker sheets of 8 to 189 per page, rolls or other sizes, starting at the first free slot, and shows the sheet before printing. It also asks Vulcan for 3D labels: raised, two-colour or sunken, with a hole or a recess for adhesive, several per plate.
