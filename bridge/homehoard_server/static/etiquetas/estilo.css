@@ -1,0 +1,59 @@
+/* Etiquetas de HomeHoard: los valores del tema de la familia y las piezas que comparten el móvil y el ordenador.
+   Oscuro por defecto en el ordenador; el móvil sigue lo que tenga puesto la persona. */
+@font-face { font-family: 'Radio Canada'; font-weight: 300 700; font-display: swap; src: url(fonts/radio-canada-latin-wght-normal.woff2) format('woff2'); }
+:root {
+  color-scheme: light;
+  --base: #ececea; --alza: #f5f5f3; --pozo: #d6d7d5; --campo: #fff; --tecla: #fdfdfc; --tecla-alta: #fff; --tecla-baja: #dedfdd;
+  --tinta: #1c1d1c; --tinta-2: #4b4c4a; --tinta-3: #575855; --filo: rgb(255 255 255 / .95); --linea: rgb(0 0 0 / .15); --borde: rgb(0 0 0 / .21); --off: #90918e;
+  --acento: #e2a52f; --acento-bajo: #c58b18; --acento-tinta: #7b5200; --acento-velo: rgb(214 146 14 / .17); --sobre-acento: #1d1503;
+  --peligro: #a12e1f; --bien: #34723c; --velo: rgb(70 72 70 / .4); --papel: #fffefa;
+  --sans: 'Radio Canada', 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif; --curva: cubic-bezier(.2, .8, .2, 1);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --base: #212120; --alza: #2a2a29; --pozo: #191918; --campo: #191918; --tecla: #3a3a39; --tecla-alta: #454543; --tecla-baja: #2a2a29;
+    --tinta: #ecebe8; --tinta-2: #c2c1bd; --tinta-3: #acaba7; --filo: rgb(255 255 255 / .13); --linea: rgb(255 255 255 / .11); --borde: rgb(0 0 0 / .55); --off: #6d6d6a;
+    --acento: #ecb84f; --acento-bajo: #c99734; --acento-tinta: #f0c672; --acento-velo: rgb(236 184 79 / .15);
+    --peligro: #f09a8c; --bien: #8dbb93; --velo: rgb(10 10 10 / .6); --papel: #e2e0d9;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --base: #212120; --alza: #2a2a29; --pozo: #191918; --campo: #191918; --tecla: #3a3a39; --tecla-alta: #454543; --tecla-baja: #2a2a29;
+  --tinta: #ecebe8; --tinta-2: #c2c1bd; --tinta-3: #acaba7; --filo: rgb(255 255 255 / .13); --linea: rgb(255 255 255 / .11); --borde: rgb(0 0 0 / .55); --off: #6d6d6a;
+  --acento: #ecb84f; --acento-bajo: #c99734; --acento-tinta: #f0c672; --acento-velo: rgb(236 184 79 / .15);
+  --peligro: #f09a8c; --bien: #8dbb93; --velo: rgb(10 10 10 / .6); --papel: #e2e0d9;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--base); color: var(--tinta); font: 400 13px/20px var(--sans); font-variant-numeric: tabular-nums; -webkit-text-size-adjust: 100%; -webkit-font-smoothing: antialiased; }
+h1, h2, h3, p, ul, dl, dd { margin: 0; padding: 0; }
+h1, h2, h3, strong { font-weight: 600; }
+ul { list-style: none; }
+a { color: inherit; text-decoration-color: var(--tinta-3); text-underline-offset: 3px; }
+svg { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+button, input, select, textarea, .button { font: inherit; color: inherit; font-variant-numeric: inherit; }
+button, .button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 28px; padding: 0 11px; border: 0; border-radius: 5px; font-weight: 500; text-decoration: none; cursor: pointer;
+  background: linear-gradient(var(--tecla-alta), var(--tecla)); box-shadow: inset 0 1px 0 var(--filo), 0 0 0 1px var(--borde), 0 1px 1px rgb(0 0 0 / .15); -webkit-tap-highlight-color: transparent; }
+button:active, .button:active { background: var(--tecla-baja); box-shadow: inset 0 1px 2px rgb(0 0 0 / .35), 0 0 0 1px var(--borde); }
+button:disabled { color: var(--off); background: none; box-shadow: 0 0 0 1px var(--linea); cursor: default; }
+button.primary, .button.primary { background: var(--acento); color: var(--sobre-acento); font-weight: 600; box-shadow: inset 0 1px 0 rgb(255 255 255 / .6), 0 0 0 1px rgb(0 0 0 / .4); }
+button.primary:active { background: var(--acento-bajo); }
+button.primary:disabled { color: var(--off); background: none; box-shadow: 0 0 0 1px var(--linea); }
+button.on { background: var(--tecla-baja); color: var(--acento-tinta); }
+button.plain, .button.plain, button.link { background: none; box-shadow: none; }
+button.link { padding: 0; text-decoration: underline; text-underline-offset: 3px; }
+.wide { width: 100%; }
+:focus-visible { outline: 2px solid var(--acento); outline-offset: 1px; }
+input, select, textarea { width: 100%; min-height: 28px; padding: 4px 9px; border: 0; border-radius: 5px; background: var(--campo); box-shadow: inset 0 0 0 1px var(--linea), 0 0 0 1px var(--linea); }
+input::file-selector-button { font: inherit; font-weight: 500; margin-right: 10px; padding: 3px 11px; border: 0; border-radius: 5px; color: var(--tinta); background: var(--tecla); box-shadow: inset 0 1px 0 var(--filo), 0 0 0 1px var(--borde); cursor: pointer; }
+input::placeholder { color: var(--tinta-3); }
+input[type=checkbox], input[type=radio] { width: 16px; min-height: 16px; accent-color: var(--acento); box-shadow: none; }
+label { display: block; font-weight: 500; }
+label > input, label > textarea, label > select { display: block; margin-top: 4px; font-weight: 400; }
+.muted { color: var(--tinta-2); }
+#toast { position: fixed; z-index: 50; left: 12px; right: 12px; bottom: calc(88px + env(safe-area-inset-bottom)); max-width: 520px; min-height: 44px; margin: 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 4px 6px 4px 14px; background: var(--alza); border-radius: 7px; box-shadow: inset 0 1px 0 var(--filo), 0 10px 28px rgb(0 0 0 / .4), 0 0 0 1px var(--borde); }
+#toast.bad { color: var(--peligro); }
+@media (prefers-reduced-motion: no-preference) { button, .button { transition: box-shadow .15s var(--curva), background-color .15s; } }

@@ -1,9 +1,9 @@
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { Stack, useRouter } from 'expo-router';
 import React, { useRef, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Linking, StyleSheet, Text, View } from 'react-native';
 import { useData } from '../src/db/provider';
-import { parseLabel } from '../src/features/qrPayload';
+import { labelPage, parseLabel } from '../src/features/qrPayload';
 import { colors, space } from '../src/theme';
 import { Button } from '../src/ui/components';
 
@@ -18,6 +18,11 @@ export default function ScanScreen() {
     if (busy.current) return;
     busy.current = true;
     try {
+      const page = labelPage(raw);
+      if (page) {
+        await Linking.openURL(page);
+        return;
+      }
       const label = parseLabel(raw);
       if (!label) {
         setMessage('Este QR no es una etiqueta de HomeHoard.');
