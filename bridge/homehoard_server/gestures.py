@@ -6,6 +6,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+from .hoard_link import fam_faults
 from .hoard_link import fam_gestures as G
 
 CHUNK = 256 * 1024
@@ -14,6 +15,7 @@ CHUNK = 256 * 1024
 class Gestures:
     def __init__(self, app_id: str, name: str):
         self.info = G.describe(G.find_manifest(Path(__file__).parent), app_id, name, things=True)
+        self.faults = fam_faults.site_of(app_id, Path(__file__).parent)
 
     @staticmethod
     def page(body: bytes) -> bytes:
@@ -27,9 +29,20 @@ class Gestures:
         if path == G.INFO_PATH:
             handler._json(200, self.info)
             return True
+        if told := fam_faults.serve(self.faults, "GET", path, query):
+            handler._json(*told)
+            return True
         return self._hub(handler, "GET", path, query)
 
     def post(self, handler: Any, path: str, query: str) -> bool:
+        if path.startswith(fam_faults.ROUTE + "/"):
+            size = int(handler.headers.get("Content-Length") or 0)
+            if size > fam_faults.MAX_REPORT:
+                handler._json(413, {"ok": False, "code": "too_large"})
+                return True
+            told = fam_faults.serve(self.faults, "POST", path, raw=handler.rfile.read(size))
+            handler._json(*(told or (404, {"ok": False, "code": "not_found"})))
+            return True
         return self._hub(handler, "POST", path, query)
 
     @staticmethod
