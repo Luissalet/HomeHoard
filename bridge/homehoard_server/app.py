@@ -653,6 +653,12 @@ def make_handler(app: App, *, phone_only: bool = False) -> type[BaseHTTPRequestH
                 if path == "/api/labels/preview":
                     self._json(200, LB.preview(app.ctx, self._body()))
                     return
+                if path == AG.CHANGE_PATH:
+                    if not self._bearer_ok():
+                        self._json(401, {"error": "Token no válido", "hint": "Usa el token de data/mcp-token."})
+                        return
+                    self._json(*AG.answer_change(app.ctx, self._body()))
+                    return
                 if app.copilot is not None and app.copilot.handle(self):   # the Faustus relay: proxy
                     return
                 if app.proposals.post(self, path) or app.gestures.post(self, path, urlparse(self.path).query) or app.looks.post(self, path, MAX_SYNC_BODY):

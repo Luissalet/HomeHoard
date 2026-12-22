@@ -63,6 +63,7 @@ current stock when opened.
 | `GET /api/agent/tools` | the tool catalogue and instructions |
 | `POST /api/agent/call` | `{name, arguments, caller?}`: run one tool (bearer token) |
 | `GET /api/family/agenda?from&to&sphere` | maintenance tasks as agenda items (bearer token) |
+| `POST /api/family/agenda/change` | `{id, action: move\|done\|reopen, start?}`: a task moved or done from the family calendar; answers `undo` (bearer token) |
 
 ## Inventory from photos
 

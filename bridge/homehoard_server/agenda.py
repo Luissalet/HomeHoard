@@ -1,7 +1,8 @@
 """Maintenance tasks and due loan returns in the family agenda."""
 from __future__ import annotations
 
-from datetime import date
+import asyncio
+from datetime import date, datetime
 from typing import Any, Callable, Optional
 from urllib.parse import quote
 
@@ -13,6 +14,8 @@ from .kafka import SOURCE as KAFKA_SOURCE
 
 ID_PREFIX = "homehoard:maintenance:"
 LOAN_PREFIX = "homehoard:loan:"
+CHANGE_PATH = fam_agenda.CHANGE_PATH
+BY_LAW = {"es": "La fecha la pone la norma; se corrige en Home", "en": "The rule sets the date; correct it in Home"}
 
 
 def build_items(ctx: T.Ctx, date_from: date, date_to: date) -> list[dict[str, Any]]:
@@ -36,7 +39,8 @@ def build_items(ctx: T.Ctx, date_from: date, date_to: date) -> list[dict[str, An
         items.append({"id": f"homehoard:maintenance:{task['id']}", "title": title + (f" ({name})" if name and MT.fold(name) not in MT.fold(title) else ""),
                       "start": day.isoformat(), "all_day": True, "kind": "maintenance", "priority": "high" if (overdue or law) else "normal",
                       "url": f"{ctx.app_url.rstrip('/')}/maintenance?task={quote(str(task['id']), safe='')}" if ctx.app_url else "",
-                      "detail": f"{out['basis_label']}: {rule}"[:240] if law else f"{out['basis_label']}, {out['interval']}"[:240]})
+                      "detail": f"{out['basis_label']}: {rule}"[:240] if law else f"{out['basis_label']}, {out['interval']}"[:240],
+                      "can": ["done"] if law else ["move", "done"], **({"fixed": BY_LAW} if law else {})})
     for loan in ctx.store.alive("item_loans"):
         day = MT.parse_day(loan.get("due"))
         if not loan.get("remaining") or day is None or day > date_to:
@@ -48,7 +52,7 @@ def build_items(ctx: T.Ctx, date_from: date, date_to: date) -> list[dict[str, An
         items.append({"id": LOAN_PREFIX + loan["id"], "title": label, "start": day.isoformat(),
                       "all_day": True, "kind": "deadline", "priority": "high" if overdue else "normal",
                       "url": f"{ctx.app_url.rstrip('/')}/loans?loan={quote(loan['id'], safe='')}&from=hoard" if ctx.app_url else "",
-                      "detail": f"Unidades por devolver: {loan['remaining']}"})
+                      "detail": f"Unidades por devolver: {loan['remaining']}", "can": ["move"]})
     items.sort(key=lambda i: (i["start"], i["title"]))
     return items
 
@@ -59,6 +63,41 @@ def make_provider(get_ctx: Callable[[], Optional[T.Ctx]]) -> Callable[[date, dat
         ctx = get_ctx()
         return build_items(ctx, date_from, date_to) if ctx is not None else []
     return provider
+
+
+def change(ctx: T.Ctx, c: fam_agenda.Change) -> dict[str, Any]:
+    """A maintenance task moved or done from the family calendar, through the same tools as everywhere, and what puts it back."""
+    if c.kind == "loan" and c.action == "move":
+        loan = next((x for x in ctx.store.alive("item_loans") if x["id"] == c.ref), None)
+        if loan is None:
+            raise fam_agenda.ChangeError("gone", "Ese préstamo ya no está en Home", "That loan is no longer in Home")
+        T.t_loans(ctx, {"action": "reschedule", "loan": loan["id"], "due": (c.start.date() if isinstance(c.start, datetime) else c.start).isoformat()})
+        return {"undo": {"action": "move", "start": loan["due"]}}
+    task = next((t for t in ctx.store.alive("maintenance_tasks") if t["id"] == c.ref), None) if c.kind == "maintenance" else None
+    if task is None:
+        raise fam_agenda.ChangeError("gone", "Eso ya no está en Home", "That is no longer in Home") if c.kind == "maintenance" else \
+            fam_agenda.ChangeError("fixed", "Eso se cambia en Home", "That is changed in Home")
+    if c.action == "move":
+        if (task.get("basis") or "advice") == "law":
+            raise fam_agenda.ChangeError("fixed", BY_LAW["es"], BY_LAW["en"])
+        day = c.start.date() if isinstance(c.start, datetime) else c.start
+        T.t_maint_update(ctx, {"task": task["id"], "next_due": None if c.raw.get("counted") else day.isoformat()})
+        return {"undo": {"action": "move", "start": task["next_due"], **({} if task.get("next_due_manual") else {"counted": True})}}
+    if c.action == "done":
+        T.t_maint_done(ctx, {"task": task["id"]})
+        return {"undo": {"action": "reopen"}}
+    if c.action == "reopen":
+        try:
+            T.t_maint_undo(ctx, {"task": task["id"]})
+        except T.ToolError as exc:
+            raise fam_agenda.ChangeError("conflict", str(exc)) from exc
+        return {"undo": {"action": "done"}}
+    raise fam_agenda.ChangeError("fixed", "Eso se cambia en Home", "That is changed in Home")
+
+
+def answer_change(ctx: Optional[T.Ctx], raw: Any) -> tuple[int, dict[str, Any]]:
+    """``(status, body)`` of ``POST /api/family/agenda/change``."""
+    return asyncio.run(fam_agenda.answer_change(lambda c: change(ctx, c), raw))
 
 
 def dedupe_key(task_id: str) -> str:
