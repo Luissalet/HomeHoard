@@ -4,11 +4,32 @@ import { getServerSync } from '../db/serverSync';
 import type { ID } from '../db/types';
 import { useSyncStatus } from '../db/useSync';
 import { colors } from '../theme';
-import { familyTheme, loadModule } from './familyElements';
 import {
   containsFamilyRef, FAMILY_LINKS_SCRIPT, FAMILY_OPEN_PATH, FAMILY_RELATED_PATH, FAMILY_RELATED_SCRIPT,
   familyLanguage, familyText, itemUri,
 } from './familyUri';
+
+const scripts = new Map<string, Promise<boolean>>();
+function load(src: string): Promise<boolean> {
+  const running = scripts.get(src);
+  if (running) return running;
+  const promise = new Promise<boolean>((resolve) => {
+    const tag = document.createElement('script');
+    tag.type = 'module';
+    tag.src = src;
+    tag.onload = () => resolve(true);
+    tag.onerror = () => { scripts.delete(src); tag.remove(); resolve(false); };
+    document.head.appendChild(tag);
+  });
+  scripts.set(src, promise);
+  return promise;
+}
+
+const familyTheme = (): Record<string, string> => ({
+  '--hoard-accent': colors.accent, '--hoard-accent-soft': colors.surface2, '--hoard-accent-line': colors.border,
+  '--hoard-text': colors.text, '--hoard-text-dim': colors.textDim, '--hoard-text-muted': colors.textDim,
+  '--hoard-border': colors.border, '--hoard-surface': colors.surface, '--hoard-elevated': colors.surface, '--hoard-hover': colors.surface2,
+});
 
 function useServerBase() {
   const sync = useSyncStatus();
@@ -53,7 +74,7 @@ export function FamilyRelated({ itemId, onCount }: { itemId: ID; onCount?: (coun
     let cancelled = false;
     setReady(false);
     setFailed(false);
-    void Promise.all([loadModule(base + FAMILY_RELATED_SCRIPT), loadModule(base + FAMILY_LINKS_SCRIPT)]).then((results) => {
+    void Promise.all([load(base + FAMILY_RELATED_SCRIPT), load(base + FAMILY_LINKS_SCRIPT)]).then((results) => {
       if (cancelled) return;
       const loaded = results.every(Boolean);
       setReady(loaded);
@@ -125,7 +146,7 @@ export function FamilyRelated({ itemId, onCount }: { itemId: ID; onCount?: (coun
 export function FamilyRef({ value, style }: { value: string; style?: StyleProp<TextStyle> }) {
   const base = useServerBase();
   const script = base && containsFamilyRef(value) ? base + FAMILY_LINKS_SCRIPT : null;
-  useEffect(() => { if (script) void loadModule(script); }, [script]);
+  useEffect(() => { if (script) void load(script); }, [script]);
   if (!script) return <Text style={style} selectable>{value}</Text>;
   return React.createElement('hoard-links', { key: value, endpoint: base + FAMILY_OPEN_PATH, lang: language(), style: {
     ...StyleSheet.flatten(style), flex: 1, minWidth: 0, overflowWrap: 'anywhere', whiteSpace: 'pre-wrap', ...familyTheme(),

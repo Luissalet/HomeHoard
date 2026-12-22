@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import React, { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { colors, space, type } from '../theme';
+import { colors, space } from '../theme';
 import { Button } from '../ui/components';
 import { formatRestockAmount } from './RestockOrders';
 import { uiCall } from './serverApi';
@@ -33,7 +33,7 @@ export function ReservationRooms({ collection, language, disabled, onPick }: {
     </> : query.data.rooms.length ? query.data.rooms.map(room => <View key={room.room.uri} style={styles.section}>
       <Text style={styles.title}>{room.label}</Text>
       {room.pending.map(line => <Text key={`${line.line_index}:${line.item.uri}`} style={styles.detail}>
-        {line.name}: {formatRestockAmount(line.quantity, line.unit, language)}
+        {line.name} · {formatRestockAmount(line.quantity, line.unit, language)}
       </Text>)}
       <Button label={t.pick} variant="ghost" disabled={disabled} onPress={() => void onPick(room.room.uri)} />
     </View>) : <Text style={styles.detail}>{t.empty}</Text> : null}
@@ -42,8 +42,8 @@ export function ReservationRooms({ collection, language, disabled, onPick }: {
 
 const styles = StyleSheet.create({
   group: { gap: space(2), marginVertical: space(2) },
-  section: { gap: space(2), paddingBottom: space(2), borderBottomColor: colors.border, borderBottomWidth: 1 },
-  title: { color: colors.text, fontSize: type.f2, fontWeight: '600' },
-  detail: { color: colors.textDim, fontSize: type.f2 },
-  error: { color: colors.danger, fontSize: type.f2 },
+  section: { gap: space(2), padding: space(2), borderColor: colors.border, borderWidth: 1, borderRadius: space(2) },
+  title: { color: colors.text, fontSize: 14, fontWeight: '700' },
+  detail: { color: colors.textDim, fontSize: 14 },
+  error: { color: colors.danger, fontSize: 14 },
 });

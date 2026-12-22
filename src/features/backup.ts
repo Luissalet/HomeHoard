@@ -9,7 +9,6 @@ import { newId } from '../db/ids';
 import { onlyExampleItems } from '../db/demo';
 import { getServerSync } from '../db/serverSync';
 import type { DataSource, ExportBundle } from '../db/types';
-import { tr } from '../i18n';
 
 const PHOTO_DATA = /^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/]+={0,2})$/;
 
@@ -17,41 +16,26 @@ async function photoAsDataUrl(uri: string): Promise<string> {
   if (PHOTO_DATA.test(uri)) return uri;
   if (Platform.OS === 'web') {
     const response = await fetch(uri);
-    if (!response.ok) throw new Error(tr('No se pudo leer una foto del inventario', 'One of the photos could not be read'));
+    if (!response.ok) throw new Error('No se pudo leer una foto del inventario');
     const blob = await response.blob();
-    if (!['image/jpeg', 'image/png', 'image/webp'].includes(blob.type)) throw new Error(tr('Formato de foto no admitido', 'Photo format not supported'));
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(blob.type)) throw new Error('Formato de foto no admitido');
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
       reader.onload = () => resolve(String(reader.result));
-      reader.onerror = () => reject(new Error(tr('No se pudo leer una foto del inventario', 'One of the photos could not be read')));
+      reader.onerror = () => reject(new Error('No se pudo leer una foto del inventario'));
       reader.readAsDataURL(blob);
     });
   }
   const info = await FileSystem.getInfoAsync(uri);
-  if (!info.exists) throw new Error(tr('Falta una foto del inventario', 'One of the photos is missing'));
+  if (!info.exists) throw new Error('Falta una foto del inventario');
   const base64 = await FileSystem.readAsStringAsync(uri, { encoding: FileSystem.EncodingType.Base64 });
   const ext = uri.split(/[?#]/, 1)[0].split('.').pop()?.toLowerCase();
   const mime = ext === 'png' ? 'png' : ext === 'webp' ? 'webp' : 'jpeg';
   return `data:image/${mime};base64,${base64}`;
 }
 
-/** La copia con lo que solo guarda el ordenador; `whole` es false si el ordenador no contesta y eso falta. */
-async function withKept(bundle: ExportBundle): Promise<{ bundle: ExportBundle; whole: boolean }> {
-  const sync = getServerSync();
-  if (!sync?.active) return { bundle, whole: true };
-  try {
-    const { data, collections } = await sync.kept();
-    const photos: Record<string, string> = {};
-    for (const { photo } of (collections.copies ?? []) as { photo?: string }[]) {
-      if (photo && !photos[photo]) photos[photo] = await photoAsDataUrl(sync.url(`/api/collecting/photo/${photo}`)).catch(() => '');
-    }
-    return { bundle: { ...bundle, data: { ...bundle.data, ...data }, collections: { tables: collections, photos } }, whole: Object.values(photos).every(Boolean) };
-  } catch {
-    return { bundle, whole: false };
-  }
-}
-
-async function makePortable(bundle: ExportBundle): Promise<ExportBundle> {
+async function makePortable(data: DataSource): Promise<ExportBundle> {
+  const bundle = await data.exportAll();
   const photos: Record<string, string> = {};
   const items = bundle.data.items.map((item) => ({ ...item }));
   for (const item of items) {
@@ -113,9 +97,8 @@ function stamp(): string {
 }
 
 /** Exporta todo a un JSON y lo descarga (web) o lo comparte (nativo). */
-export async function exportBackup(data: DataSource): Promise<{ filename: string; whole: boolean }> {
-  const { bundle: all, whole } = await withKept(await data.exportAll());
-  const bundle = await makePortable(all);
+export async function exportBackup(data: DataSource): Promise<string> {
+  const bundle = await makePortable(data);
   const json = JSON.stringify(bundle, null, 2);
   const filename = `homehoard-${stamp()}.json`;
 
@@ -131,15 +114,15 @@ export async function exportBackup(data: DataSource): Promise<{ filename: string
     a.click();
     // eslint-disable-next-line no-undef
     URL.revokeObjectURL(url);
-    return { filename, whole };
+    return filename;
   }
 
   const uri = `${FileSystem.cacheDirectory}${filename}`;
   await FileSystem.writeAsStringAsync(uri, json);
   if (await Sharing.isAvailableAsync()) {
-    await Sharing.shareAsync(uri, { mimeType: 'application/json', dialogTitle: tr('Copia de HomeHoard', 'HomeHoard backup') });
+    await Sharing.shareAsync(uri, { mimeType: 'application/json', dialogTitle: 'Copia de HomeHoard' });
   }
-  return { filename, whole };
+  return filename;
 }
 
 /**
@@ -148,12 +131,12 @@ export async function exportBackup(data: DataSource): Promise<{ filename: string
  */
 export async function updateFaustus(data: DataSource): Promise<number> {
   if (Platform.OS !== 'web') {
-    throw new Error(tr('Abre HomeHoard en el ordenador para actualizar Faustus', 'Open HomeHoard on the computer to update Faustus'));
+    throw new Error('Abre HomeHoard en el ordenador para actualizar Faustus');
   }
   const sync = getServerSync();
-  if (!sync) throw new Error(tr('Sin conexión con el ordenador.', 'No connection to the computer.'));
+  if (!sync) throw new Error('Sin conexión con el ordenador. Abre el servidor de HomeHoard (python bridge/server.py).');
   const bundle = await data.exportAll();
-  if (onlyExampleItems(bundle.data.items)) throw new Error(tr('La casa de ejemplo sigue en el inventario. Empieza con tu casa antes de actualizar Faustus.', 'The example home is still in the inventory. Start with your own before updating Faustus.'));
+  if (onlyExampleItems(bundle.data.items)) throw new Error('La casa de ejemplo sigue en el inventario. Empieza con tu casa antes de actualizar Faustus.');
   return sync.forceSync();
 }
 

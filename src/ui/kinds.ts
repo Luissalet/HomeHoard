@@ -1,5 +1,4 @@
-import { tr } from '../i18n';
-import { Ionicons } from './Icon';
+import { Ionicons } from '@expo/vector-icons';
 
 // Iconos coherentes en todo el inventario.
 
@@ -17,32 +16,32 @@ export const roomLineIcon = (kind?: string | null): keyof typeof Ionicons.glyphM
 export const containerLineIcon = (kind?: string | null): keyof typeof Ionicons.glyphMap => (kind && CONTAINER_LINE_ICONS[kind]) || 'file-tray-outline';
 
 export const ROOM_KINDS: { key: string; label: string }[] = [
-  { key: 'bedroom', label: tr('Dormitorio', 'Bedroom') },
-  { key: 'living', label: tr('Salón', 'Living room') },
-  { key: 'kitchen', label: tr('Cocina', 'Kitchen') },
-  { key: 'bathroom', label: tr('Baño', 'Bathroom') },
-  { key: 'office', label: tr('Oficina', 'Study') },
-  { key: 'garage', label: tr('Garaje', 'Garage') },
-  { key: 'storage', label: tr('Trastero', 'Storage room') },
-  { key: 'dining', label: tr('Comedor', 'Dining room') },
+  { key: 'bedroom', label: 'Dormitorio' },
+  { key: 'living', label: 'Salón' },
+  { key: 'kitchen', label: 'Cocina' },
+  { key: 'bathroom', label: 'Baño' },
+  { key: 'office', label: 'Oficina' },
+  { key: 'garage', label: 'Garaje' },
+  { key: 'storage', label: 'Trastero' },
+  { key: 'dining', label: 'Comedor' },
 ];
 
 export const CONTAINER_KINDS: { key: string; label: string }[] = [
-  { key: 'wardrobe', label: tr('Armario', 'Wardrobe') },
-  { key: 'dresser', label: tr('Cómoda', 'Chest of drawers') },
-  { key: 'drawer', label: tr('Cajón', 'Drawer') },
-  { key: 'shelf', label: tr('Estantería', 'Shelves') },
-  { key: 'cabinet', label: tr('Alacena', 'Cupboard') },
-  { key: 'box', label: tr('Caja', 'Box') },
-  { key: 'fridge', label: tr('Nevera', 'Fridge') },
-  { key: 'nightstand', label: tr('Mesita', 'Bedside table') },
-  { key: 'chest', label: tr('Baúl', 'Trunk') },
+  { key: 'wardrobe', label: 'Armario' },
+  { key: 'dresser', label: 'Cómoda' },
+  { key: 'drawer', label: 'Cajón' },
+  { key: 'shelf', label: 'Estantería' },
+  { key: 'cabinet', label: 'Alacena' },
+  { key: 'box', label: 'Caja' },
+  { key: 'fridge', label: 'Nevera' },
+  { key: 'nightstand', label: 'Mesita' },
+  { key: 'chest', label: 'Baúl' },
 ];
 
 export const containerKindLabel = (kind?: string | null): string =>
-  CONTAINER_KINDS.find((k) => k.key === kind)?.label ?? tr('Mueble', 'Furniture');
+  CONTAINER_KINDS.find((k) => k.key === kind)?.label ?? 'Mueble';
 export const roomKindLabel = (kind?: string | null): string =>
-  ROOM_KINDS.find((k) => k.key === kind)?.label ?? tr('Habitación', 'Room');
+  ROOM_KINDS.find((k) => k.key === kind)?.label ?? 'Habitación';
 
 // Paleta para habitaciones nuevas.
 export const ROOM_COLORS = ['#5C8171', '#9A8060', '#647D93', '#9B705F', '#776D8D', '#7C8B5E', '#9D8254', '#697F77'];

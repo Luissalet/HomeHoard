@@ -1,15 +1,13 @@
-import { tr } from '../src/i18n';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useMemo } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useData } from '../src/db/provider';
 import type { Container } from '../src/db/types';
 import type { LocationValue } from '../src/features/LocationPicker';
 import { hasPrefill, parseAddParams, pickByName, purchaseDetails, wantedPlace } from '../src/features/addPrefill';
 import { ItemForm, type ItemFormValues } from '../src/features/ItemForm';
 import { colors, radius, space } from '../src/theme';
-import { Page } from '../src/ui/Page';
 import { useToast } from '../src/ui/ToastProvider';
 
 export default function AddItemScreen() {
@@ -92,37 +90,38 @@ export default function AddItemScreen() {
   }
 
   return (
-    <Page title={tr('Guardar un objeto', 'Add an item')} back><View style={{ padding: space(4), width: '100%', maxWidth: 820 }}>
+    <ScrollView style={styles.wrap} contentContainerStyle={{ padding: space(5), paddingBottom: space(20) }} keyboardShouldPersistTaps="handled">
       {fromPurchase ? (
         <View style={styles.banner}>
-          <Text style={styles.bannerTitle}>{tr('Desde una compra', 'From a purchase')}</Text>
+          <Text style={styles.bannerTitle}>Desde una compra</Text>
           <Text style={styles.bannerText}>
-            {[prefill.merchant, prefill.price != null ? `${prefill.price} €` : null, prefill.date].filter(Boolean).join(', ') || tr('Revisa los datos y elige dónde se guarda.', 'Check the details and choose where it goes.')}
+            {[prefill.merchant, prefill.price != null ? `${prefill.price} €` : null, prefill.date].filter(Boolean).join(' · ') || 'Revisa los datos y elige dónde se guarda.'}
           </Text>
-          {initQ.data?.missing ? <Text style={styles.bannerText}>{tr(`No encuentro «${initQ.data.missing}»: elige el sitio abajo.`, `“${initQ.data.missing}” was not found: choose the place below.`)}</Text> : null}
+          {initQ.data?.missing ? <Text style={styles.bannerText}>{`No encuentro «${initQ.data.missing}»: elige la ubicación abajo.`}</Text> : null}
         </View>
       ) : null}
       <ItemForm
         initial={{ name: prefill.name || undefined, location: initQ.data?.location ?? undefined }}
-        submitLabel={tr('Guardar objeto', 'Save item')}
+        submitLabel="Guardar objeto"
         checkDuplicates
         onSubmit={async (v) => {
           await add(v);
           router.back();
-          toast(tr(`${v.name}: guardado`, `${v.name}: saved`));
+          toast(`"${v.name}" guardado ✓`);
         }}
         onSubmitAndAnother={async (v) => {
           await add(v);
-          toast(tr(`${v.name}: guardado. Vamos con el siguiente`, `${v.name}: saved. On to the next one`));
+          toast(`"${v.name}" guardado ✓ · siguiente`);
         }}
       />
-    </View></Page>
+    </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  banner: { backgroundColor: colors.litSoft, borderRadius: radius.sm, padding: space(3), marginBottom: space(4), gap: 2 },
-  bannerTitle: { color: colors.text, fontWeight: '600' },
+  wrap: { flex: 1, backgroundColor: colors.bg },
+  banner: { backgroundColor: colors.surface, borderRadius: radius.md, padding: space(3), marginBottom: space(4), gap: 2 },
+  bannerTitle: { color: colors.text, fontWeight: '700' },
   bannerText: { color: colors.textDim },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.bg },
 });

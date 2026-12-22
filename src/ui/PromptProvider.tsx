@@ -1,9 +1,7 @@
 import React, { createContext, useContext, useRef, useState } from 'react';
-import { View } from 'react-native';
-import { tr } from '../i18n';
-import { space } from '../theme';
+import { KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { colors, radius, space } from '../theme';
 import { Button, Input } from './components';
-import { Dialog } from './Dialog';
 
 interface PromptOptions {
   title: string;
@@ -46,13 +44,42 @@ export function PromptProvider({ children }: { children: React.ReactNode }) {
   return (
     <PromptContext.Provider value={prompt}>
       {children}
-      <Dialog visible={visible} title={opts.title} onClose={() => close(null)} width={380}>
-        <Input value={value} onChangeText={setValue} placeholder={opts.placeholder} accessibilityLabel={opts.title} autoFocus onSubmitEditing={() => value.trim() && close(value.trim())} returnKeyType="done" />
-        <View style={{ flexDirection: 'row', gap: space(2) }}>
-          <Button label={opts.confirmLabel ?? tr('Guardar', 'Save')} disabled={!value.trim()} onPress={() => close(value.trim())} />
-          <Button label={tr('Cancelar', 'Cancel')} variant="ghost" onPress={() => close(null)} />
-        </View>
-      </Dialog>
+      <Modal visible={visible} transparent animationType="fade" onRequestClose={() => close(null)}>
+        <Pressable style={styles.backdrop} onPress={() => close(null)}>
+          <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.center}>
+            <Pressable style={styles.sheet} onPress={(e) => e.stopPropagation?.()}>
+              <Text style={styles.title}>{opts.title}</Text>
+              <Input
+                value={value}
+                onChangeText={setValue}
+                placeholder={opts.placeholder}
+                autoFocus
+                onSubmitEditing={() => value.trim() && close(value.trim())}
+                returnKeyType="done"
+              />
+              <View style={styles.actions}>
+                <View style={{ flex: 1 }}>
+                  <Button label="Cancelar" variant="ghost" onPress={() => close(null)} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Button
+                    label={opts.confirmLabel ?? 'Guardar'}
+                    onPress={() => (value.trim() ? close(value.trim()) : close(null))}
+                  />
+                </View>
+              </View>
+            </Pressable>
+          </KeyboardAvoidingView>
+        </Pressable>
+      </Modal>
     </PromptContext.Provider>
   );
 }
+
+const styles = StyleSheet.create({
+  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)' },
+  center: { flex: 1, justifyContent: 'center', paddingHorizontal: space(6) },
+  sheet: { backgroundColor: colors.surface, borderRadius: radius.lg, padding: space(5), gap: space(4), borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
+  title: { color: colors.text, fontSize: 17, fontWeight: '700' },
+  actions: { flexDirection: 'row', gap: space(3) },
+});

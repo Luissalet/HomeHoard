@@ -3,8 +3,8 @@ import { useRouter } from 'expo-router';
 import React, { useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { newId } from '../db/ids';
-import { colors, space, type } from '../theme';
-import { Button, CheckRow, Input, NavRow } from '../ui/components';
+import { colors, space } from '../theme';
+import { Button, Input, NavRow } from '../ui/components';
 import { formatRestockAmount, type RestockOrder } from './RestockOrders';
 import { flushLocal, uiCall } from './serverApi';
 import type { HandoffResult } from './stockHandoffs';
@@ -85,10 +85,11 @@ export function ReservationRestock({ collection, name, finished, hasShortages, v
           const state = [
             line.on_order ? `${t.incoming} ${measure(line.on_order, line.unit)}` : '',
             line.unconfirmed ? `${t.awaiting} ${measure(line.unconfirmed, line.unit)}` : '',
-          ].filter(Boolean).join(', ');
-          const status = state ? `, ${state}` : '';
-          return line.to_order ? <CheckRow key={line.id} title={line.name}
-            subtitle={`${t.stillNeeded} ${measure(line.to_order, line.unit)}${status}`} checked={picked} disabled={send.isPending}
+          ].filter(Boolean).join(' · ');
+          const status = state ? ` · ${state}` : '';
+          return line.to_order ? <Button key={line.id}
+            label={`${picked ? '✓ ' : ''}${line.name} · ${t.stillNeeded} ${measure(line.to_order, line.unit)}${status}`}
+            variant={picked ? 'primary' : 'ghost'} disabled={send.isPending}
             onPress={() => setSelection(picked ? selected.filter(id => id !== line.id) : [...selected, line.id])} />
             : <Text key={line.id} style={styles.detail}>{line.name}{status}</Text>;
         })}
@@ -115,7 +116,7 @@ export function ReservationRestock({ collection, name, finished, hasShortages, v
 
 const styles = StyleSheet.create({
   section: { gap: space(2), marginVertical: space(2) },
-  title: { color: colors.text, fontSize: type.f2, fontWeight: '600' },
-  detail: { color: colors.textDim, fontSize: type.f2 },
-  error: { color: colors.danger, fontSize: type.f2 },
+  title: { color: colors.text, fontSize: 15, fontWeight: '700' },
+  detail: { color: colors.textDim, fontSize: 14 },
+  error: { color: colors.danger, fontSize: 14 },
 });

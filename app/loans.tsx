@@ -1,21 +1,15 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { newId } from '../src/db/ids';
 import { useData } from '../src/db/provider';
 import { useSyncStatus } from '../src/db/useSync';
-import { formatDay, readDay, relativeDue, todayIso } from '../src/features/dates';
 import { FamilyArrival } from '../src/features/FamilyArrival';
 import { FamilyRef } from '../src/features/FamilyRelated';
-import { thing } from '../src/features/houseGestures';
-import { ItemPicker } from '../src/features/ItemPicker';
 import { flushLocal, uiCall } from '../src/features/serverApi';
-import { shortPlace, tr } from '../src/i18n';
-import { colors, space, type, useWide } from '../src/theme';
-import { Button, EmptyState, Input, NavRow, Stepper } from '../src/ui/components';
-import { Field } from '../src/ui/form';
-import { Block, Datum, ListTitle, Note, Page, PhoneDetail } from '../src/ui/Page';
+import { colors, fonts, space } from '../src/theme';
+import { Button, Input } from '../src/ui/components';
 
 type Loan = {
   id: string;
@@ -32,159 +26,219 @@ type Loan = {
 type Contact = { id: string; uri: string; name: string };
 type LoanList = { loans: Loan[]; available: number | null; loaned: Record<string, number> };
 
+const copy = {
+  es: {
+    title: 'Préstamos', home: 'Volver', borrower: 'Persona', units: 'Unidades', due: 'Devolución prevista (AAAA-MM-DD)',
+    lend: 'Registrar préstamo', returned: 'Devuelto', back: 'Registrar devolución', editing: 'Unidades devueltas',
+    empty: 'No hay préstamos abiertos.', itemEmpty: 'Este objeto aún no tiene préstamos.',
+    loading: 'Cargando préstamos…', error: 'No se han podido consultar los préstamos.', retry: 'Reintentar',
+    writeError: 'No se ha podido guardar. Comprueba las unidades y la fecha y vuelve a intentarlo.',
+    offline: 'Abre HomeHoard en el ordenador para consultar o registrar préstamos.',
+    findContact: 'Buscar contacto', noContacts: 'No se han encontrado contactos.', contactError: 'No se ha podido consultar Contactos.',
+    publish: 'Crear compromiso de devolución', close: 'Marcar compromiso devuelto',
+    contactWriteError: 'No se ha podido actualizar el compromiso. Puedes reintentarlo.',
+    unavailable: 'Este préstamo ya no está.', all: 'Ver préstamos',
+    schedule: 'Cambiar fecha', addDate: 'Añadir fecha', saveDate: 'Guardar fecha', cancelDate: 'Cancelar',
+    agenda: 'En la agenda familiar', scheduleError: 'No se ha podido guardar la fecha.',
+    available: 'Disponibles', outstanding: 'Por devolver', dueLabel: 'Hasta', destination: 'Guardar al volver',
+  },
+  en: {
+    title: 'Loans', home: 'Back', borrower: 'Borrower', units: 'Units', due: 'Due date (YYYY-MM-DD)',
+    lend: 'Record loan', returned: 'Returned', back: 'Record return', editing: 'Returned units',
+    empty: 'There are no open loans.', itemEmpty: 'This item has no loans yet.',
+    loading: 'Loading loans…', error: 'Loans could not be loaded.', retry: 'Retry',
+    writeError: 'The change could not be saved. Check the units and date, then try again.',
+    offline: 'Open HomeHoard on the computer to view or record loans.',
+    findContact: 'Find contact', noContacts: 'No contacts found.', contactError: 'Contacts could not be loaded.',
+    publish: 'Create return commitment', close: 'Close return commitment',
+    contactWriteError: 'The commitment could not be updated. You can try again.',
+    unavailable: 'This loan is no longer available.', all: 'View loans',
+    schedule: 'Change due date', addDate: 'Add due date', saveDate: 'Save due date', cancelDate: 'Cancel',
+    agenda: 'In the family agenda', scheduleError: 'The date could not be saved.',
+    available: 'Available', outstanding: 'Still on loan', dueLabel: 'Due', destination: 'Return to',
+  },
+};
+
 export default function LoansScreen() {
   const { item, loan, from } = useLocalSearchParams<{ item?: string; loan?: string; from?: string }>();
   const router = useRouter();
   const data = useData();
-  const wide = useWide();
+  const client = useQueryClient();
   const online = useSyncStatus().mode === 'online';
-  const [picking, setPicking] = useState(false);
-  const [chosen, setChosen] = useState<string | null>(loan ?? null);
+  const lang = Intl.DateTimeFormat().resolvedOptions().locale.startsWith('en') ? 'en' : 'es';
+  const t = copy[lang];
+  const [borrower, setBorrower] = useState('');
+  const [contact, setContact] = useState<Contact | null>(null);
+  const contacts = useMutation({
+    mutationFn: () => uiCall<{ ok: boolean; contacts: Contact[] }>('home_loan_contact', { query: borrower }),
+  });
+  const [quantity, setQuantity] = useState('1');
+  const [due, setDue] = useState('');
+  const [loanId, setLoanId] = useState(newId);
   const itemQuery = useQuery({ queryKey: ['item', item], queryFn: () => data.getItem(item!), enabled: Boolean(item) });
   const loans = useQuery({
     queryKey: ['loans', item, loan],
     enabled: online,
     queryFn: () => uiCall<LoanList>('home_loans', loan ? { loan, history: true } : item ? { item, history: true } : {}),
   });
-  const rows = loans.data?.loans ?? [];
-  const open = rows.filter((x) => x.remaining > 0);
-  const back = rows.filter((x) => !x.remaining);
-  const picked = rows.find((x) => x.id === (chosen ?? loan));
-  const today = todayIso();
-  const row = (x: Loan) => {
-    const late = x.remaining > 0 && !!x.due && x.due < today;
-    return (
-      <FamilyArrival key={x.id} active={from === 'hoard' && loan === x.id} title={x.item_name}>
-        <NavRow title={x.remaining > 1 ? `${x.item_name} ×${x.remaining}` : x.item_name} about={x.borrower} selected={wide ? picked?.id === x.id : undefined}
-          subtitle={!x.remaining ? tr('devuelto', 'returned') : x.due ? `${formatDay(x.due)} (${relativeDue(x.due)})` : tr('sin fecha', 'no date')} warn={late}
-          mark={thing('loan', x.id, `${x.item_name}, ${x.borrower}`)} onPress={() => setChosen(x.id)} />
-      </FamilyArrival>
-    );
-  };
-  const detail = picked ? <LoanDetail key={picked.id + picked.remaining} loan={picked} onOpen={() => router.push({ pathname: '/item/[id]', params: { id: picked.item_id } })} /> : null;
-  const available = loans.data?.available;
-  const lend = item && online && available != null ? <LendForm item={item} available={available} /> : null;
-  return (
-    <Page title={itemQuery.data ? tr(`Préstamos de ${itemQuery.data.name}`, `Loans of ${itemQuery.data.name}`) : tr('Préstamos', 'Loans')} count={open.length || null} back={!!(item || loan)}
-      tools={[
-        !item && online && { label: tr('Prestar', 'Lend'), icon: 'add', primary: true, onPress: () => setPicking(true) },
-        !!(item || loan) && { label: tr('Ver todos los préstamos', 'See all loans'), menu: true, onPress: () => router.replace('/loans') },
-      ]}
-      inspector={wide ? (lend || detail ? <>{lend}{detail}</> : undefined) : lend}>
-      {!online ? <Note>{tr('Los préstamos se guardan en el ordenador: enciéndelo para verlos.', 'Loans are kept on the computer: turn it on to see them.')}</Note>
-        : loans.isPending ? <Note>{tr('Cargando…', 'Loading…')}</Note>
-        : loans.isError ? <Note error action={tr('Reintentar', 'Retry')} onAction={() => void loans.refetch()}>{tr('No se han podido consultar los préstamos.', 'Loans could not be loaded.')}</Note>
-        : !rows.length ? (
-          <EmptyState title={loan ? tr('Este préstamo ya no está', 'This loan is no longer here') : item ? tr('Este objeto no se ha prestado', 'This item has not been lent') : tr('No hay nada prestado', 'Nothing is on loan')}
-            subtitle={loan || item ? undefined : tr('Apunta qué dejas, a quién y para cuándo, y sabrás dónde está.', 'Note what you lend, to whom and until when, and you will know where it is.')} />
-        ) : <>
-          {open.map(row)}
-          {back.length ? <ListTitle>{tr('Devueltos', 'Returned')}</ListTitle> : null}
-          {back.map(row)}
-        </>}
-      <PhoneDetail title={picked?.item_name ?? ''} open={!!chosen && !!picked} onClose={() => setChosen(null)}>{detail}</PhoneDetail>
-      <ItemPicker title={tr('¿Qué vas a prestar?', 'What are you lending?')} visible={picking} onClose={() => setPicking(false)} onPick={(id) => router.push({ pathname: '/loans', params: { item: id } })} />
-    </Page>
-  );
-}
-
-function LendForm({ item, available }: { item: string; available: number }) {
-  const client = useQueryClient();
-  const [borrower, setBorrower] = useState('');
-  const [contact, setContact] = useState<Contact | null>(null);
-  const [quantity, setQuantity] = useState(1);
-  const [due, setDue] = useState('');
-  const [loanId, setLoanId] = useState(newId);
-  const contacts = useMutation({ mutationFn: () => uiCall<{ ok: boolean; contacts: Contact[] }>('home_loan_contact', { query: borrower }) });
-  const lend = useMutation({
-    mutationFn: async () => {
+  const change = useMutation({
+    mutationFn: async (args: Record<string, unknown>) => {
       await flushLocal();
-      return uiCall('home_loans', { action: 'lend', item, loan: loanId, borrower, contact: contact?.id, quantity, due });
+      return uiCall('home_loans', args);
     },
-    onSuccess: () => {
-      setBorrower(''); setContact(null); contacts.reset(); setQuantity(1); setDue(''); setLoanId(newId());
+    onSuccess: (_, args) => {
+      if (args.action === 'lend') {
+        setBorrower('');
+        setContact(null);
+        contacts.reset();
+        setQuantity('1');
+        setDue('');
+        setLoanId(newId());
+      }
       return client.invalidateQueries({ queryKey: ['loans'] });
     },
   });
-  if (available < 1) return <Block title={tr('Prestar', 'Lend')}><Note>{tr('No queda ninguno en casa.', 'There are none left at home.')}</Note></Block>;
-  const valid = !!borrower.trim() && quantity >= 1 && quantity <= available && readDay(due) !== undefined;
+  const available = loans.data?.available;
+  const count = Number(quantity);
+  const validLoan = borrower.trim() && Number.isInteger(count) && count > 0 && available != null && count <= available;
   return (
-    <Block title={tr('Prestar', 'Lend')} extra={tr(`${available} en casa`, `${available} at home`)}>
-      <Field label={tr('A quién', 'To whom')}>
-        <View style={styles.line}>
-          <Input style={styles.grow} accessibilityLabel={tr('A quién', 'To whom')} value={borrower} onChangeText={(value) => { setBorrower(value); setContact(null); contacts.reset(); }} />
-          {contact ? null : <Button label={tr('Buscar contacto', 'Find contact')} variant="ghost" disabled={!borrower.trim() || contacts.isPending} onPress={() => contacts.mutate()} />}
+    <ScrollView contentContainerStyle={styles.content}>
+      <Button label={t.home} variant="ghost" onPress={() => router.canGoBack() ? router.back() : router.replace('/')} />
+      <Text accessibilityRole="header" style={styles.title}>{t.title}</Text>
+      {itemQuery.data ? <Text style={styles.name}>{itemQuery.data.name}</Text> : null}
+      {!online ? <Text style={styles.dim}>{t.offline}</Text> : loans.isPending ? (
+        <Text accessibilityLiveRegion="polite" style={styles.dim}>{t.loading}</Text>
+      ) : loans.isError ? (
+        <View style={styles.card}>
+          <Text style={styles.error}>{t.error}</Text>
+          <Button label={t.retry} onPress={() => void loans.refetch()} />
         </View>
-      </Field>
-      {contact ? <FamilyRef value={contact.uri} style={styles.link} /> : null}
-      {contacts.isError || contacts.data?.ok === false ? <Text style={styles.error}>{tr('No se ha podido consultar Contactos.', 'Contacts could not be loaded.')}</Text> : null}
-      {contacts.data?.ok && !contacts.data.contacts.length ? <Text style={styles.dim}>{tr('Ningún contacto con ese nombre.', 'No contact with that name.')}</Text> : null}
-      {contacts.data?.contacts.map((x) => <NavRow key={x.id} icon="person-outline" title={x.name} onPress={() => { setBorrower(x.name); setContact(x); contacts.reset(); }} />)}
-      <View style={styles.line}>
-        {available > 1 ? <Field label={tr('Unidades', 'Units')}><Stepper label={tr('Unidades', 'Units')} value={quantity} onChange={(n) => setQuantity(Math.min(n, available))} /></Field> : null}
-        <View style={styles.grow}><Field label={tr('Hasta', 'Until')} error={readDay(due) === undefined ? tr('Escríbela como 2027-01-31', 'Write it as 2027-01-31') : null}>
-          <Input accessibilityLabel={tr('Hasta', 'Until')} placeholder={tr('AAAA-MM-DD', 'YYYY-MM-DD')} value={due} onChangeText={setDue} />
-        </Field></View>
-      </View>
-      <Button label={tr('Apuntar préstamo', 'Record loan')} disabled={!valid || lend.isPending} onPress={() => lend.mutate()} />
-      {lend.isError ? <Text accessibilityRole="alert" style={styles.error}>{tr('No se ha podido guardar. Comprueba las unidades y la fecha.', 'It could not be saved. Check the units and the date.')}</Text> : null}
-    </Block>
+      ) : (
+        <>
+          {item && available != null ? (
+            <View style={styles.card}>
+              <Text style={styles.name}>{t.available} · {available}</Text>
+              {available > 0 ? (
+                <>
+                  <Input accessibilityLabel={t.borrower} placeholder={t.borrower} value={borrower} onChangeText={value => {
+                    setBorrower(value);
+                    setContact(null);
+                    contacts.reset();
+                  }} />
+                  {contact ? <FamilyRef value={contact.uri} style={styles.link} /> : (
+                    <Button label={t.findContact} variant="ghost" disabled={!borrower.trim() || contacts.isPending} onPress={() => contacts.mutate()} />
+                  )}
+                  {contacts.isError || contacts.data?.ok === false ? <Text style={styles.error}>{t.contactError}</Text> : null}
+                  {contacts.data?.ok && !contacts.data.contacts.length ? <Text style={styles.dim}>{t.noContacts}</Text> : null}
+                  {contacts.data?.contacts.map(candidate => (
+                    <Button key={candidate.id} label={candidate.name} variant="ghost" onPress={() => {
+                      setBorrower(candidate.name);
+                      setContact(candidate);
+                      contacts.reset();
+                    }} />
+                  ))}
+                  <Input accessibilityLabel={t.units} placeholder={t.units} value={quantity} onChangeText={setQuantity} keyboardType="number-pad" />
+                  <Input accessibilityLabel={t.due} placeholder={t.due} value={due} onChangeText={setDue} />
+                  <Button label={t.lend} disabled={!validLoan || change.isPending} onPress={() => change.mutate({ action: 'lend', item, loan: loanId, borrower, contact: contact?.id, quantity: count, due })} />
+                </>
+              ) : null}
+            </View>
+          ) : null}
+          {change.isError ? <Text accessibilityRole="alert" style={styles.error}>{t.writeError}</Text> : null}
+          {!loans.data.loans.length ? (
+            <View style={styles.card}>
+              <Text style={styles.dim}>{loan ? t.unavailable : item ? t.itemEmpty : t.empty}</Text>
+              {loan ? <Button label={t.all} onPress={() => router.replace('/loans')} /> : null}
+            </View>
+          ) : null}
+          {loans.data.loans.map((loan) => (
+            <LoanRow
+              key={loan.id + ':' + loan.remaining} loan={loan} text={t} busy={change.isPending}
+              arrival={from === 'hoard'}
+              open={() => router.push({ pathname: '/item/[id]', params: { id: loan.item_id } })}
+              onReturn={(units) => change.mutate({ action: 'return', loan: loan.id, quantity: units, operation: [loan.id, loan.remaining, units].join(':') })}
+            />
+          ))}
+        </>
+      )}
+    </ScrollView>
   );
 }
 
-function LoanDetail({ loan, onOpen }: { loan: Loan; onOpen: () => void }) {
+function LoanRow({ loan, text, busy, arrival, open, onReturn }: {
+  loan: Loan; text: typeof copy.es; busy: boolean; arrival: boolean; open: () => void; onReturn: (quantity: number) => void;
+}) {
   const client = useQueryClient();
-  const refresh = () => client.invalidateQueries({ queryKey: ['loans'] });
-  const link = useMutation({ mutationFn: (action: 'publish' | 'close') => uiCall<{ ok: boolean; uri?: string }>('home_loan_contact', { action, loan: loan.id }), onSuccess: refresh });
-  const [units, setUnits] = useState(loan.remaining);
-  const [due, setDue] = useState<string | null>(null);
+  const link = useMutation({
+    mutationFn: (action: 'publish' | 'close') => uiCall<{ ok: boolean; uri?: string }>('home_loan_contact', { action, loan: loan.id }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ['loans'] }),
+  });
+  const [quantity, setQuantity] = useState(String(loan.remaining));
+  const [dueEdit, setDueEdit] = useState<string | null>(null);
   const schedule = useMutation({
-    mutationFn: (value: string) => uiCall('home_loans', { action: 'reschedule', loan: loan.id, due: value }),
-    onSuccess: async () => { await refresh(); setDue(null); },
+    mutationFn: (due: string) => uiCall('home_loans', { action: 'reschedule', loan: loan.id, due }),
+    onSuccess: async () => {
+      await client.invalidateQueries({ queryKey: ['loans'] });
+      setDueEdit(null);
+    },
   });
-  const giveBack = useMutation({
-    mutationFn: async () => { await flushLocal(); return uiCall('home_loans', { action: 'return', loan: loan.id, quantity: units, operation: [loan.id, loan.remaining, units].join(':') }); },
-    onSuccess: refresh,
-  });
-  const out = loan.remaining > 0;
+  const units = Number(quantity);
+  const valid = Number.isInteger(units) && units > 0 && units <= loan.remaining;
   return (
-    <Block title={loan.item_name}>
-      <Datum label={tr('Lo tiene', 'Held by')}>{loan.borrower}</Datum>
-      {loan.contact ? <Datum label={tr('Contacto', 'Contact')}><FamilyRef value={'hoard://people/person/' + encodeURIComponent(loan.contact)} style={styles.link} /></Datum> : null}
-      <Datum label={tr('Unidades', 'Units')}>{out ? loan.remaining : tr('Todo devuelto', 'All returned')}</Datum>
-      {loan.due ? <Datum label={tr('Hasta', 'Until')}>{`${formatDay(loan.due)}${out ? tr(', en la agenda familiar', ', in the family agenda') : ''}`}</Datum> : null}
-      <Datum label={tr('Al volver, a', 'Goes back to')}>{shortPlace(loan.return_location)}</Datum>
-      {loan.commitment_id ? <Datum label={tr('Compromiso', 'Commitment')}><FamilyRef value={'hoard://people/commitment/' + encodeURIComponent(loan.commitment_id)} style={styles.link} /></Datum> : null}
-      {out ? (
-        <View style={styles.line}>
-          {loan.remaining > 1 ? <Stepper label={tr('Unidades devueltas', 'Units returned')} value={units} onChange={(n) => setUnits(Math.min(n, loan.remaining))} /> : null}
-          <Button label={loan.remaining > 1 && units < loan.remaining ? tr(`Devolver ${units}`, `Return ${units}`) : tr('Ya me lo han devuelto', 'It is back')} icon="checkmark" disabled={giveBack.isPending || schedule.isPending} onPress={() => giveBack.mutate()} />
-        </View>
+    <FamilyArrival active={arrival} title={loan.item_name}>
+    <View style={styles.card}>
+      <Pressable accessibilityRole="link" onPress={open}><Text style={styles.link}>{loan.item_name}</Text></Pressable>
+      <Text style={styles.name}>{loan.borrower}</Text>
+      {loan.contact ? <FamilyRef value={'hoard://people/person/' + encodeURIComponent(loan.contact)} style={styles.link} /> : null}
+      {loan.commitment_id ? (
+        <FamilyRef value={'hoard://people/commitment/' + encodeURIComponent(loan.commitment_id)} style={styles.link} />
+      ) : loan.remaining > 0 ? (
+        <Button label={text.publish} variant="ghost" disabled={link.isPending} onPress={() => link.mutate('publish')} />
       ) : null}
-      {out && due !== null ? <>
-        <Input accessibilityLabel={tr('Hasta', 'Until')} placeholder={tr('AAAA-MM-DD', 'YYYY-MM-DD')} value={due} onChangeText={setDue} />
-        <View style={styles.line}>
-          <Button label={tr('Guardar fecha', 'Save date')} disabled={schedule.isPending || readDay(due) === undefined} onPress={() => schedule.mutate(due)} />
-          <Button label={tr('Cancelar', 'Cancel')} variant="ghost" disabled={schedule.isPending} onPress={() => { schedule.reset(); setDue(null); }} />
-        </View>
-      </> : null}
-      <View style={styles.line}>
-        {out && due === null ? <Button label={loan.due ? tr('Cambiar fecha', 'Change date') : tr('Poner fecha', 'Set a date')} variant="ghost" onPress={() => setDue(loan.due ?? '')} /> : null}
-        {out && !loan.commitment_id ? <Button label={tr('Crear compromiso de devolución', 'Create return commitment')} variant="ghost" disabled={link.isPending} onPress={() => link.mutate('publish')} /> : null}
-        {loan.commitment_id && !loan.commitment_closed && !out ? <Button label={tr('Cerrar compromiso', 'Close commitment')} variant="ghost" disabled={link.isPending} onPress={() => link.mutate('close')} /> : null}
-        <Button label={tr('Abrir ficha', 'Open item')} variant="ghost" onPress={onOpen} />
-      </View>
-      {giveBack.isError ? <Text accessibilityRole="alert" style={styles.error}>{tr('No se ha podido guardar.', 'It could not be saved.')}</Text> : null}
-      {schedule.isError ? <Text accessibilityRole="alert" style={styles.error}>{tr('No se ha podido guardar la fecha.', 'The date could not be saved.')}</Text> : null}
-      {link.isError || link.data?.ok === false ? <Text accessibilityRole="alert" style={styles.error}>{tr('No se ha podido actualizar el compromiso.', 'The commitment could not be updated.')}</Text> : null}
-    </Block>
+      {loan.commitment_id && !loan.commitment_closed && !loan.remaining ? (
+        <Button label={text.close} variant="ghost" disabled={link.isPending} onPress={() => link.mutate('close')} />
+      ) : null}
+      {link.isError || link.data?.ok === false ? <Text accessibilityRole="alert" style={styles.error}>{text.contactWriteError}</Text> : null}
+      <Text style={styles.dim}>{loan.remaining ? text.outstanding + ' · ' + loan.remaining : text.returned}</Text>
+      {loan.due ? (
+        <Text style={styles.dim}>{text.dueLabel} · {loan.due}{loan.remaining > 0 ? ' · ' + text.agenda : ''}</Text>
+      ) : null}
+      {loan.remaining > 0 && dueEdit === null ? (
+        <Button label={loan.due ? text.schedule : text.addDate} variant="ghost" disabled={busy}
+          onPress={() => setDueEdit(loan.due ?? '')} />
+      ) : null}
+      {loan.remaining > 0 && dueEdit !== null ? (
+        <>
+          <Input accessibilityLabel={text.due} placeholder={text.due} value={dueEdit} onChangeText={setDueEdit} />
+          <View style={styles.actions}>
+            <Button label={text.saveDate} disabled={busy || schedule.isPending} onPress={() => schedule.mutate(dueEdit)} />
+            <Button label={text.cancelDate} variant="ghost" disabled={schedule.isPending} onPress={() => {
+              schedule.reset();
+              setDueEdit(null);
+            }} />
+          </View>
+          {schedule.isError ? <Text accessibilityRole="alert" style={styles.error}>{text.scheduleError}</Text> : null}
+        </>
+      ) : null}
+      {loan.return_location ? <Text style={styles.dim}>{text.destination} · {loan.return_location}</Text> : null}
+      {loan.remaining > 0 ? (
+        <>
+          <Input accessibilityLabel={text.editing} value={quantity} onChangeText={setQuantity} keyboardType="number-pad" />
+          <Button label={text.back} variant="ghost" disabled={!valid || busy || schedule.isPending} onPress={() => onReturn(units)} />
+        </>
+      ) : null}
+    </View>
+    </FamilyArrival>
   );
 }
 
 const styles = StyleSheet.create({
-  line: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-end', gap: space(2), paddingTop: space(1) },
-  grow: { flex: 1, minWidth: 120 },
-  dim: { color: colors.textDim, fontSize: type.f2 },
-  error: { color: colors.danger, fontSize: type.f2 },
-  link: { color: colors.text, fontSize: type.f2 },
+  content: { alignSelf: 'center', width: '100%', maxWidth: 720, padding: space(5), gap: space(4), paddingBottom: space(20) },
+  title: { color: colors.text, fontSize: 28, fontFamily: fonts.serif, fontWeight: '700' },
+  name: { color: colors.text, fontSize: 16, fontWeight: '600' },
+  card: { backgroundColor: colors.surface, padding: space(4), gap: space(3) },
+  actions: { flexDirection: "row", flexWrap: "wrap", gap: space(2) },
+  dim: { color: colors.textDim },
+  error: { color: colors.danger },
+  link: { color: colors.accent, fontSize: 16, fontWeight: '700' },
 });

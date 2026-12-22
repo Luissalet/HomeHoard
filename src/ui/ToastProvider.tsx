@@ -1,6 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
-import { colors, radius, space, type, web } from '../theme';
+import { colors, radius, space } from '../theme';
 
 export interface ToastOptions {
   /** Texto de la acción opcional (p. ej. "Deshacer"). */
@@ -89,7 +89,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     left: 0,
     right: 0,
-    bottom: 72,
+    bottom: space(24),
     alignItems: 'center',
     zIndex: 1000,
   },
@@ -98,9 +98,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: space(4),
     maxWidth: 480,
-    marginHorizontal: 60, // junto a la llave del asistente, nunca debajo
-    backgroundColor: colors.surface,
-    ...web({ boxShadow: 'var(--hoard-s3, 0 12px 34px rgba(0,0,0,.45)), 0 0 0 1px var(--hoard-borde)' }),
+    marginHorizontal: space(5),
+    backgroundColor: colors.toast,
+    borderColor: colors.border,
+    borderWidth: StyleSheet.hairlineWidth,
     borderRadius: radius.md,
     paddingHorizontal: space(4),
     paddingVertical: space(3),
@@ -110,6 +111,6 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 4 },
     elevation: 8,
   },
-  msg: { color: colors.text, fontSize: type.f2, flexShrink: 1 },
-  action: { color: colors.lit, fontSize: type.f2, fontWeight: '600' },
+  msg: { color: colors.toastText, fontSize: 14, flexShrink: 1 },
+  action: { color: colors.toastAction, fontSize: 14, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.4 },
 });

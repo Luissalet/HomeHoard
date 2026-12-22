@@ -6,7 +6,6 @@ import { View } from 'react-native';
 import { getServerSync } from '../db/serverSync';
 import { useSyncStatus } from '../db/useSync';
 import { flushLocal, OFFLINE_MESSAGE, refreshFromServer } from '../features/serverApi';
-import { tr } from '../i18n';
 import { colors } from '../theme';
 import { EmptyState } from '../ui/components';
 import type { House3DProps } from './House3DView';
@@ -46,7 +45,7 @@ export function House3DView({ focusItemId, onShowPlan }: House3DProps) {
   if (base === null || !ready) {
     return (
       <View style={{ flex: 1, justifyContent: 'center', backgroundColor: colors.bg }}>
-        <EmptyState icon="cube-outline" title={connected ? tr('Levantando la casa…', 'Building the house…') : tr('La casa en 3D necesita el ordenador', 'The 3D house needs the computer')} subtitle={connected ? undefined : OFFLINE_MESSAGE} />
+        <EmptyState icon="cube-outline" title={connected ? 'Levantando la casa…' : 'La casa en 3D necesita el ordenador'} subtitle={connected ? undefined : OFFLINE_MESSAGE} />
       </View>
     );
   }
@@ -54,7 +53,7 @@ export function House3DView({ focusItemId, onShowPlan }: House3DProps) {
   return React.createElement('iframe', {
     key: src,
     src,
-    title: tr('Casa en 3D', 'House in 3D'),
+    title: 'Casa en 3D',
     allow: 'fullscreen',
     style: { border: 0, width: '100%', height: '100%', display: 'block', backgroundColor: colors.bg },
   });

@@ -1,36 +1,17 @@
 // La casa en 3D. Pinta la escena que calcula el servidor (GET /api/house3d/scene) a partir del plano 2D: no hay
 // geometría propia aquí, solo cajas, cámara y lo que se puede hacer con ellas (buscar, abrir fichas, pasear, exportar).
 import * as THREE from './vendor/three/three.module.min.js';
-import { lang } from '/t/_/textos.js';
-import { icon } from '/t/_/comun.js';
 
 const params = new URLSearchParams(location.search);
 const EMBED = params.has('embed');
 const $ = (id) => document.getElementById(id);
 const root = document.documentElement;
-root.dataset.theme = 'dark';
 try { if (localStorage.getItem('homehoard.theme') === 'light') root.dataset.theme = 'light'; } catch { /* sin almacenamiento */ }
-window.addEventListener('storage', (e) => { if (e.key === 'homehoard.theme') location.reload(); }); // el tema se cambia en la barra de Home
 if (EMBED) root.classList.add('embed');
 const LIGHT = root.dataset.theme === 'light';
 const css = (name) => getComputedStyle(root).getPropertyValue(name).trim();
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const EN = lang === 'en', LOCALE = EN ? 'en-GB' : 'es-ES';
-const tr = (es, en) => (EN ? en : es);
-const things = (n) => (n === 1 ? tr('1 objeto', '1 item') : tr(`${n} objetos`, `${n} items`));
-const times = (n) => (n > 1 ? ` × ${n}` : '');
-root.lang = lang;
-if (EN) {
-  for (const [id, text, title] of [['mode-orbit', 'Outside', 'Turn around the house'], ['mode-walk', 'Inside', 'Walk inside with the arrows or W A S D'], ['walls', 'Cut walls', 'Lower the walls to see inside'],
-    ['tags', 'Names', 'Show the name of every item'], ['frame', 'See the whole house'], ['edit', 'Doors and windows', 'Place doors and windows and set the height of the walls'], ['export', 'Download GLB'], ['vulcan', 'Send to Vulcan', 'Keep the house in the 3D library of Vulcan'],
-    ['edit-door', 'Door'], ['edit-window', 'Window'], ['edit-done', 'Finish'], ['empty-link', 'Go to the plan']]) { $(id).textContent = text; if (title) $(id).title = title; }
-  const texts = [['#editbar > span', 'Press on a wall to place a'], ['#editbar label:nth-of-type(1) span', 'Height of the walls'], ['#editbar label:nth-of-type(2) span', 'Assume doors between adjoining rooms'], ['#empty h2', 'There is no plan yet']];
-  for (const [at, text] of texts) document.querySelector(at).textContent = text;
-  for (const [at, text] of [['#home-link', 'Back to the plan'], ['#more', 'More'], ['#view', 'House in 3D'], ['#search', 'Search an item in the house'], ['#pad', 'Walking controls'],
-    ['[data-key=turnleft]', 'Turn left'], ['[data-key=turnright]', 'Turn right'], ['[data-key=forward]', 'Forward'], ['[data-key=back]', 'Back']]) document.querySelector(at).setAttribute('aria-label', text);
-  $('search').placeholder = 'Search an item';
-}
-const num = (n, d = 1) => Number(n).toLocaleString(LOCALE, { minimumFractionDigits: d, maximumFractionDigits: d });
+const num = (n, d = 1) => Number(n).toLocaleString('es-ES', { minimumFractionDigits: d, maximumFractionDigits: d });
 
 async function api(path, body) {
   const res = await fetch(path, body === undefined ? { cache: 'no-store' }
@@ -46,9 +27,11 @@ const labelsEl = $('labels');
 const state = { data: null, version: null, mode: 'orbit', walls: 'cut', tags: false, floor: null, edit: null, selected: null, hovered: null, found: null };
 let stock = null, stockRequest = 0;
 const stockRows = new Map();
-const STATUS_COLOR = { ok: LIGHT ? 0x4b4c4a : 0xf1efe8, due: 0xecb84f, overdue: 0xc4432f };
+const STATUS_COLOR = { ok: 0x3d8fd6, due: 0xd4a843, overdue: 0xd8432f };
 const FURNITURE_COLOR = { fridge: 0xcfd6d8, box: 0xb9995f, shelf: 0x96693f, wardrobe: 0x8e6238, closet: 0x8e6238, chest: 0x7d5a38, nightstand: 0xa57a4c };
-const SIDE_LABEL = EN ? { n: 'north', e: 'east', s: 'south', w: 'west' } : { n: 'norte', e: 'este', s: 'sur', w: 'oeste' };
+const KIND_LABEL = { wardrobe: 'Armario', dresser: 'Cómoda', drawer: 'Cajón', shelf: 'Estantería', cabinet: 'Alacena', box: 'Caja', fridge: 'Nevera',
+  nightstand: 'Mesita', chest: 'Baúl', desk: 'Escritorio', closet: 'Armario' };
+const SIDE_LABEL = { n: 'norte', e: 'este', s: 'sur', w: 'oeste' };
 const CUT_INTERIOR = 1.05, CUT_NEAR = 0.22, EYE = 1.6, BODY = 0.3, ORBIT_FOV = 46, WALK_FOV = 68;
 
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
@@ -56,10 +39,10 @@ renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(css('--base'));
+scene.background = new THREE.Color(css('--bg'));
 const camera = new THREE.PerspectiveCamera(ORBIT_FOV, 1, 0.05, 400);
-const hemi = new THREE.HemisphereLight(0xffffff, LIGHT ? 0xb7b5af : 0x6b6964, LIGHT ? 2.0 : 1.7);
-const sun = new THREE.DirectionalLight(0xfff6ea, LIGHT ? 2.3 : 2.6);
+const hemi = new THREE.HemisphereLight(0xffffff, LIGHT ? 0xb9ad9a : 0x6f6457, LIGHT ? 2.0 : 1.7);
+const sun = new THREE.DirectionalLight(0xfff0db, LIGHT ? 2.3 : 2.6);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
 sun.shadow.bias = -0.0004;
@@ -92,7 +75,7 @@ function frameAll(instant) {
   const half = THREE.MathUtils.degToRad(ORBIT_FOV / 2);
   const fraction = stock ? availableStockView().span : Math.min(1, Math.max(0.4, aspect));
   const fit = Math.atan(Math.tan(half) * fraction);
-  orbitGoal.radius = Math.min(Math.max(sphere / Math.sin(fit) * (stock ? 1 : aspect < 0.9 ? 1.14 : 0.9), 5), 140);
+  orbitGoal.radius = Math.min(Math.max(sphere / Math.sin(fit) * (stock ? 1 : 0.9), 5), 140);
   orbitGoal.theta = 0.5;
   orbitGoal.phi = 0.8;
   if (instant) copyOrbit(orbit, orbitGoal);
@@ -259,7 +242,7 @@ function buildWorld(data) {
   if (!data.bounds) return;
   const b = data.bounds;
   const cx = (b.min[0] + b.max[0]) / 2, cz = (b.min[2] + b.max[2]) / 2, span = Math.max(b.max[0] - b.min[0], b.max[2] - b.min[2], 4);
-  ground = new THREE.Mesh(new THREE.CircleGeometry(span * 4, 64), new THREE.ShadowMaterial({ opacity: LIGHT ? 0.14 : 0.3 })); // solo la sombra: el suelo es el fondo de la página
+  ground = new THREE.Mesh(new THREE.CircleGeometry(span * 4, 64), mat(LIGHT ? 0xe6e0d2 : 0x2a2520, { roughness: 1 }));
   ground.rotation.x = -Math.PI / 2;
   ground.position.set(cx, b.min[1] - 0.02, cz);
   ground.receiveShadow = true;
@@ -270,12 +253,12 @@ function buildWorld(data) {
   sc.left = sc.bottom = -span * 1.1; sc.right = sc.top = span * 1.1; sc.near = 0.5; sc.far = span * 4 + 20;
   sc.updateProjectionMatrix();
 
-  const wallMat = mat(LIGHT ? 0xf5f4f0 : 0xdedcd6, { roughness: 0.92 });
+  const wallMat = mat(LIGHT ? 0xf6f1e7 : 0xe9e1d3, { roughness: 0.92 });
   const glassMat = mat(0x8fc4e8, { transparent: true, opacity: 0.42, roughness: 0.15, depthWrite: false });
   const doorMat = mat(0x8a6240, { roughness: 0.7 });
-  const skirtMat = mat(LIGHT ? 0xcfcdc6 : 0xb3b0a8, { roughness: 0.9 });
+  const skirtMat = mat(LIGHT ? 0xcfc6b4 : 0xb9ad99, { roughness: 0.9 });
   const partMat = { solid: wallMat, sill: wallMat, lintel: wallMat, glass: glassMat, door: doorMat };
-  const blend = new THREE.Color(LIGHT ? 0xecebe6 : 0xcfccc4);
+  const blend = new THREE.Color(LIGHT ? 0xf0e7d6 : 0xd9c9ad);
 
   for (const floor of data.floors) {
     floorsById.set(floor.id, floor);
@@ -292,7 +275,7 @@ function buildWorld(data) {
       pickables.push(slab);
       room.mesh = slab;
       const due = data.items.filter((i) => i.room_id === room.id && i.status === 'overdue').length + (room.status === 'overdue' ? 1 : 0);
-      addLabel('room', `<b>${esc(room.name)}</b><span>${things(room.items)}</span>${due ? `<span class="warn">${EN ? `${due} overdue` : `${due} vencida${due > 1 ? 's' : ''}`}</span>` : ''}`,
+      addLabel('room', `<b>${esc(room.name)}</b><span>${room.items === 1 ? '1 objeto' : room.items + ' objetos'}${due ? ` · <span class="warn">${due} vencida${due > 1 ? 's' : ''}</span>` : ''}</span>`,
         new THREE.Vector3(room.center[0], floor.elevation + 0.02, room.center[2]),
         () => floorShown(floor.id) && !state.edit && !stock, () => select('room', room.id, true))
         .walkPos = new THREE.Vector3(room.center[0], floor.elevation + 2.15, room.center[2]);
@@ -444,21 +427,18 @@ function setBeam(position) {
   if (beam) { world.remove(beam); beam.geometry.dispose(); beam.material.dispose(); beam = null; }
   if (!position || !world) return;
   beam = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 6, 24, 1, true),
-    new THREE.MeshBasicMaterial({ color: 0xecb84f, transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false }));
+    new THREE.MeshBasicMaterial({ color: 0xffb347, transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false }));
   beam.position.set(position[0], position[1] + 3, position[2]);
   world.add(beam);
 }
 
 const dot = (status) => `<span class="dot ${status === 'ok' ? '' : status}"></span>`;
-/** Cuándo toca, como lo dice el servidor; en inglés se dice aquí. */
-const whenOf = (t) => (!EN ? t.when || t.next_due || '' : t.days == null ? t.next_due || '' : t.days === 0 ? 'due today' : t.days < 0 ? `overdue by ${-t.days} ${t.days === -1 ? 'day' : 'days'}` : `due in ${t.days} ${t.days === 1 ? 'day' : 'days'}`);
-const taskRows = (tasks) => tasks.map((t) => `<li class="task ${t.group === 'overdue' ? 'overdue' : t.group === 'month' ? 'due' : ''}">${dot(t.group === 'overdue' ? 'overdue' : t.group === 'month' ? 'due' : 'ok')}<span>${esc(t.title)}</span><small>${esc(whenOf(t))}</small></li>`).join('');
-const itemRows = (items) => items.map((i) => `<li>${dot(i.status)}<button type="button" data-item="${esc(i.id)}">${esc(i.name)}${times(i.quantity)}</button></li>`).join('');
+const taskRows = (tasks) => tasks.map((t) => `<li class="task ${t.group === 'overdue' ? 'overdue' : t.group === 'month' ? 'due' : ''}">${dot(t.group === 'overdue' ? 'overdue' : t.group === 'month' ? 'due' : 'ok')}<span>${esc(t.title)}</span><small>${esc(t.when || t.next_due || '')}</small></li>`).join('');
+const itemRows = (items) => items.map((i) => `<li>${dot(i.status)}<button type="button" data-item="${esc(i.id)}">${esc(i.name)}${i.quantity > 1 ? ` × ${i.quantity}` : ''}</button></li>`).join('');
 
 function showCard(inner) {
   const card = $('card');
-  $('toast').hidden = true; // va en el mismo sitio
-  card.innerHTML = `<button class="close plain" type="button" aria-label="${tr('Cerrar', 'Close')}">${icon('close')}</button>` + inner;
+  card.innerHTML = `<button class="close" type="button" aria-label="Cerrar">×</button>` + inner;
   card.hidden = false;
   card.querySelector('.close').onclick = () => select(null);
   card.querySelectorAll('[data-item]').forEach((b) => { b.onclick = () => focusItem(b.dataset.item); });
@@ -474,45 +454,44 @@ function renderCard() {
     const e = itemsById.get(sel.id);
     if (!e) return select(null);
     const i = e.item;
-    showCard(`<h2>${esc(i.name)}${times(i.quantity)}</h2><div class="where">${esc(i.location)}</div>`
+    showCard(`<div class="kind">Objeto</div><h2>${esc(i.name)}${i.quantity > 1 ? ` × ${i.quantity}` : ''}</h2><div class="where">${esc(i.location)}</div>`
       + (i.photo ? `<img src="${esc(i.photo)}" alt="">` : '') + (i.note ? `<p>${esc(i.note)}</p>` : '')
-      + (i.tasks.length ? `<h3>${tr('Mantenimiento', 'Maintenance')}</h3><ul>${taskRows(i.tasks)}</ul>` : '')
-      + `<div class="actions"><button class="primary" type="button" data-open="/item/${esc(i.id)}">${tr('Abrir ficha', 'Open item')}</button><button type="button" data-go="${esc(i.id)}">${tr('Ir hasta él', 'Go to it')}</button>`
-      + `<button type="button" id="stock-map">${tr('Existencias en el plano', 'Stock on the plan')}</button></div>`);
+      + (i.tasks.length ? `<h3>Mantenimiento</h3><ul>${taskRows(i.tasks)}</ul>` : '')
+      + `<div class="actions"><button class="primary" type="button" data-open="/item/${esc(i.id)}">Abrir ficha</button><button type="button" data-go="${esc(i.id)}">Llevarme hasta él</button>`
+      + '<button type="button" id="stock-map">Existencias en el plano</button></div>');
     $('stock-map').onclick = () => openStock(i.id);
   } else if (sel.kind === 'container') {
     const e = furnitureById.get(sel.id);
     if (!e) return select(null);
     const f = e.furniture, inside = d.items.filter((i) => i.furniture_id === f.id);
-    showCard(`<h2>${esc(f.name)}</h2><div class="where">${esc(roomsById.get(f.room_id)?.room.name || '')}${f.placed ? '' : tr('. No tiene sitio en el plano: está junto a la pared', '. It has no place on the plan: shown by the wall')}</div>`
-      + (f.tasks.length ? `<h3>${tr('Mantenimiento', 'Maintenance')}</h3><ul>${taskRows(f.tasks)}</ul>` : '')
-      + (inside.length ? `<h3>${things(inside.length)}</h3><ul>${itemRows(inside)}</ul>` : `<p>${tr('Está vacío.', 'It is empty.')}</p>`)
-      + `<div class="actions"><button class="primary" type="button" data-open="/container/${esc(f.id)}">${tr('Abrir mueble', 'Open furniture')}</button></div>`);
+    showCard(`<div class="kind">${esc(KIND_LABEL[f.kind] || 'Mueble')}</div><h2>${esc(f.name)}</h2><div class="where">${esc(roomsById.get(f.room_id)?.room.name || '')}${f.placed ? '' : ' · sin sitio en el plano: colocado junto a la pared'}</div>`
+      + (f.tasks.length ? `<h3>Mantenimiento</h3><ul>${taskRows(f.tasks)}</ul>` : '')
+      + (inside.length ? `<h3>${inside.length === 1 ? '1 objeto' : inside.length + ' objetos'}</h3><ul>${itemRows(inside)}</ul>` : '<p>No guarda ningún objeto.</p>')
+      + `<div class="actions"><button class="primary" type="button" data-open="/container/${esc(f.id)}">Abrir mueble</button></div>`);
   } else if (sel.kind === 'room') {
     const e = roomsById.get(sel.id);
     if (!e) return select(null);
     const r = e.room, inside = d.items.filter((i) => i.room_id === r.id);
-    showCard(`<h2>${esc(r.name)}</h2><div class="where">${d.floors.length > 1 ? `${esc(e.floor.name)}, ` : ''}${r.placed ? `${num(r.width_m)} × ${num(r.depth_m)} m, ${num(r.area_m2)} m²` : tr('sin medidas en el plano', 'no measures on the plan')}</div>`
-      + (r.tasks.length ? `<h3>${tr('Mantenimiento', 'Maintenance')}</h3><ul>${taskRows(r.tasks)}</ul>` : '')
-      + (inside.length ? `<h3>${things(inside.length)}</h3><ul>${itemRows(inside)}</ul>` : `<p>${tr('Está vacía.', 'It is empty.')}</p>`)
-      + `<div class="actions"><button class="primary" type="button" data-open="/room/${esc(r.id)}">${tr('Abrir habitación', 'Open room')}</button><button type="button" id="card-walk">${tr('Entrar', 'Go in')}</button></div>`);
+    showCard(`<div class="kind">Habitación · ${esc(e.floor.name)}</div><h2>${esc(r.name)}</h2><div class="where">${num(r.width_m)} × ${num(r.depth_m)} m · ${num(r.area_m2)} m²${r.placed ? '' : ' · sin medidas en el plano'}</div>`
+      + (r.tasks.length ? `<h3>Mantenimiento</h3><ul>${taskRows(r.tasks)}</ul>` : '')
+      + (inside.length ? `<h3>${inside.length === 1 ? '1 objeto' : inside.length + ' objetos'}</h3><ul>${itemRows(inside)}</ul>` : '<p>Todavía no hay objetos aquí.</p>')
+      + `<div class="actions"><button class="primary" type="button" data-open="/room/${esc(r.id)}">Abrir habitación</button><button type="button" id="card-walk">Pasear por aquí</button></div>`);
     $('card-walk').onclick = () => enterWalk(r.id);
   } else if (sel.kind === 'opening') {
     const e = openingsById.get(sel.id);
     if (!e) return select(null);
     const o = e.opening;
-    const between = o.other_room_name ? tr(`Entre ${esc(o.room_name)} y ${esc(o.other_room_name)}`, `Between ${esc(o.room_name)} and ${esc(o.other_room_name)}`) : tr(`${esc(o.room_name)}, pared ${SIDE_LABEL[o.side]}`, `${esc(o.room_name)}, ${SIDE_LABEL[o.side]} wall`);
-    const door = o.kind === 'door', kind = door ? tr('Puerta', 'Door') : tr('Ventana', 'Window');
-    showCard(`<h2>${EN ? `${kind}, ${num(o.width_cm, 0)} cm` : `${kind} de ${num(o.width_cm, 0)} cm`}</h2><div class="where">${between}</div>`
-      + (o.inferred ? `<p>${tr('Supuesta, porque las dos habitaciones se tocan en el plano.', 'Assumed, because the two rooms touch on the plan.')}</p><div class="actions"><button class="primary" type="button" id="op-keep">${tr('Dejarla aquí', 'Keep it here')}</button></div>`
-        : `<div class="actions"><button class="danger" type="button" id="op-remove">${tr('Quitar', 'Remove')}</button></div>`));
-    if (o.inferred) $('op-keep').onclick = () => changeOpenings({ action: 'add', room: o.room_id, side: o.side, kind: 'door', offset_cm: o.offset_cm, width_cm: o.width_cm }, tr('Puerta guardada en el plano', 'Door saved on the plan'));
-    else $('op-remove').onclick = () => changeOpenings({ action: 'remove', opening: o.id }, tr(`${kind} quitada`, `${kind} removed`));
+    const between = o.other_room_name ? `entre ${esc(o.room_name)} y ${esc(o.other_room_name)}` : `${esc(o.room_name)}, pared ${SIDE_LABEL[o.side]}`;
+    showCard(`<div class="kind">${esc(o.label)}</div><h2>${o.kind === 'door' ? 'Puerta' : 'Ventana'} de ${num(o.width_cm, 0)} cm</h2><div class="where">${between}</div>`
+      + (o.inferred ? `<p>HomeHoard la supone porque las dos habitaciones se tocan en el plano. Puedes dejarla fija, o colocar la puerta de verdad en otro punto de esa pared.</p><div class="actions"><button class="primary" type="button" id="op-keep">Dejarla fija</button></div>`
+        : `<div class="actions"><button class="danger" type="button" id="op-remove">Quitar</button></div>`));
+    if (o.inferred) $('op-keep').onclick = () => changeOpenings({ action: 'add', room: o.room_id, side: o.side, kind: 'door', offset_cm: o.offset_cm, width_cm: o.width_cm }, 'Puerta guardada en el plano.');
+    else $('op-remove').onclick = () => changeOpenings({ action: 'remove', opening: o.id }, `${o.kind === 'door' ? 'Puerta' : 'Ventana'} quitada.`);
   } else if (sel.kind === 'alerts') {
     const tasks = d.maintenance.tasks;
-    showCard(`<h2>${tr('Mantenimiento', 'Maintenance')}</h2><ul>`
-      + tasks.map((t) => `<li class="task ${t.group === 'overdue' ? 'overdue' : 'due'}">${dot(t.group === 'overdue' ? 'overdue' : 'due')}<button type="button" data-task="${esc(t.id)}"><div>${esc(t.title)}<span>${esc(t.target_name || '')}</span></div></button><small>${esc(whenOf(t))}</small></li>`).join('')
-      + `</ul><div class="actions"><button class="primary" type="button" data-open="/maintenance">${tr('Abrir Mantenimiento', 'Open Maintenance')}</button></div>`);
+    showCard(`<div class="kind">Mantenimiento</div><h2>${d.maintenance.overdue} vencida${d.maintenance.overdue === 1 ? '' : 's'}${d.maintenance.due ? ` · ${d.maintenance.due} este mes` : ''}</h2><ul>`
+      + tasks.map((t) => `<li class="task ${t.group === 'overdue' ? 'overdue' : 'due'}">${dot(t.group === 'overdue' ? 'overdue' : 'due')}<button type="button" data-task="${esc(t.id)}">${esc(t.title)}<br><span style="color:var(--muted)">${esc(t.target_name || '')}</span></button><small>${esc(t.when)}</small></li>`).join('')
+      + `</ul><div class="actions"><button class="primary" type="button" data-open="/maintenance">Abrir Mantenimiento</button></div>`);
     $('card').querySelectorAll('[data-task]').forEach((b) => { b.onclick = () => {
       const t = tasks.find((x) => x.id === b.dataset.task);
       if (t.target_kind === 'item') focusItem(t.target_id);
@@ -530,16 +509,18 @@ function furnitureOf(containerId) {
 
 // The material stays fixed when the camera moves between its stock records.
 function measureStock(value) {
-  if (value == null) return tr('Sin cantidad', 'No quantity');
-  return Number(value).toLocaleString(LOCALE, { maximumFractionDigits: 12 }) + ' ' + (stock.unit || tr('ud', Number(value) === 1 ? 'unit' : 'units'));
+  if (value == null) return 'Sin cantidad';
+  return Number(value).toLocaleString('es-ES', { maximumFractionDigits: 12 }) + ' ' + (stock.unit || 'ud');
 }
 
 function availableStockView() {
   const w = canvas.clientWidth || 1, h = canvas.clientHeight || 1;
-  const box = $('card').getBoundingClientRect(), stage = canvas.getBoundingClientRect();
+  const box = $('card').getBoundingClientRect();
+  const top = $('bar').getBoundingClientRect().bottom;
   const narrow = window.matchMedia('(max-width: 720px)').matches;
-  const right = narrow ? w : box.left - stage.left, bottom = narrow ? box.top - stage.top : h;
-  return { x: (w - right) / 2, y: (h - bottom) / 2, span: Math.max(0.2, Math.min(right, bottom) / h) };
+  const right = narrow ? w : box.left, bottom = narrow ? box.top : h;
+  return { x: (w - right) / 2, y: (h - top - bottom) / 2,
+    span: Math.max(0.2, Math.min(right, bottom - top) / h) };
 }
 
 function centerStockView() {
@@ -572,9 +553,9 @@ function installStock(report) {
     const button = document.createElement('button');
     button.type = 'button';
     button.tabIndex = -1; // The card provides keyboard access outside the decorative label layer.
-    button.textContent = `${index + 1}: ${measureStock(row.movable)}`;
+    button.textContent = `${index + 1} · ${measureStock(row.movable)}`;
     button.title = row.location;
-    button.setAttribute('aria-label', tr(`Ir a ${row.location}, disponible ${measureStock(row.movable)}`, `Go to ${row.location}, ${measureStock(row.movable)} available`));
+    button.setAttribute('aria-label', `Ir a ${row.location}, disponible ${measureStock(row.movable)}`);
     button.onclick = () => focusItem(row.id);
     entry.tag.classList.add('stock-pin');
     entry.tag.replaceChildren(button);
@@ -602,28 +583,29 @@ async function openStock(id, target) {
 
 function renderStock(current) {
   const { totals, outside } = stock.map3d;
-  const available = amount => amount == null ? tr('Disponibilidad desconocida', 'Availability unknown')
-    : EN ? `${esc(measureStock(amount))} available` : `${esc(measureStock(amount))} ${amount === 1 ? 'disponible' : 'disponibles'}`;
-  const describe = row => [`${esc(measureStock(row.quantity))} ${tr('en total', 'in all')}`,
-    row.reserved ? `${esc(measureStock(row.reserved))} ${tr('en reserva', 'reserved')}` : '',
-    row.loaned ? `${esc(measureStock(row.loaned))} ${tr('en préstamo', 'on loan')}` : ''].filter(Boolean).join(', ');
+  const available = amount => amount == null ? 'Disponibilidad desconocida'
+    : `${esc(measureStock(amount))} ${amount === 1 ? 'disponible' : 'disponibles'}`;
+  const describe = row => [`${esc(measureStock(row.quantity))} en total`,
+    row.reserved ? `${esc(measureStock(row.reserved))} en reserva` : '',
+    row.loaned ? `${esc(measureStock(row.loaned))} en préstamo` : ''].filter(Boolean).join(' · ');
   const rows = stock.locations.map((row, index) => {
     const placed = stockRows.has(row.id);
     if (placed) itemsById.get(row.id).tag.classList.toggle('current', row.id === current);
-    const detail = !placed ? tr('fuera del plano', 'outside the plan') : row.point.automatic ? tr('posición aproximada', 'approximate position') : '';
-    const text = `<b>${index + 1}. ${esc(row.location || tr('Sin ubicación', 'No location'))}</b>`
+    const detail = !placed ? 'Fuera del plano' : row.point.automatic ? 'Posición aproximada' : '';
+    const text = `<b>${index + 1} · ${esc(row.location || 'Sin ubicación')}</b>`
       + `<strong>${available(row.movable)}</strong>`
-      + `<span>${[describe(row), detail].filter(Boolean).join(', ')}</span>`;
-    return `<li>${placed ? `<button type="button" data-go="${esc(row.id)}" aria-pressed="${row.id === current}"><div>${text}</div></button>`
+      + `<span>${describe(row)}${detail ? ' · ' + detail : ''}</span>`;
+    return `<li>${placed ? `<button type="button" data-go="${esc(row.id)}" aria-pressed="${row.id === current}">${text}</button>`
       : `<div>${text}</div>`}</li>`;
   }).join('');
   const item = current || stock.item_id;
-  showCard(`<h2>${esc(stock.name)}</h2>`
+  showCard(`<div class="kind">Existencias en el plano</div><h2>${esc(stock.name)}</h2>`
     + `<div class="stock-total">${available(totals.movable)}</div><p>${describe(totals)}</p>`
-    + (outside ? `<p>${tr(`${outside} de ${stock.locations.length} sitios están fuera del plano y también cuentan.`, `${outside} of ${stock.locations.length} places are outside the plan and count too.`)}</p>` : '')
+    + (outside ? `<p>Fuera del plano · ${outside} de ${stock.locations.length} fichas incluidas en el total.</p>` : '')
     + `<ul class="stock-list">${rows}</ul><div class="actions">`
-    + `<button type="button" data-open="/item/${esc(item)}">${tr('Abrir ficha', 'Open item')}</button>`
-    + `<button type="button" id="stock-all">${tr('Ver conjunto', 'See them all')}</button></div>`);
+    + `<button type="button" data-open="/item/${esc(item)}">Abrir ficha</button>`
+    + '<button type="button" id="stock-all">Ver conjunto</button></div>'
+    + '<p class="stock-help">Para mover una parte, abre la ficha y elige «Existencias por ubicación».</p>');
   $('stock-all').onclick = stockOverview;
   $('card').scrollTop = 0;
   const active = $('card').querySelector('[aria-pressed=true]');
@@ -661,7 +643,7 @@ function openInApp(path) {
 function toast(text, error) {
   const el = $('toast');
   el.textContent = text;
-  el.className = error ? 'bad' : '';
+  el.className = error ? 'error' : '';
   el.hidden = false;
   clearTimeout(toast.timer);
   toast.timer = setTimeout(() => { el.hidden = true; }, error ? 7000 : 4200);
@@ -673,16 +655,17 @@ async function focusItem(id, known) {
   if (!loc) {
     const found = await api('/api/house3d/locate?q=' + encodeURIComponent(id)).catch((e) => ({ status: 'error', message: e.message }));
     loc = found.best;
-    if (!loc) return toast((!EN && found.message) || tr('No encuentro ese objeto en la casa.', 'That item is not in the house.'), true);
+    if (!loc) return toast(found.message || 'No encuentro ese objeto en la casa.', true);
   }
   if (!itemsById.has(loc.id)) await reload();
-  if (!itemsById.has(loc.id)) return toast(tr('Ese objeto no está en ninguna habitación del plano.', 'That item is in no room of the plan.'), true);
+  if (!itemsById.has(loc.id)) return toast('Ese objeto no está en ninguna habitación del plano.', true);
   if (state.floor && loc.floor && state.floor !== loc.floor.id) setFloor(loc.floor.id);
   state.found = loc.id;
   select('item', loc.id);
   setBeam(loc.position);
   if (state.mode === 'orbit') flyOrbit(orbitFromPose(loc.camera.position, loc.camera.target));
   else teleport(loc.walk.position, loc.walk.target, loc.floor?.id);
+  if (!stock) toast(`${loc.name}: ${loc.where}`);
 }
 
 let searchTimer = 0, searchSeq = 0, lastMatches = [];
@@ -697,8 +680,8 @@ function runSearch(now) {
     if (seq !== searchSeq) return;
     lastMatches = found.matches || [];
     list.innerHTML = lastMatches.length
-      ? lastMatches.map((m, i) => `<li data-i="${i}" class="${i === 0 ? 'on' : ''}">${dot(m.status)}<span class="name">${esc(m.name)}${times(m.quantity)}</span><span class="where">${esc(m.where)}</span></li>`).join('')
-      : `<li class="none">${esc((!EN && found.message) || tr('No hay ningún objeto con ese nombre.', 'No item has that name.'))}</li>`;
+      ? lastMatches.map((m, i) => `<li data-i="${i}" class="${i === 0 ? 'on' : ''}">${dot(m.status)}<span class="name">${esc(m.name)}${m.quantity > 1 ? ` × ${m.quantity}` : ''}</span><span class="where">${esc(m.where)}</span></li>`).join('')
+      : `<li class="none">${esc(found.message || 'No hay ningún objeto con ese nombre.')}</li>`;
     list.hidden = false;
     list.querySelectorAll('li[data-i]').forEach((li) => { li.onclick = () => pickResult(Number(li.dataset.i)); });
   };
@@ -793,26 +776,33 @@ function syncUi() {
   const d = state.data;
   const fov = state.mode === 'walk' ? WALK_FOV : ORBIT_FOV;
   if (camera.fov !== fov) { camera.fov = fov; camera.updateProjectionMatrix(); }
-  const press = (id, on) => { $(id).classList.toggle('on', on); $(id).setAttribute('aria-pressed', String(on)); };
-  press('mode-orbit', state.mode === 'orbit'); press('mode-walk', state.mode === 'walk');
-  press('walls', state.walls === 'cut'); press('tags', state.tags); press('edit', !!state.edit); press('edit-door', state.edit === 'door'); press('edit-window', state.edit === 'window');
+  $('mode-orbit').classList.toggle('on', state.mode === 'orbit');
+  $('mode-walk').classList.toggle('on', state.mode === 'walk');
+  $('walls').textContent = state.walls === 'cut' ? 'Muros: corte' : 'Muros: enteros';
   $('walls').disabled = state.mode === 'walk' || !!state.edit;
+  $('tags').classList.toggle('on', state.tags);
+  $('edit').classList.toggle('on', !!state.edit);
   $('editbar').hidden = !state.edit;
+  $('edit-door').classList.toggle('on', state.edit === 'door');
+  $('edit-window').classList.toggle('on', state.edit === 'window');
   $('pad').hidden = state.mode !== 'walk';
-  root.classList.toggle('walking', state.mode === 'walk');
   canvas.classList.toggle('placing', !!state.edit);
+  $('hint').textContent = state.edit ? 'Pulsa en un muro para colocar la puerta o la ventana · pulsa una que ya exista para quitarla'
+    : state.mode === 'walk' ? 'Arrastra para mirar · W A S D o las flechas para caminar · pulsa en el suelo para ir hasta allí'
+      : 'Arrastra para girar · rueda para acercar · botón derecho o Mayús para desplazar · pulsa un objeto para ver su ficha';
   if (!d) return;
   const floors = $('floors');
   floors.hidden = d.floors.length < 2;
   if (!floors.hidden) {
-    floors.innerHTML = `<button type="button" data-floor="" class="${state.floor ? '' : 'on'}">${tr('Todas', 'All')}</button>`
+    floors.innerHTML = `<button type="button" data-floor="" class="${state.floor ? '' : 'on'}">Todas</button>`
       + d.floors.map((f) => `<button type="button" data-floor="${esc(f.id)}" class="${state.floor === f.id ? 'on' : ''}">${esc(f.name)}</button>`).join('');
     floors.querySelectorAll('button').forEach((b) => { b.onclick = () => setFloor(b.dataset.floor); });
   }
   const m = d.maintenance, alerts = $('alerts');
   alerts.hidden = !(m.overdue || m.due);
   if (!alerts.hidden) {
-    alerts.innerHTML = `<span class="dot ${m.overdue ? 'overdue' : 'due'}"></span>` + `${tr('Mantenimiento', 'Maintenance')}: ` + [m.overdue ? tr(`${m.overdue} vencido${m.overdue > 1 ? 's' : ''}`, `${m.overdue} overdue`) : '', m.due ? tr(`${m.due} este mes`, `${m.due} this month`) : ''].filter(Boolean).join(', ');
+    alerts.innerHTML = `<span class="dot ${m.overdue ? 'overdue' : 'due'}"></span>` + (m.overdue ? `${m.overdue} mantenimiento${m.overdue > 1 ? 's' : ''} vencido${m.overdue > 1 ? 's' : ''}` : `${m.due} mantenimiento${m.due > 1 ? 's' : ''} este mes`)
+      + (m.overdue && m.due ? ` · ${m.due} este mes` : '');
   }
   $('wall-height').value = d.settings.wall_height_cm;
   $('infer-doors').checked = d.settings.infer_doors;
@@ -837,7 +827,7 @@ function placeOpening(hit) {
   const along = wall.axis === 'x' ? hit.point.x : hit.point.z;
   const lo = wall.axis === 'x' ? room.rect.x0 : room.rect.z0;
   changeOpenings({ action: 'add', room: room.id, side: edge.side, kind: state.edit, offset_cm: Math.max(0, Math.round((along - lo) * 100 - width / 2)), width_cm: width },
-    tr(`${state.edit === 'door' ? 'Puerta' : 'Ventana'} colocada en ${room.name}, pared ${SIDE_LABEL[edge.side]}`, `${state.edit === 'door' ? 'Door' : 'Window'} placed in ${room.name}, ${SIDE_LABEL[edge.side]} wall`));
+    `${state.edit === 'door' ? 'Puerta' : 'Ventana'} colocada en ${room.name}, pared ${SIDE_LABEL[edge.side]}.`);
 }
 
 // ---------------------------------------------------------------------------- puntero
@@ -944,7 +934,7 @@ const KEYMAP = { KeyW: 'forward', ArrowUp: 'forward', KeyS: 'back', ArrowDown: '
 window.addEventListener('keydown', (e) => {
   if (e.target instanceof HTMLInputElement) { if (e.key === 'Escape') e.target.blur(); return; }
   if (e.key === '/') { e.preventDefault(); $('search').focus(); return; }
-  if (e.key === 'Escape') { if (root.classList.contains('tools-open')) menu(false); else if (state.edit) { state.edit = null; syncUi(); } else select(null); return; }
+  if (e.key === 'Escape') { if (state.edit) { state.edit = null; syncUi(); } else select(null); return; }
   const k = KEYMAP[e.code];
   if (!k) return;
   if (state.mode === 'walk') { keys.add(k); e.preventDefault(); }
@@ -973,31 +963,28 @@ $('edit-window').onclick = () => { state.edit = 'window'; syncUi(); };
 $('edit-done').onclick = () => { state.edit = null; select(null); syncUi(); };
 $('wall-height').onchange = (e) => {
   const v = Math.round(Number(e.target.value));
-  if (!(v >= 200 && v <= 400)) { toast(tr('La altura de los muros va de 200 a 400 cm.', 'The walls are 200 to 400 cm high.'), true); e.target.value = state.data.settings.wall_height_cm; return; }
-  changeOpenings({ action: 'settings', wall_height_cm: v }, tr(`Muros a ${v} cm`, `Walls at ${v} cm`));
+  if (!(v >= 200 && v <= 400)) { toast('La altura de los muros va de 200 a 400 cm.', true); e.target.value = state.data.settings.wall_height_cm; return; }
+  changeOpenings({ action: 'settings', wall_height_cm: v }, `Muros a ${v} cm.`);
 };
-$('infer-doors').onchange = (e) => changeOpenings({ action: 'settings', infer_doors: e.target.checked }, '');
+$('infer-doors').onchange = (e) => changeOpenings({ action: 'settings', infer_doors: e.target.checked }, e.target.checked ? 'Puertas supuestas entre habitaciones contiguas.' : 'Solo las puertas colocadas a mano.');
 $('export').onclick = () => {
   const a = document.createElement('a');
   a.href = '/api/house3d/export.glb';
   a.download = '';
   document.body.appendChild(a); a.click(); a.remove();
-  toast(tr('Descargando la casa', 'Downloading the house'));
+  toast('Descargando la casa en GLB (metros, con habitaciones, muebles y objetos con su nombre).');
 };
 $('vulcan').onclick = async () => {
   const b = $('vulcan');
-  b.disabled = true; b.textContent = tr('Enviando…', 'Sending…');
+  b.disabled = true; b.textContent = 'Enviando…';
   try {
     const r = await api('/api/house3d/export', { format: 'glb', send_to_vulcan: true });
-    if (r.vulcan?.ok) toast(tr(`La casa está en la biblioteca de Vulcan, a escala ${r.vulcan.scale}`, `The house is in the library of Vulcan, at scale ${r.vulcan.scale}`));
-    else toast((!EN && r.vulcan?.message) || tr('Vulcan no ha aceptado el archivo.', 'Vulcan did not take the file.'), true);
+    if (r.vulcan?.ok) toast(`La casa está en la biblioteca de Vulcan (maqueta ${r.vulcan.scale}${r.vulcan.model_id ? `, modelo ${r.vulcan.model_id}` : ''}).`);
+    else toast(r.vulcan?.message || 'Vulcan no ha aceptado el archivo.', true);
   } catch (e) { toast(e.message, true); }
-  b.disabled = false; b.textContent = tr('Enviar a Vulcan', 'Send to Vulcan');
+  b.disabled = false; b.textContent = 'Enviar a Vulcan';
 };
 $('alerts').onclick = () => select('alerts', 'all');
-const menu = (open) => { root.classList.toggle('tools-open', open); $('more').setAttribute('aria-expanded', String(open)); };
-$('more').onclick = () => menu(!root.classList.contains('tools-open'));
-document.addEventListener('click', (e) => { if (!e.target.closest('#more')) menu(false); });
 $('search').addEventListener('input', () => runSearch(false));
 $('search').addEventListener('focus', () => { if (lastMatches.length) $('results').hidden = false; });
 $('search').addEventListener('keydown', async (e) => {
@@ -1019,10 +1006,10 @@ async function reload() {
     if (stock === previous) installStock(report);
   }
   state.data = data;
-  $('home-name').textContent = data.home?.name || tr('Casa en 3D', 'House in 3D');
-  document.title = `${data.home?.name || 'HomeHoard'}, ${tr('casa en 3D', 'house in 3D')}`;
+  $('home-name').textContent = data.home?.name || 'Casa en 3D';
+  document.title = `${data.home?.name || 'HomeHoard'} · Casa en 3D`;
   $('empty').hidden = !data.empty;
-  if (data.empty) $('empty-text').textContent = tr('Dibuja las habitaciones en el plano y aquí se verán con sus muebles y objetos.', 'Draw the rooms on the plan to see them here with their furniture and items.');
+  if (data.empty) $('empty-text').textContent = (data.message || '') + ' Dibuja las habitaciones en el plano y aquí aparecerán levantadas, con sus muebles y objetos.';
   if (state.floor && !data.floors.some((f) => f.id === state.floor)) state.floor = null;
   buildWorld(data);
   if (stock) installStock(stock);
@@ -1063,13 +1050,13 @@ mini.up.set(0, 0, -1);
 mini.layers.enable(1);
 const me = new THREE.Group();
 {
-  const cone = new THREE.Mesh(new THREE.ConeGeometry(0.3, 0.8, 16), new THREE.MeshBasicMaterial({ color: 0xecb84f }));
+  const cone = new THREE.Mesh(new THREE.ConeGeometry(0.3, 0.8, 16), new THREE.MeshBasicMaterial({ color: 0xff9d2e }));
   cone.rotation.x = -Math.PI / 2;
   cone.layers.set(1);
   me.add(cone);
   scene.add(me);
 }
-const miniBg = new THREE.Color(LIGHT ? 0xd6d7d5 : 0x191918);
+const miniBg = new THREE.Color(LIGHT ? 0xe9e4d8 : 0x16130f);
 
 function renderMini() {
   const frame = $('mini');
@@ -1087,7 +1074,7 @@ function renderMini() {
   me.position.set(walk.pos.x, f.elevation + f.height + 2, walk.pos.z);
   me.rotation.y = walk.yaw;
   me.scale.setScalar(Math.max(1, k / 5));
-  const x = 12, top = 12, y = canvas.clientHeight - top - size;
+  const x = 12, top = 58, y = canvas.clientHeight - top - size;
   frame.style.cssText = `left:${x}px;top:${top}px;width:${size}px;height:${size}px`;
   const bg = scene.background;
   scene.background = miniBg;
@@ -1112,7 +1099,7 @@ function tick(now) {
     e.group.scale.setScalar(state.mode === 'walk' ? THREE.MathUtils.clamp(dist / 5, 0.4, 1) : THREE.MathUtils.clamp(dist / 11, 0.75, 2.4));
     if (e.pulse) { const s = 1 + 0.35 * (0.5 + 0.5 * Math.sin(t * 3.2)); e.pulse.scale.set(s, s, 1); e.pulse.material.opacity = 1.25 - s * 0.6; }
   }
-  if (beam) beam.material.opacity = 0.1 + 0.05 * Math.sin(t * 4);
+  if (beam) beam.material.opacity = 0.16 + 0.08 * Math.sin(t * 4);
   renderer.render(scene, camera);
   renderMini();
   updateLabels();
@@ -1132,8 +1119,8 @@ async function start() {
     else if (wanted && !data.empty) { $('search').value = params.get('buscar') || ''; await focusItem(wanted); }
   } catch (e) {
     $('empty').hidden = false;
-    $('empty').querySelector('h2').textContent = tr('Sin conexión con el ordenador', 'No connection to the computer');
-    $('empty-text').textContent = e.message; $('empty-link').hidden = true;
+    $('empty').querySelector('h1').textContent = 'Sin conexión con el ordenador';
+    $('empty-text').textContent = e.message;
   }
   watch();
   requestAnimationFrame(tick);

@@ -26,8 +26,8 @@ export function ReservationPick({ slot, allocated, picked, unit, english, busy, 
   return <View style={{ gap: space(2), paddingBottom: space(2) }}>
     <NavRow icon="cube-outline" title={slot.name} subtitle={slot.location}
       onPress={() => router.push({ pathname: '/item/[id]', params: { id: stockRefId(slot.item) } })} />
-    <Text style={{ color: colors.textDim }}>{finished ? `${t.picked}: ${measure(picked)}` :
-      `${t.reserved}: ${measure(allocated)}, ${t.picked.toLowerCase()}: ${measure(picked)}`}</Text>
+    <Text style={{ color: colors.textDim }}>{finished ? `${t.picked} · ${measure(picked)}` :
+      `${t.reserved} · ${measure(allocated)} · ${t.picked} · ${measure(picked)}`}</Text>
     {finished ? null : draft === null ? <>
       {allocated > picked ? <Button label={t.mark} variant="ghost" disabled={busy} onPress={() => void onPick(allocated)} /> : null}
       <Button label={t.change} variant="ghost" disabled={busy} onPress={() => setDraft(String(picked))} />

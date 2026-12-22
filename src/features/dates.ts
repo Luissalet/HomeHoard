@@ -1,8 +1,7 @@
-// Fechas para mostrar y para escribir a mano (AAAA-MM-DD).
-import { english, tr } from '../i18n';
+// Fechas para mostrar (castellano) y para escribir a mano (AAAA-MM-DD).
 import { daysBetween, parseDay, todayIso } from './maintenanceCore';
 
-const SHORT = english ? ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] : ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sept', 'oct', 'nov', 'dic'];
+const SHORT = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sept', 'oct', 'nov', 'dic'];
 
 export function formatDay(value: string | null | undefined): string {
   const d = parseDay(value);
@@ -10,12 +9,12 @@ export function formatDay(value: string | null | undefined): string {
 }
 
 export function relativeDue(value: string | null | undefined, today = todayIso()): string {
-  if (!parseDay(value)) return tr('sin fecha', 'no date');
+  if (!parseDay(value)) return 'sin fecha';
   const n = daysBetween(today, String(value));
-  if (n === 0) return tr('hoy', 'today');
-  if (n === 1) return tr('mañana', 'tomorrow');
-  if (n === -1) return tr('ayer', 'yesterday');
-  return n > 0 ? tr(`en ${n} días`, `in ${n} days`) : tr(`hace ${-n} días`, `${-n} days ago`);
+  if (n === 0) return 'hoy';
+  if (n === 1) return 'mañana';
+  if (n === -1) return 'ayer';
+  return n > 0 ? `en ${n} días` : `hace ${-n} días`;
 }
 
 /** Valida lo escrito a mano: '' → null; fecha correcta → AAAA-MM-DD; si no, undefined (error). */

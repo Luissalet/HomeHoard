@@ -1,7 +1,8 @@
+import { Ionicons } from '@expo/vector-icons';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import React from 'react';
-import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useData } from '../../src/db/provider';
 import { useSyncStatus } from '../../src/db/useSync';
 import { FamilyRelated, FamilyRelatedJump } from '../../src/features/FamilyRelated';
@@ -10,20 +11,18 @@ import { ItemForm, type ItemFormValues } from '../../src/features/ItemForm';
 import { MaintenanceBlock } from '../../src/features/MaintenanceBlock';
 import { PublishAppliance } from '../../src/features/PublishAppliance';
 import { PapersSection } from '../../src/features/PapersSection';
-import { placeUri, Proposals } from '../../src/features/Proposals';
 import { printLabel } from '../../src/features/qrLabels';
 import { FamilyArrival } from '../../src/features/FamilyArrival';
 import { FamilyDetailState } from '../../src/features/FamilyDetailState';
-import { english, tr } from '../../src/i18n';
-import { colors, size, space, type } from '../../src/theme';
-import { NavRow } from '../../src/ui/components';
-import { Block, Page } from '../../src/ui/Page';
+import { colors, space } from '../../src/theme';
+import { Button } from '../../src/ui/components';
 import { useToast } from '../../src/ui/ToastProvider';
 import { purchaseReceipts } from '../../src/features/stockHandoffs';
 import { ItemDeliveryContext } from '../../src/features/ItemDeliveryContext';
 
 export default function ItemScreen() {
   const { id, from, delivery, line } = useLocalSearchParams<{ id: string; from?: string; delivery?: string; line?: string }>();
+  const english = Intl.DateTimeFormat().resolvedOptions().locale.startsWith('en');
   const data = useData();
   const router = useRouter();
   const toast = useToast();
@@ -64,8 +63,8 @@ export default function ItemScreen() {
     await data.deleteItem(id);
     invalidate();
     router.canGoBack() ? router.back() : router.replace('/(tabs)');
-    toast(tr(`${name}: eliminado`, `${name}: deleted`), {
-      actionLabel: tr('Deshacer', 'Undo'),
+    toast(`"${name}" eliminado`, {
+      actionLabel: 'Deshacer',
       onAction: async () => {
         await data.restoreItem(id);
         invalidate();
@@ -84,69 +83,129 @@ export default function ItemScreen() {
   const item = q.data?.item;
   if (q.isError || !item) {
     return <FamilyDetailState back={() => router.replace('/(tabs)')}
-      missingLabel={from === 'hoard' ? undefined : tr('Objeto no encontrado', 'Item not found')} retry={q.isError ? () => { void q.refetch(); } : undefined} />;
+      missingLabel={from === 'hoard' ? undefined : 'Objeto no encontrado'} retry={q.isError ? () => { void q.refetch(); } : undefined} />;
   }
 
   const tags = q.data!.tags ?? [];
   const label = q.data!.label ?? '';
   const crumbs = q.data!.crumbs ?? [];
 
-  const go = (pathname: string, params: Record<string, string | undefined> = {}) => router.push({ pathname, params: { item: id, ...params } } as never);
-  const online = sync.mode === 'online';
   return (
-    <Page title={item.name} back above={<Proposals uri={placeUri('item', id)} />}
-      tools={[
-        { label: item.favorite === 1 ? tr('Favorito', 'Favourite') : tr('Marcar favorito', 'Mark as favourite'), icon: item.favorite === 1 ? 'star' : 'star-outline', onPress: () => { void toggleFavorite(); } },
-        { label: tr('Prestar', 'Lend'), icon: 'swap-horizontal-outline', onPress: () => go('/loans') },
-        { label: tr('Imprimir etiqueta QR', 'Print QR label'), menu: true, onPress: () => { void printLabel('item', id, item.name, label).catch((error) => toast(error instanceof Error ? error.message : tr('No se pudo imprimir la etiqueta.', 'The label could not be printed.'))); } },
-        Platform.OS === 'web' && online && { label: tr('Ver en la casa 3D', 'Show in the 3D home'), menu: true, onPress: () => router.push(`/plan?vista=3d&objeto=${encodeURIComponent(id)}` as never) },
-        null, { label: tr('Eliminar objeto', 'Delete item'), menu: true, danger: true, onPress: () => { void remove(); } },
-      ]}
-      inspector={<>
-        <Block title={tr('Existencias', 'Stock')} extra={item.stock_unit ? `${item.quantity} ${item.stock_unit}` : undefined}>
-          <NavRow title={tr('Por ubicación', 'By location')} onPress={() => go('/stock-locations')} />
-          <NavRow title={tr('Existencias mínimas', 'Minimum stock')} onPress={() => go('/restock')} />
-          <NavRow title={tr('Recibir existencias', 'Receive stock')} onPress={() => go('/deliveries', { receive: '1' })} />
-          <NavRow title={tr('Recepciones', 'Deliveries')} onPress={() => go('/deliveries')} />
-          <NavRow title={reconciliations.data?.reconciliations.length ? tr('Compras conciliadas', 'Purchase reconciliations') : tr('Conciliar compra', 'Reconcile purchase')} onPress={() => go('/purchase-reconciliation', { receipt: delivery, line })} />
-          <NavRow title={tr('Préstamos y devoluciones', 'Loans and returns')} onPress={() => go('/loans')} />
-        </Block>
-        <Block><MaintenanceBlock target={{ kind: 'item', id, name: item.name }} /></Block>
-        <Block><FamilyRelated key={id} itemId={id} onCount={setRelatedCount} />{online ? <PublishAppliance itemId={id} /> : null}</Block>
-      </>}>
-      <View style={styles.sheet}>
-        <FamilyArrival active={from === 'hoard'} title={item.name}>
-          <View style={styles.crumbs}>
-            {crumbs.map((s, i) => (
-              <React.Fragment key={s.id}>
-                {i > 0 ? <Text style={styles.sep}>›</Text> : null}
-                <Pressable accessibilityRole="link" style={styles.crumb} onPress={() => router.push(s.kind === 'room' ? `/room/${s.id}` : `/container/${s.id}`)}><Text style={styles.crumbText}>{s.name}</Text></Pressable>
-              </React.Fragment>
-            ))}
-            <View style={{ flex: 1 }} />
-            <FamilyRelatedJump count={relatedCount} />
-          </View>
-        </FamilyArrival>
-        {delivery ? <ItemDeliveryContext item={id} receipt={delivery} line={line} english={english} /> : null}
-        <ItemForm itemId={id}
-          initial={{ name: item.name, description: item.description, quantity: item.quantity, photoUri: item.photo_uri, favorite: item.favorite === 1, tagIds: tags.map((t) => t.id), location: { roomId: item.room_id, containerId: item.container_id, label } }}
-          submitLabel={tr('Guardar cambios', 'Save changes')} saveWhenChanged
-          onSubmit={async (_v: ItemFormValues, patch) => {
-            if (Object.keys(patch).length) await data.updateItem(id, patch);
-            invalidate();
-          }}
-          onSubmitted={() => toast(tr('Cambios guardados', 'Changes saved'))}
-        />
+    <ScrollView style={styles.wrap} contentContainerStyle={{ padding: space(5), paddingBottom: space(20) }} keyboardShouldPersistTaps="handled">
+      <Stack.Screen
+        options={{
+          title: item.name,
+          headerLeft: () => <Pressable onPress={() => router.canGoBack() ? router.back() : router.replace('/(tabs)')} hitSlop={10} accessibilityLabel="Volver" style={{ marginRight: space(3) }}><Ionicons name="arrow-back" size={22} color={colors.text} /></Pressable>,
+          headerRight: () => (
+            <Pressable onPress={toggleFavorite} hitSlop={10} accessibilityLabel="Favorito">
+              <Ionicons
+                name={item.favorite === 1 ? 'star' : 'star-outline'}
+                size={22}
+                color={item.favorite === 1 ? colors.warn : colors.text}
+              />
+            </Pressable>
+          ),
+        }}
+      />
+
+      <FamilyArrival active={from === 'hoard'} title={item.name}>
+        {/* Ruta clicable: toca para saltar a la habitación o al mueble */}
+        <View style={styles.crumbs}>
+          {crumbs.map((s, i) => (
+            <View key={s.id} style={styles.crumbItem}>
+              {i > 0 ? <Text style={styles.crumbSep}>›</Text> : null}
+              <Pressable onPress={() => router.push(s.kind === 'room' ? `/room/${s.id}` : `/container/${s.id}`)}>
+                <Text style={styles.crumbLink}>{s.name}</Text>
+              </Pressable>
+            </View>
+          ))}
+        </View>
+        <FamilyRelatedJump count={relatedCount} />
+      </FamilyArrival>
+
+      {delivery ? <ItemDeliveryContext item={id} receipt={delivery} line={line} english={english} /> : null}
+      {item.stock_unit ? <Text style={{ color: colors.textDim, marginBottom: space(2) }}>
+        {english ? 'Stock recorded in' : 'Existencias registradas en'} {item.stock_unit}
+      </Text> : null}
+      <Button label={english ? 'Stock by location' : 'Existencias por ubicación'} variant="ghost"
+        onPress={() => router.push({ pathname: '/stock-locations', params: { item: id } })} />
+      <ItemForm
+        initial={{
+          name: item.name,
+          description: item.description,
+          quantity: item.quantity,
+          photoUri: item.photo_uri,
+          favorite: item.favorite === 1,
+          tagIds: tags.map((t) => t.id),
+          location: { roomId: item.room_id, containerId: item.container_id, label },
+        }}
+        submitLabel="Guardar cambios"
+        onSubmit={async (_v: ItemFormValues, patch) => {
+          if (Object.keys(patch).length) await data.updateItem(id, patch);
+          invalidate();
+        }}
+        onSubmitted={() => {
+          router.canGoBack() ? router.back() : router.replace('/(tabs)');
+          toast('Cambios guardados ✓');
+        }}
+      />
+
+      <View style={{ marginTop: space(6), gap: space(4) }}>
+        <Button label={english ? 'Item deliveries' : 'Recepciones del objeto'} variant="ghost"
+          onPress={() => router.push({ pathname: '/deliveries', params: { item: id } })} />
+        <Button label={english ? 'Receive stock' : 'Recibir existencias'} variant="ghost"
+          onPress={() => router.push({ pathname: '/deliveries', params: { item: id, receive: '1' } })} />
+        <Button label={reconciliations.data?.reconciliations.length
+          ? (english ? 'Purchase reconciliations' : 'Compras conciliadas') : (english ? 'Reconcile purchase' : 'Conciliar compra')} variant="ghost"
+          onPress={() => router.push({ pathname: '/purchase-reconciliation', params: { item: id, receipt: delivery, line } })} />
         <ItemCardSection itemId={id} />
         <PapersSection itemId={id} itemName={item.name} />
+        <PublishAppliance itemId={id} />
+        <Button
+          label={Intl.DateTimeFormat().resolvedOptions().locale.startsWith('en') ? 'Loans and returns' : 'Préstamos y devoluciones'}
+          variant="ghost"
+          onPress={() => router.push({ pathname: '/loans', params: { item: id } })}
+        />
+        <Button
+          label={Intl.DateTimeFormat().resolvedOptions().locale.startsWith('en') ? 'Minimum stock' : 'Existencias mínimas'}
+          variant="ghost"
+          onPress={() => router.push({ pathname: '/restock', params: { item: id } })}
+        />
+        <MaintenanceBlock target={{ kind: 'item', id, name: item.name }} />
       </View>
-    </Page>
+
+      {Platform.OS === 'web' && sync.mode === 'online' ? (
+        <View style={{ marginTop: space(5) }}>
+          <Button label="Ver en la casa 3D" variant="ghost" onPress={() => router.push(`/plan?vista=3d&objeto=${encodeURIComponent(id)}` as never)} />
+        </View>
+      ) : null}
+
+      <View style={{ marginTop: space(5) }}>
+        <Button label="Imprimir etiqueta QR" variant="ghost" onPress={() => {
+          void printLabel('item', id, item.name, label).catch((error) =>
+            toast(error instanceof Error ? error.message : 'No se pudo imprimir la etiqueta.')
+          );
+        }} />
+      </View>
+
+      <View style={{ marginTop: space(5) }}>
+        <FamilyRelated key={id} itemId={id} onCount={setRelatedCount} />
+      </View>
+
+      <View style={{ marginTop: space(8) }}>
+        <Button label="Eliminar objeto" variant="danger" onPress={remove} />
+        <Text style={styles.hint}>Podrás deshacerlo justo después de eliminar.</Text>
+      </View>
+    </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
+  wrap: { flex: 1, backgroundColor: colors.bg },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.bg },
-  sheet: { width: '100%', maxWidth: 820, paddingHorizontal: space(4), paddingTop: space(2), gap: space(3) },
-  crumbs: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space(1.5) },
-  crumb: { minHeight: size.control, justifyContent: 'center' }, crumbText: { color: colors.textMid, fontSize: type.f2, textDecorationLine: 'underline', textDecorationColor: colors.textOff }, sep: { color: colors.textDim, fontSize: type.f2 },
+  crumbs: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space(1.5), marginBottom: space(4) },
+  crumbItem: { flexDirection: 'row', alignItems: 'center', gap: space(1.5) },
+  crumbLink: { color: colors.accent, fontSize: 13, fontWeight: '600' },
+  crumbSep: { color: colors.textDim, fontSize: 13 },
+  hint: { color: colors.textDim, fontSize: 12, textAlign: 'center', marginTop: space(2) },
 });

@@ -1,3 +1,4 @@
+import { Ionicons } from '@expo/vector-icons';
 import { FlashList } from '@shopify/flash-list';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -9,15 +10,12 @@ import { useData } from '../../src/db/provider';
 import type { ID, ItemWithLocation } from '../../src/db/types';
 import { useSyncStatus } from '../../src/db/useSync';
 import { FamilyArrival } from '../../src/features/FamilyArrival';
-import { ItemQuick, useItemActions } from '../../src/features/ItemActionsSheet';
+import { useItemActions } from '../../src/features/ItemActionsSheet';
 import { LocationPicker, type LocationValue } from '../../src/features/LocationPicker';
 import { listSavedSearches, type SavedSearch } from '../../src/features/savedSearches';
 import { flushLocal, refreshFromServer, uiCall } from '../../src/features/serverApi';
-import { tr } from '../../src/i18n';
-import { colors, radius, size, space, type, useWide, web } from '../../src/theme';
-import { Button, Chip, EmptyState, IconButton, Input } from '../../src/ui/components';
-import { ListTitle, Page } from '../../src/ui/Page';
-import { thing } from '../../src/features/houseGestures';
+import { colors, radius, space } from '../../src/theme';
+import { Button, Chip, EmptyState, Fab, Input } from '../../src/ui/components';
 import { ItemRow } from '../../src/ui/ItemRow';
 import { useToast } from '../../src/ui/ToastProvider';
 
@@ -47,7 +45,7 @@ const searchText = {
     showAll: 'Ver todos los objetos',
     all: 'Todos los objetos',
     one: '1 objeto',
-    loaned: (n: number) => (n === 1 ? '1 prestado' : `${n} prestados`),
+    loaned: 'prestados',
     many: 'objetos',
     loading: 'Buscando objetos…',
     error: 'No se ha podido completar la búsqueda',
@@ -78,13 +76,13 @@ const searchText = {
     savedLoadError: 'Saved searches could not be loaded.',
     savedWriteError: 'The change could not be saved.',
     scan: 'Scan QR label',
-    favorites: 'Favourites',
+    favorites: 'Favorites',
     recent: 'Recent',
     showRecent: 'Show favorites and recent items',
     showAll: 'View all items',
     all: 'All items',
     one: '1 item',
-    loaned: (n: number) => `${n} on loan`,
+    loaned: 'on loan',
     many: 'items',
     loading: 'Looking for items…',
     error: 'The search could not be completed',
@@ -232,7 +230,7 @@ export default function BuscarScreen() {
   function itemSubtitle(row: ItemWithLocation, path?: string) {
     const location = path ?? (row.containerName ? [row.roomName, row.containerName].join(' › ') : row.roomName);
     const loaned = stock.data?.loaned[row.id];
-    return loaned ? [text.loaned(loaned), location].filter(Boolean).join(', ') : location;
+    return loaned ? [loaned + ' ' + text.loaned, location].filter(Boolean).join(' · ') : location;
   }
 
   const tagsQ = useQuery({ queryKey: ['tags'], queryFn: () => data.listTags() });
@@ -261,15 +259,11 @@ export default function BuscarScreen() {
     setSelectedTags((prev) => (prev.includes(id) ? prev.filter((t) => t !== id) : [...prev, id]));
 
   const results = resultsQ.data ?? EMPTY_RESULTS;
-  const roomsQ = useQuery({ queryKey: ['allRooms'], queryFn: () => data.listAllRooms() });
-  const homesQ = useQuery({ queryKey: ['homes'], queryFn: () => data.listHomes() });
-  const manyHomes = (homesQ.data?.length ?? 1) > 1;
-  const manyFloors = new Set(roomsQ.data?.map((x) => x.room.floor_id)).size > 1;
   const pathsQ = useQuery({
-    queryKey: ['searchPaths', manyHomes, manyFloors, results.slice(0, 60).map((item) => item.id).join(',')],
+    queryKey: ['searchPaths', results.slice(0, 60).map((item) => item.id).join(',')],
     queryFn: async () => Object.fromEntries(await Promise.all(results.slice(0, 60).map(async (item) => {
       const path = await data.getItemPath(item.id);
-      return [item.id, path.filter((x) => x.kind === 'room' || x.kind === 'container' || (x.kind === 'floor' ? manyFloors : manyHomes)).map((x) => x.name).join(' › ')];
+      return [item.id, path.map((segment) => segment.name).join(' › ')];
     }))),
     enabled: results.length > 0,
   });
@@ -299,59 +293,126 @@ export default function BuscarScreen() {
     return out;
   }, [browsing, favoritesQ.data, recentsQ.data, results, showAll, text]);
 
-  const wide = useWide();
-  const [chosen, setChosen] = useState<ID | null>(null);
-  const picked = results.some((x) => x.id === chosen) ? chosen : null;
-  const saving = Boolean(input.trim() || selectedTags.length || scope);
-  const startMoving = () => { setPendingCount(0); setSelection(new Set()); };
-
   return (
-    <Page title={place.data?.name && scope ? place.data.name : tr('Objetos', 'Items')} count={resultsQ.data ? results.length : null} scroll={false}
-      search={<View style={[styles.searchBox, wide && { width: 300 }]}>
-        <TextInputLike value={input} onChangeText={setInput} label={text.search} />
-        {input ? <IconButton icon="close" label={text.clear} onPress={() => setInput('')} /> : null}
-      </View>}
-      tools={[
-        { label: wide ? tr('Guardar un objeto', 'Add an item') : tr('Objeto', 'Item'), icon: 'add', primary: true, onPress: () => router.push('/add') },
-        !selection && results.length > 0 && { label: text.select, icon: 'checkbox-outline', onPress: startMoving },
-        { label: text.scan, menu: true, onPress: () => router.push('/scan') },
-        sync.mode === 'online' && saving && { label: text.saveSearch, menu: true, onPress: () => setDraft({ id: newId(), name: input.trim() || place.data?.name || '' }) },
-        browsing && results.length > 0 && { label: showAll ? text.showRecent : text.showAll, menu: true, onPress: () => setShowAll((value) => !value) },
-      ]}
-      inspector={wide && picked && !selection ? <ItemQuick key={picked} itemId={picked} onGone={() => setChosen(null)} /> : undefined}>
-      <FamilyArrival active={from === 'hoard' && Boolean(savedSearch)} title={savedSearch?.name ?? text.savedSearches}>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.filterBar} contentContainerStyle={styles.filters}>
-          {scope ? <Button small variant="ghost" label={text.clearScope} disabled={move.isPending} onPress={() => {
-            router.setParams({ scope: '', kind: '', saved: '', from: '' });
-            setSavedScope(null); setSelection(null); setPendingCount(0);
-          }} /> : null}
-          {(tagsQ.data ?? []).map((tag) => <Chip key={tag.id} label={tag.name} color={tag.color} selected={selectedTags.includes(tag.id)} onPress={() => toggleTag(tag.id)} />)}
-          {sync.mode === 'online' && !selection ? (savedQuery.data?.searches ?? []).map((row) => (
-            <View key={row.id} style={styles.savedRow}>
-              <Chip label={row.name} selected={saved === row.id} onPress={() => { router.setParams({ saved: row.id, from: '', scope: '', kind: '' }); applySearch(row); }} />
-              <IconButton icon="close" label={`${text.removeSearch} ${row.name}`} disabled={saveSearch.isPending} onPress={() => saveSearch.mutate({ action: 'remove', search: row.id })} />
+    <View style={styles.wrap}>
+      <View style={styles.header}>
+        <FamilyArrival active={from === 'hoard' && Boolean(savedSearch)} title={savedSearch?.name ?? text.savedSearches}>
+        <View style={styles.searchBox}>
+          <Ionicons name="search-outline" size={18} color={colors.textDim} />
+          <TextInputLike value={input} onChangeText={setInput} label={text.search} />
+          {input ? (
+            <Pressable accessibilityRole="button" accessibilityLabel={text.clear} onPress={() => setInput('')} hitSlop={8}>
+              <Ionicons name="close-circle" size={18} color={colors.textDim} />
+            </Pressable>
+          ) : null}
+        </View>
+        </FamilyArrival>
+        <Pressable onPress={() => router.push('/scan')} accessibilityRole="button" accessibilityLabel={text.scan} style={{ alignSelf: 'flex-end', paddingVertical: space(2) }}>
+          <Text style={{ color: colors.accent, fontWeight: '700' }}>{text.scan}</Text>
+        </Pressable>
+        {browsing && results.length > 0 ? <Pressable onPress={() => setShowAll((value) => !value)} accessibilityRole="button" style={{ alignSelf: 'flex-start', paddingVertical: space(2) }}><Text style={{ color: colors.accent, fontWeight: '700' }}>{showAll ? text.showRecent : `${text.showAll} (${results.length})`}</Text></Pressable> : null}
+        {tagsQ.data && tagsQ.data.length ? (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filters}>
+            {tagsQ.data.map((tag) => (
+              <Chip key={tag.id} label={tag.name} color={tag.color} selected={selectedTags.includes(tag.id)} onPress={() => toggleTag(tag.id)} />
+            ))}
+          </ScrollView>
+        ) : null}
+        {scope ? (
+          <View style={styles.selectionBar}>
+            <Text style={styles.count}>{place.data?.name}</Text>
+            <Pressable accessibilityRole="button" disabled={move.isPending} onPress={() => {
+              router.setParams({ scope: '', kind: '', saved: '', from: '' });
+              setSavedScope(null);
+              setSelection(null);
+              setPendingCount(0);
+            }} style={styles.toolbarAction}>
+              <Text style={styles.toolbarLabel}>{text.clearScope}</Text>
+            </Pressable>
+          </View>
+        ) : null}
+        {sync.mode === 'online' && !selection ? (
+          <View style={styles.savedPanel}>
+            {savedQuery.data?.searches.length ? (
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filters}>
+                {savedQuery.data.searches.map(row => (
+                  <View key={row.id} style={styles.savedRow}>
+                    <Pressable accessibilityRole="button" onPress={() => {
+                      router.setParams({ saved: row.id, from: '', scope: '', kind: '' });
+                      applySearch(row);
+                    }} style={styles.toolbarAction}>
+                      <Text style={styles.toolbarLabel}>{row.name}</Text>
+                    </Pressable>
+                    <Pressable accessibilityRole="button" accessibilityLabel={text.removeSearch + ' ' + row.name}
+                      disabled={saveSearch.isPending} onPress={() => saveSearch.mutate({ action: 'remove', search: row.id })}
+                      style={styles.savedRemove}>
+                      <Ionicons name="close-outline" size={18} color={colors.textDim} />
+                    </Pressable>
+                  </View>
+                ))}
+              </ScrollView>
+            ) : null}
+            {savedQuery.isError ? (
+              <View style={styles.selectionBar}>
+                <Text accessibilityRole="alert" style={styles.moveError}>{text.savedLoadError}</Text>
+                <Button label={text.retry} variant="ghost" onPress={() => void savedQuery.refetch()} />
+              </View>
+            ) : saved && savedQuery.isSuccess && !savedSearch ? (
+              <Text style={styles.moveError}>{text.missingSearch}</Text>
+            ) : null}
+            {draft ? (
+              <View style={styles.savedForm}>
+                <Input accessibilityLabel={text.searchName} placeholder={text.searchName} value={draft.name}
+                  onChangeText={name => setDraft({ ...draft, name })} style={styles.savedInput} />
+                <Button label={text.save} disabled={!draft.name.trim() || saveSearch.isPending}
+                  onPress={() => saveSearch.mutate({ action: 'save', search: draft.id, name: draft.name, query: input, tags: selectedTags, scope })} />
+                <Button label={text.cancel} variant="ghost" disabled={saveSearch.isPending} onPress={() => {
+                  saveSearch.reset();
+                  setDraft(null);
+                }} />
+              </View>
+            ) : input.trim() || selectedTags.length || scope ? (
+              <Pressable accessibilityRole="button" style={styles.toolbarAction}
+                onPress={() => setDraft({ id: newId(), name: input.trim() || place.data?.name || '' })}>
+                <Text style={styles.toolbarLabel}>{text.saveSearch}</Text>
+              </Pressable>
+            ) : null}
+            {saveSearch.isError ? <Text accessibilityRole="alert" style={styles.moveError}>{text.savedWriteError}</Text> : null}
+          </View>
+        ) : null}
+        {selection ? (
+          <View style={styles.selection}>
+            <View style={styles.selectionBar}>
+              <Text style={styles.count} accessibilityLiveRegion="polite">
+                {move.isPending ? text.moving : text.selected(selection.size)}
+              </Text>
+              <Pressable
+                accessibilityRole="button"
+                disabled={move.isPending}
+                onPress={() => { setSelection(null); setPendingCount(0); }}
+                style={styles.toolbarAction}
+              >
+                <Text style={styles.toolbarLabel}>{text.cancel}</Text>
+              </Pressable>
             </View>
-          )) : null}
-        </ScrollView>
-      </FamilyArrival>
-      {savedQuery.isError && sync.mode === 'online' ? <View style={styles.bar}><Text accessibilityRole="alert" style={styles.moveError}>{text.savedLoadError}</Text><Button small label={text.retry} variant="ghost" onPress={() => void savedQuery.refetch()} /></View>
-        : saved && savedQuery.isSuccess && !savedSearch ? <View style={styles.bar}><Text style={styles.moveError}>{text.missingSearch}</Text></View> : null}
-      {draft ? (
-        <View style={styles.bar}>
-          <Input accessibilityLabel={text.searchName} placeholder={text.searchName} value={draft.name} onChangeText={(name) => setDraft({ ...draft, name })} style={styles.savedInput} />
-          <Button label={text.save} disabled={!draft.name.trim() || saveSearch.isPending} onPress={() => saveSearch.mutate({ action: 'save', search: draft.id, name: draft.name, query: input, tags: selectedTags, scope })} />
-          <Button label={text.cancel} variant="ghost" disabled={saveSearch.isPending} onPress={() => { saveSearch.reset(); setDraft(null); }} />
-        </View>
-      ) : null}
-      {saveSearch.isError ? <View style={styles.bar}><Text accessibilityRole="alert" style={styles.moveError}>{text.savedWriteError}</Text></View> : null}
-      {selection ? (
-        <View style={[styles.bar, styles.lit]}>
-          <Text style={styles.count} accessibilityLiveRegion="polite">{move.isPending ? text.moving : text.selected(selection.size)}</Text>
-          {pendingCount > 0 && !move.isPending ? <Text accessibilityLiveRegion="polite" style={styles.moveError}>{text.failed(pendingCount)}</Text> : null}
-          <View style={styles.savedInput}>{selection.size > 0 && !move.isPending ? <LocationPicker value={EMPTY_LOCATION} onChange={chooseDestination} language={language} /> : null}</View>
-          <Button label={text.cancel} variant="ghost" disabled={move.isPending} onPress={() => { setSelection(null); setPendingCount(0); }} />
-        </View>
-      ) : null}
+            {pendingCount > 0 && !move.isPending ? (
+              <Text accessibilityLiveRegion="polite" style={styles.moveError}>{text.failed(pendingCount)}</Text>
+            ) : null}
+            {selection.size > 0 && !move.isPending ? (
+              <LocationPicker value={EMPTY_LOCATION} onChange={chooseDestination} language={language} />
+            ) : null}
+          </View>
+        ) : results.length > 0 ? (
+          <Pressable accessibilityRole="button" onPress={() => setSelection(new Set())} style={styles.toolbarAction}>
+            <Text style={styles.toolbarLabel}>{text.select}</Text>
+          </Pressable>
+        ) : null}
+        {!browsing && results.length > 0 ? (
+          <Text style={styles.count}>
+            {results.length === 1 ? text.one : `${results.length} ${text.many}`}
+          </Text>
+        ) : null}
+      </View>
 
       {resultsQ.isPending ? (
         <EmptyState icon="search-outline" title={text.loading} />
@@ -375,15 +436,17 @@ export default function BuscarScreen() {
       ) : (
         <FlashList
           data={rows}
-          extraData={[selection, stock.data, pathsQ.data, picked, wide]}
-          estimatedItemSize={wide ? 32 : 54}
+          extraData={[selection, stock.data, pathsQ.data]}
+          estimatedItemSize={72}
           keyExtractor={(r) => r.key}
           getItemType={(r) => r.type}
-          contentContainerStyle={{ paddingBottom: 80 }}
+          contentContainerStyle={{ padding: space(4) }}
+          ItemSeparatorComponent={() => <View style={{ height: space(2) }} />}
           renderItem={({ item: row }) =>
-            row.type === 'header' ? <ListTitle>{row.title}</ListTitle> : (
+            row.type === 'header' ? (
+              <Text style={styles.section}>{row.title}</Text>
+            ) : (
               <ItemRow
-                mark={thing('item', row.item.id, row.item.name)}
                 title={row.item.name}
                 subtitle={itemSubtitle(row.item, pathsQ.data?.[row.item.id])}
                 quantity={row.item.quantity}
@@ -391,17 +454,17 @@ export default function BuscarScreen() {
                 photoUri={row.item.photo_uri}
                 favorite={row.item.favorite === 1}
                 selected={selection?.has(row.item.id)}
-                chosen={wide && !selection ? picked === row.item.id : undefined}
-                onPress={() => (selection ? selectItem(row.item.id) : wide ? setChosen(row.item.id) : router.push(`/item/${row.item.id}`))}
-                onOpen={selection ? undefined : () => router.push(`/item/${row.item.id}`)}
+                onPress={() => selection ? selectItem(row.item.id) : router.push(`/item/${row.item.id}`)}
                 onLongPress={selection ? undefined : () => actions.open(row.item.id)}
-                onMore={selection || wide ? undefined : () => actions.open(row.item.id)}
+                onMore={selection ? undefined : () => actions.open(row.item.id)}
               />
             )
           }
         />
       )}
-    </Page>
+
+      {selection ? null : <Fab onPress={() => router.push('/add')} />}
+    </View>
   );
 }
 
@@ -421,17 +484,39 @@ function TextInputLike({ value, onChangeText, label }: { value: string; onChange
 }
 
 const styles = StyleSheet.create({
-  searchBox: { flexDirection: 'row', alignItems: 'center', height: size.control, backgroundColor: colors.sunken, borderRadius: radius.md, ...web({ boxShadow: 'inset 0 0 0 1px var(--hoard-linea), 0 1px 0 var(--hoard-linea-suave)' }) },
-  searchInput: { flex: 1, minWidth: 0, height: '100%', color: colors.text, fontSize: type.f2, paddingHorizontal: 9, borderRadius: radius.md },
-  filterBar: { flexGrow: 0, borderBottomWidth: 1, borderBottomColor: colors.border },
-  filters: { gap: space(1.5), paddingHorizontal: space(3), paddingVertical: space(1.5), alignItems: 'center' },
-  savedRow: { flexDirection: 'row', alignItems: 'center' },
-  savedInput: { flexGrow: 1, flexShrink: 1, flexBasis: 200, minWidth: 0 },
-  bar: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space(2), paddingHorizontal: space(3), paddingVertical: space(1.5), borderBottomWidth: 1, borderBottomColor: colors.border },
-  lit: { backgroundColor: colors.litSoft },
+  wrap: { flex: 1, backgroundColor: colors.bg },
+  header: { paddingHorizontal: space(4), paddingTop: space(3), gap: space(1) },
+  searchBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space(2),
+    backgroundColor: colors.surface2,
+    borderRadius: radius.md,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+    paddingHorizontal: space(3),
+  },
+  searchInput: { flex: 1, color: colors.text, fontSize: 16, paddingVertical: space(3) },
+  savedPanel: { gap: space(1) },
+  savedRow: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.surface2, paddingHorizontal: space(2), borderRadius: radius.md },
+  savedRemove: { minWidth: 44, minHeight: 44, justifyContent: 'center', alignItems: 'center' },
+  savedForm: { flexDirection: 'row', flexWrap: 'wrap', gap: space(2) },
+  savedInput: { flexGrow: 1, flexBasis: 180, minWidth: 0 },
+  filters: { gap: space(2), paddingVertical: space(2) },
   searchError: { padding: space(4) },
-  toolbarAction: { alignSelf: 'flex-start', justifyContent: 'center', minHeight: size.control },
-  toolbarLabel: { color: colors.text, fontSize: type.f2, textDecorationLine: 'underline' },
-  moveError: { color: colors.danger, fontSize: type.f2 },
-  count: { color: colors.text, fontSize: type.f2 },
+  selection: { gap: space(1), paddingBottom: space(2) },
+  selectionBar: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between' },
+  toolbarAction: { alignSelf: 'flex-start', justifyContent: 'center', minHeight: 44 },
+  toolbarLabel: { color: colors.accent, fontWeight: '700' },
+  moveError: { color: colors.danger, paddingBottom: space(2) },
+  count: { color: colors.textDim, fontSize: 12, fontWeight: '600', marginTop: space(1) },
+  section: {
+    color: colors.textDim,
+    fontSize: 12,
+    fontWeight: '700',
+    textTransform: 'uppercase',
+    letterSpacing: 0.6,
+    marginTop: space(3),
+    marginBottom: space(1),
+  },
 });

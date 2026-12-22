@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import React, { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { colors, space, type } from '../theme';
+import { colors, space } from '../theme';
 import { Button } from '../ui/components';
 import type { LocationValue } from './LocationPicker';
 import { formatRestockAmount } from './RestockOrders';
@@ -36,11 +36,11 @@ export function ReservationAlternatives({ collection, place, language, busy, onC
         <Text style={styles.error} accessibilityRole="alert">{t.error}</Text>
         <Button label={t.retry} variant="ghost" disabled={busy} onPress={() => void alternatives.refetch()} />
       </> : alternatives.data.alternatives.length ? alternatives.data.alternatives.map(entry => <View key={entry.place.uri} style={styles.group}>
-        <Text style={styles.detail}>{entry.missing_lines ? `${t.missing}: ${entry.missing_lines}` : t.covered}</Text>
+        <Text style={styles.detail}>{entry.missing_lines ? `${t.missing} · ${entry.missing_lines}` : t.covered}</Text>
         {entry.improved.map((line, index) => <Text key={`${line.line_id}-${index}`} style={styles.detail}>
-          {`${line.name}: ${t.found} ${formatRestockAmount(line.previous_missing - line.missing, line.unit, language)}`}
+          {`${line.name} · ${t.found} ${formatRestockAmount(line.previous_missing - line.missing, line.unit, language)}`}
         </Text>)}
-        <Button label={`${t.use}: ${entry.label}`} variant="ghost" disabled={busy} onPress={() => {
+        <Button label={`${t.use} · ${entry.label}`} variant="ghost" disabled={busy} onPress={() => {
           void onChoose({ roomId: stockRefId(entry.place), containerId: null, label: entry.label }).then(changed => {
             if (changed) setOpen(false);
           });
@@ -51,6 +51,6 @@ export function ReservationAlternatives({ collection, place, language, busy, onC
 
 const styles = StyleSheet.create({
   group: { gap: space(2), marginVertical: space(2) },
-  detail: { color: colors.textDim, fontSize: type.f2 },
-  error: { color: colors.danger, fontSize: type.f2 },
+  detail: { color: colors.textDim, fontSize: 14 },
+  error: { color: colors.danger, fontSize: 14 },
 });

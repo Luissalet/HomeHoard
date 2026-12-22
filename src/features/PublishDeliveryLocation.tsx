@@ -32,7 +32,7 @@ export function PublishDeliveryLocation({ location }: { location: string }) {
       failed ? <Text accessibilityRole="alert" style={{ color: colors.danger }}>{t.error}</Text> : publish.data?.ok ? <>
       <Text accessibilityLiveRegion="polite" style={{ color: colors.text }}>{t.done}</Text>
       <Text selectable style={{ color: colors.textDim }}>{publish.data.ref.uri}</Text>
-      <Text selectable style={{ color: colors.textDim }}>{t.revision}: {publish.data.ref.revision}</Text>
+      <Text selectable style={{ color: colors.textDim }}>{t.revision} · {publish.data.ref.revision}</Text>
     </> : null}
   </View>;
 }

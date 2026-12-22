@@ -1,37 +1,30 @@
+import { Ionicons } from '@expo/vector-icons';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useState } from 'react';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useData } from '../../src/db/provider';
-import { getServerSync } from '../../src/db/serverSync';
 import { ContainerSheet, RoomSheet } from '../../src/features/CreateSheets';
+import { MaintenanceBlock } from '../../src/features/MaintenanceBlock';
+import { useItemActions } from '../../src/features/ItemActionsSheet';
 import { FamilyArrival } from '../../src/features/FamilyArrival';
 import { FamilyDetailState } from '../../src/features/FamilyDetailState';
-import { ItemQuick } from '../../src/features/ItemActionsSheet';
-import { MaintenanceBlock } from '../../src/features/MaintenanceBlock';
-import { PlaceList } from '../../src/features/PlaceList';
-import { PhotoLooks, PhotoLookSheet } from '../../src/features/PhotoLook';
-import { useLooks } from '../../src/features/lookApi';
-import { placeUri, Proposals, useChanges } from '../../src/features/Proposals';
 import { PublishDeliveryLocation } from '../../src/features/PublishDeliveryLocation';
-import { things, tr } from '../../src/i18n';
-import { colors } from '../../src/theme';
-import { EmptyState } from '../../src/ui/components';
-import { Block, Page } from '../../src/ui/Page';
+import { colors, space } from '../../src/theme';
+import { Button, NavRow, SectionTitle } from '../../src/ui/components';
+import { ItemRow } from '../../src/ui/ItemRow';
+import { containerLineIcon, containerKindLabel, roomKindLabel } from '../../src/ui/kinds';
 import { useToast } from '../../src/ui/ToastProvider';
 
 export default function RoomScreen() {
   const { id, from } = useLocalSearchParams<{ id: string; from?: string }>();
   const data = useData();
   const router = useRouter();
-  const changes = useChanges();
-  const [looking, setLooking] = useState(false);
-  const looks = useLooks('room', id);
   const toast = useToast();
+  const actions = useItemActions();
   const qc = useQueryClient();
   const [furnitureSheet, setFurnitureSheet] = useState(false);
   const [editSheet, setEditSheet] = useState(false);
-  const [chosen, setChosen] = useState<string | null>(null);
 
   const q = useQuery({
     queryKey: ['room', id],
@@ -59,7 +52,7 @@ export default function RoomScreen() {
       rect: { x_cm: col * 120 + 10, y_cm: row * 90 + 90, width_cm: 100, height_cm: 70 },
     });
     refresh();
-    toast(tr(`${draft.name}: añadido. Colócalo en el plano`, `${draft.name}: added. Place it on the plan`));
+    toast(`"${draft.name}" añadido · colócalo desde el mapa con ✏️`);
   }
 
   async function saveRoomMeta(draft: { name: string; kind: string | null; color: string }) {
@@ -72,12 +65,12 @@ export default function RoomScreen() {
     if (!room) return;
     const ok = await data.deleteRoom(id);
     if (!ok) {
-      toast(tr('No se puede borrar: la habitación tiene muebles u objetos', 'It cannot be deleted: the room has furniture or items'));
+      toast('No se puede borrar: la habitación tiene muebles u objetos');
       return;
     }
     refresh();
     router.back();
-    toast(tr(`${room.name}: eliminada`, `${room.name}: deleted`));
+    toast(`Habitación "${room.name}" eliminada`);
   }
 
   if (q.isLoading) {
@@ -91,7 +84,7 @@ export default function RoomScreen() {
   const room = q.data?.room;
   if (q.isError || !room) {
     return <FamilyDetailState back={() => router.replace('/(tabs)')}
-      missingLabel={from === 'hoard' ? undefined : tr('Habitación no encontrada', 'Room not found')} retry={q.isError ? () => { void q.refetch(); } : undefined} />;
+      missingLabel={from === 'hoard' ? undefined : 'Habitación no encontrada'} retry={q.isError ? () => { void q.refetch(); } : undefined} />;
   }
 
   const containers = q.data!.containers;
@@ -99,40 +92,110 @@ export default function RoomScreen() {
   const total = q.data!.total;
   const empty = containers.length === 0 && loose.length === 0;
 
-  const waiting = changes.length > 0;
-  const online = getServerSync()?.status.mode === 'online';
-  const picked = loose.some((it) => it.id === chosen) ? chosen : null;
   return (
-    <Page title={room.name} back count={things(total)}
-      above={<Proposals uri={placeUri('room', id)} />}
-      tools={[
-        { label: tr('Objeto', 'Item'), icon: 'add', primary: true, onPress: () => router.push({ pathname: '/add', params: { roomId: id } }) },
-        { label: tr('Mueble', 'Furniture'), icon: 'add', onPress: () => setFurnitureSheet(true) },
-        online && { label: tr('Inventariar con fotos', 'Inventory from photos'), icon: 'camera-outline', onPress: () => setLooking(true) },
-        { label: tr('Editar habitación', 'Edit room'), menu: true, onPress: () => setEditSheet(true) },
-        online && { label: tr('Etiquetas', 'Labels'), menu: true, onPress: () => window.location.assign(`${getServerSync()?.status.base || ''}/etiquetas?de=room:${encodeURIComponent(id)}`) },
-        { label: tr('Mover objetos de aquí', 'Move items from here'), menu: true, onPress: () => router.push({ pathname: '/(tabs)/search', params: { scope: id, kind: 'room' } }) },
-        { label: tr('Recontar existencias', 'Count stock'), menu: true, onPress: () => router.push({ pathname: '/stocktake', params: { location: id } }) },
-        { label: tr('Recepciones aquí', 'Deliveries here'), menu: true, onPress: () => router.push({ pathname: '/deliveries', params: { location: id } }) },
-        empty && null, empty && { label: tr('Eliminar habitación', 'Delete room'), menu: true, danger: true, onPress: () => { void removeRoom(); } },
-      ]}
-      inspector={<>
-        {picked ? <ItemQuick key={picked} itemId={picked} onGone={() => setChosen(null)} /> : null}
-        <Block><MaintenanceBlock target={{ kind: 'room', id, name: room.name, roomKind: room.kind }} /></Block>
-        {online ? <Block title={tr('Entregas', 'Deliveries')}><PublishDeliveryLocation key={id} location={id} /></Block> : null}
-      </>}>
-      <FamilyArrival active={from === 'hoard'} title={room.name}>
-        {empty && !waiting ? <EmptyState title={tr('Aquí no hay nada todavía', 'Nothing here yet')} subtitle={tr('Añade un mueble o guarda un objeto suelto.', 'Add a piece of furniture or a loose item.')} /> : null}
-        <PhotoLooks looks={looks} kind="room" id={id} />
-        <PlaceList photos={new Set(looks.flatMap((x) => x.added.filter((y) => y.cut).map((y) => y.item!)))} here={room.name} boxes={containers} items={loose} boxesTitle={tr('Muebles', 'Furniture')} itemsTitle={tr('Objetos sueltos', 'Loose items')} chosen={picked} onChoose={setChosen}
-          onOpenBox={(box) => router.push(`/container/${box}`)} onOpenItem={(item) => router.push(`/item/${item}`)} />
-      </FamilyArrival>
+    <View style={styles.wrap}>
+      <Stack.Screen
+        options={{
+          title: room.name,
+          headerLeft: () => <Pressable onPress={() => router.canGoBack() ? router.back() : router.replace('/(tabs)')} hitSlop={10} accessibilityLabel="Volver a inicio" style={{ marginRight: space(3) }}><Ionicons name="arrow-back" size={22} color={colors.text} /></Pressable>,
+          headerRight: () => (
+            <Pressable onPress={() => setEditSheet(true)} hitSlop={10}>
+              <Ionicons name="create-outline" size={22} color={colors.text} />
+            </Pressable>
+          ),
+        }}
+      />
+      <ScrollView contentContainerStyle={styles.content}>
+        <FamilyArrival active={from === 'hoard'} title={room.name}>
+          <Text style={styles.meta}>
+            {roomKindLabel(room.kind)} · {total === 1 ? '1 objeto' : `${total} objetos`} en total
+          </Text>
+        </FamilyArrival>
+
+        <View style={styles.actions}>
+          <View style={{ flex: 1 }}>
+            <Button label="＋ Mueble" variant="ghost" onPress={() => setFurnitureSheet(true)} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Button label="＋ Objeto" onPress={() => router.push({ pathname: '/add', params: { roomId: id } })} />
+          </View>
+        </View>
+
+        <SectionTitle>Muebles</SectionTitle>
+        {containers.length ? (
+          containers.map(({ c, count }) => (
+            <NavRow
+              key={c.id}
+              icon={containerLineIcon(c.kind)}
+              title={c.name}
+              subtitle={`${c.name === containerKindLabel(c.kind) ? '' : `${containerKindLabel(c.kind)} · `}${count === 1 ? '1 objeto' : `${count} objetos`}`}
+              onPress={() => router.push(`/container/${c.id}`)}
+            />
+          ))
+        ) : (
+          <Text style={styles.dim}>Aún no hay muebles en esta habitación.</Text>
+        )}
+
+        <View style={{ height: space(2) }} />
+        <SectionTitle>Objetos sueltos</SectionTitle>
+        <Button label={Intl.DateTimeFormat().resolvedOptions().locale.startsWith('en') ? 'Deliveries here' : 'Recepciones aquí'}
+          variant="ghost" onPress={() => router.push({ pathname: '/deliveries', params: { location: id } })} />
+        <PublishDeliveryLocation key={id} location={id} />
+        <Button
+          label={Intl.DateTimeFormat().resolvedOptions().locale.startsWith('en') ? 'Count stock' : 'Recontar existencias'}
+          variant="ghost"
+          onPress={() => router.push({ pathname: '/stocktake', params: { location: id } })}
+        />
+        <Button
+          label={Intl.DateTimeFormat().resolvedOptions().locale.startsWith('en') ? 'Move items from here' : 'Mover objetos de aquí'}
+          variant="ghost"
+          onPress={() => router.push({ pathname: '/(tabs)/search', params: { scope: id, kind: 'room' } })}
+        />
+        {loose.length ? (
+          loose.map((it) => (
+            <ItemRow
+              key={it.id}
+              title={it.name}
+              quantity={it.quantity}
+              photoUri={it.photo_uri}
+              favorite={it.favorite === 1}
+              onPress={() => router.push(`/item/${it.id}`)}
+              onLongPress={() => actions.open(it.id)}
+              onMore={() => actions.open(it.id)}
+            />
+          ))
+        ) : (
+          <Text style={styles.dim}>No hay objetos sueltos. Abre un mueble para ver su contenido.</Text>
+        )}
+
+        <View style={{ height: space(2) }} />
+        <MaintenanceBlock target={{ kind: 'room', id, name: room.name, roomKind: room.kind }} />
+
+        {empty ? (
+          <View style={{ marginTop: space(6) }}>
+            <Button label="Eliminar habitación" variant="danger" onPress={removeRoom} />
+          </View>
+        ) : null}
+      </ScrollView>
+
       <ContainerSheet visible={furnitureSheet} onClose={() => setFurnitureSheet(false)} onSubmit={createFurniture} />
-      <RoomSheet visible={editSheet} onClose={() => setEditSheet(false)} onSubmit={saveRoomMeta} title={tr('Editar habitación', 'Edit room')} submitLabel={tr('Guardar', 'Save')}
-        initial={{ name: room.name, kind: room.kind, color: room.color ?? undefined }} />
-      <PhotoLookSheet kind="room" id={id} name={room.name} visible={looking} onClose={() => setLooking(false)} />
-    </Page>
+      <RoomSheet
+        visible={editSheet}
+        onClose={() => setEditSheet(false)}
+        onSubmit={saveRoomMeta}
+        title="Editar habitación"
+        submitLabel="Guardar"
+        initial={{ name: room.name, kind: room.kind, color: room.color ?? undefined }}
+      />
+    </View>
   );
 }
 
-const styles = StyleSheet.create({ center: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.bg } });
+const styles = StyleSheet.create({
+  wrap: { flex: 1, backgroundColor: colors.bg },
+  content: { width: '100%', maxWidth: 800, alignSelf: 'center', padding: space(5), gap: space(4), paddingBottom: space(18) },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.bg },
+  actions: { flexDirection: 'row', gap: space(3) },
+  dim: { color: colors.textDim, fontSize: 14, paddingHorizontal: space(1) },
+  meta: { color: colors.textDim, fontSize: 13 },
+});

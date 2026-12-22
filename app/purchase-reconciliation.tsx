@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useEffect, useRef, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { newId } from '../src/db/ids';
 import { useData } from '../src/db/provider';
 import { useSyncStatus } from '../src/db/useSync';
@@ -10,16 +10,14 @@ import { currencyFractionDigits, formatPurchaseMinor, parsePurchaseMinor, purcha
 import { itemUri, isFamilyRef } from '../src/features/familyUri';
 import { flushLocal, openFamilyPaper as openFamilyReference, uiCall } from '../src/features/serverApi';
 import { purchaseReceipts, receiptLineIndex, receiptLinePayments, stockDeliveries, stockRefId, type HandoffResult, type PurchaseResult, type StockRef } from '../src/features/stockHandoffs';
-import { colors, space, type } from '../src/theme';
+import { colors, fonts, space } from '../src/theme';
 import { Button, Input, NavRow } from '../src/ui/components';
-import { Field } from '../src/ui/form';
-import { Note, Pad, Page } from '../src/ui/Page';
 
 const text = {
   es: { title: 'Conciliar compra', back: 'Volver', project: 'Elegir proyecto', sourceProject: 'Proyecto del bulto', useSource: 'Usar proyecto del bulto', movement: 'Elegir movimiento',
     filter: 'Buscar por nombre o concepto', loading: 'Cargando…', noChoices: 'No hay resultados.', open: 'Abrir movimiento confirmado',
     retry: 'Reintentar', error: 'No se ha podido cargar la información.', offline: 'Abre HomeHoard en el ordenador para conciliar la compra.',
-    doneNow: 'Conciliada.', send: 'Conciliar', sending: 'Enviando…', history: 'Compras conciliadas', applied: 'Aplicado aquí', matched: 'Conciliado en el movimiento', remaining: 'Pendiente', linePaid: 'Conciliado en esta línea',
+    send: 'Conciliar con el movimiento', sending: 'Enviando…', history: 'Compras conciliadas', applied: 'Aplicado aquí', matched: 'Conciliado en el movimiento', remaining: 'Pendiente', linePaid: 'Conciliado en esta línea',
     balance: 'Saldo pendiente del movimiento', balanceLoading: 'Consultando saldo…', balanceError: 'No se ha podido consultar el saldo.',
     fillBalance: 'Usar saldo pendiente',
     paid: 'Importe pagado', tooMuch: 'El importe supera lo que queda por conciliar en el movimiento.', amount: 'Cantidad recibida', unit: 'Unidad', empty: 'Aún no hay compras conciliadas para este objeto.',
@@ -32,7 +30,7 @@ const text = {
   en: { title: 'Reconcile purchase', back: 'Back', project: 'Choose project', sourceProject: 'Delivery project', useSource: 'Use delivery project', movement: 'Choose transaction',
     filter: 'Search by name or description', loading: 'Loading…', noChoices: 'No results.', open: 'Open confirmed transaction',
     retry: 'Retry', error: 'Could not load the information.', offline: 'Open HomeHoard on the computer to reconcile the purchase.',
-    doneNow: 'Reconciled.', send: 'Reconcile', sending: 'Sending…', history: 'Purchase reconciliations', applied: 'Applied here', matched: 'Matched on transaction', remaining: 'Remaining', linePaid: 'Matched on this line',
+    send: 'Reconcile against transaction', sending: 'Sending…', history: 'Purchase reconciliations', applied: 'Applied here', matched: 'Matched on transaction', remaining: 'Remaining', linePaid: 'Matched on this line',
     balance: 'Remaining transaction balance', balanceLoading: 'Reading transaction balance…', balanceError: 'Could not load the transaction balance.',
     fillBalance: 'Use remaining balance',
     paid: 'Amount paid', tooMuch: 'The amount exceeds what remains to be reconciled on the transaction.', amount: 'Quantity received', unit: 'Unit', empty: 'This item has no reconciled purchases yet.',
@@ -158,19 +156,21 @@ export default function PurchaseReconciliationScreen() {
   const problem = send.data?.status === 'failed' ? send.data.code : undefined;
   const source = batch ? delivery : stock;
   const sourceName = batch ? parcel?.display_label || parcel?.label : stock.data?.name;
-  return <Page title={kind === 'project' ? t.project : kind === 'movement' ? t.movement : batch ? t.batch : t.title} count={kind ? null : sourceName} back={kind ? () => setKind(null) : true}
-    tools={[!kind && !!sourceName && { label: send.isPending ? t.sending : t.send, icon: 'checkmark', primary: true, disabled: !valid || send.isPending || status === 'done', onPress: () => send.mutate() }]}><Pad>
+  return <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+    <Button label={t.back} variant="ghost" onPress={() => kind ? setKind(null) : router.canGoBack() ? router.back() : router.replace('/')} />
+    <Text accessibilityRole="header" style={styles.heading}>{kind === 'project' ? t.project : kind === 'movement' ? t.movement : batch ? t.batch : t.title}</Text>
     {!online ? <Text style={styles.detail}>{t.offline}</Text> : kind ? <>
       <Input accessibilityLabel={t.filter} placeholder={t.filter} value={search} onChangeText={setSearch} onSubmitEditing={() => setAppliedSearch(search.trim())} />
       <Button label={english ? 'Search' : 'Buscar'} variant="ghost" onPress={() => setAppliedSearch(search.trim())} />
       {choices.isPending ? <Text style={styles.detail}>{t.loading}</Text> : choices.isError ? <>
         <Text style={styles.error}>{t.error}</Text><Button label={t.retry} onPress={() => void choices.refetch()} />
       </> : choices.data.choices.length ? choices.data.choices.map(choice => <NavRow key={choice.ref.uri} title={choice.title}
-        subtitle={[choice.date, choice.account, choice.currency && choice.total_cents !== undefined ? money(choice.currency).format(choice.total_cents / 100) : choice.sphere].filter(Boolean).join(', ')}
+        subtitle={[choice.date, choice.account, choice.currency && choice.total_cents !== undefined ? money(choice.currency).format(choice.total_cents / 100) : choice.sphere].filter(Boolean).join(' · ')}
         onPress={() => select(choice)} />) : <Text style={styles.detail}>{t.noChoices}</Text>}
     </> : source.isPending && !!(item || receipt) ? <Text style={styles.detail}>{t.loading}</Text> : source.isError ? <>
       <Text style={styles.error}>{t.error}</Text><Button label={t.retry} onPress={() => void source.refetch()} />
     </> : !sourceName ? <Text style={styles.error}>{batch ? t.batchMissing : t.missing}</Text> : <>
+      <Text style={styles.name}>{sourceName}</Text>
       <NavRow title={t.project} subtitle={project?.title ?? (context ? t.sourceProject : undefined)} icon="folder-outline"
         onPress={() => showPicker('project')} />
       {context && project ? <Button label={t.useSource} variant="ghost" onPress={() => { setProject(undefined); send.reset(); }} /> : null}
@@ -180,7 +180,7 @@ export default function PurchaseReconciliationScreen() {
           <Text style={styles.error} accessibilityRole="alert">{t.balanceError}</Text>
           <Button label={t.retry} variant="ghost" onPress={() => void balance.refetch()} />
         </> : balance.data ? <Text style={styles.detail} accessibilityLiveRegion="polite">
-          {t.balance}: {formatPurchaseMinor(balance.data.remaining_minor, balance.data.currency)}
+          {t.balance} · {formatPurchaseMinor(balance.data.remaining_minor, balance.data.currency)}
         </Text> : null : null}
       {batch ? <>
         <Text style={styles.detail}>{t.batchHint}</Text>
@@ -191,10 +191,10 @@ export default function PurchaseReconciliationScreen() {
           const matched = confirmedPayments.get(line.index);
           return <View key={line.index} style={styles.receiptLine}>
             <Text style={styles.name}>{line.name}</Text>
-            <Text style={styles.detail}>{t.amount}: {line.received.toLocaleString(language, { maximumFractionDigits: 12 })} {line.unit}</Text>
-            {matched?.size ? <Text style={styles.detail}>{t.linePaid}: {[...matched].map(([currency, amount]) =>
+            <Text style={styles.detail}>{t.amount} · {line.received.toLocaleString(language, { maximumFractionDigits: 12 })} {line.unit}</Text>
+            {matched?.size ? <Text style={styles.detail}>{t.linePaid} · {[...matched].map(([currency, amount]) =>
               formatPurchaseMinor(amount, currency)).join(' / ')}</Text> : null}
-            <Input accessibilityLabel={`${t.paid}: ${line.name}`} placeholder={currency || t.paid}
+            <Input accessibilityLabel={`${t.paid} · ${line.name}`} placeholder={currency || t.paid}
               value={value} keyboardType="decimal-pad" editable={!send.isPending}
               onChangeText={value => setPayments(previous => ({ ...previous, [line.index]: value }))} />
             {available && value !== available ? <Button label={t.fillBalance} variant="ghost" disabled={send.isPending}
@@ -203,13 +203,14 @@ export default function PurchaseReconciliationScreen() {
         })}
       </> : <>
       <View style={styles.fields}>
-        <View style={styles.field}><Field label={t.amount}><Input accessibilityLabel={t.amount} keyboardType="decimal-pad" value={quantity} onChangeText={setQuantity} /></Field></View>
-        <View style={styles.field}><Field label={t.unit}><Input accessibilityLabel={t.unit} value={unit} onChangeText={setUnit} /></Field></View>
+        <View style={styles.field}><Text style={styles.detail}>{t.amount}</Text><Input accessibilityLabel={t.amount} keyboardType="decimal-pad" value={quantity} onChangeText={setQuantity} /></View>
+        <View style={styles.field}><Text style={styles.detail}>{t.unit}</Text><Input accessibilityLabel={t.unit} value={unit} onChangeText={setUnit} /></View>
       </View>
-      <Field label={movement?.currency ? `${t.paid} (${movement.currency})` : t.paid}><Input accessibilityLabel={t.paid} keyboardType="decimal-pad" value={paidValue} onChangeText={setPaid} /></Field>
+      <Text style={styles.detail}>{t.paid}{movement?.currency ? ` · ${movement.currency}` : ''}</Text>
+      <Input accessibilityLabel={t.paid} keyboardType="decimal-pad" value={paidValue} onChangeText={setPaid} />
       </>}
       {selectedDocument ? <View style={styles.receiptLine}>
-        <Text style={styles.detail}>{t.document}: {selectedDocument.title}</Text>
+        <Text style={styles.detail}>{t.document} · {selectedDocument.title}</Text>
         <Button label={t.removeDoc} variant="ghost" disabled={send.isPending} onPress={() => setSelectedDocument(undefined)} />
       </View> : null}
       {searchDocument ? <PurchaseDocumentPicker language={language} scope={scope} onClose={() => setSearchDocument(false)}
@@ -222,7 +223,7 @@ export default function PurchaseReconciliationScreen() {
         <Input accessibilityLabel={t.doc} placeholder={t.doc} value={doc} onChangeText={setDoc} />
         <Input accessibilityLabel={t.revision} placeholder={t.revision} value={revision} onChangeText={setRevision} />
       </> : !selectedDocument ? <Button label={t.optionalDoc} variant="ghost" onPress={() => setWithDoc(true)} /> : null}
-      {status === 'done' ? <Note>{t.doneNow}</Note> : null}
+      <Button label={send.isPending ? t.sending : t.send} disabled={!valid || send.isPending || status === 'done'} onPress={() => send.mutate()} />
       {status === 'pending' ? <Text style={styles.detail}>{t.pending}</Text> : send.isError || status === 'failed' ? <Text accessibilityRole="alert" style={styles.error}>
         {problem === 'destination_has_no_operation' ? t.unsupported : problem === 'amount_exceeds_movement' ? t.tooMuch : t.failed}
       </Text> : null}
@@ -231,10 +232,10 @@ export default function PurchaseReconciliationScreen() {
         <Text style={styles.error}>{t.error}</Text><Button label={t.retry} onPress={() => void prior.refetch()} />
       </> : prior.data?.reconciliations.length ? prior.data.reconciliations.map(entry => <NavRow key={entry.response.request_id} title={t.open}
         subtitle={[
-          entry.applied_minor !== undefined ? `${t.applied}: ${formatPurchaseMinor(entry.applied_minor, entry.currency)}` : '',
-          `${t.matched}: ${formatPurchaseMinor(entry.response.details.matched_minor, entry.currency)}`,
-          `${t.remaining}: ${formatPurchaseMinor(entry.response.details.remaining_minor, entry.currency)}`,
-        ].filter(Boolean).join(', ')}
+          entry.applied_minor !== undefined ? `${t.applied} · ${formatPurchaseMinor(entry.applied_minor, entry.currency)}` : '',
+          `${t.matched} · ${formatPurchaseMinor(entry.response.details.matched_minor, entry.currency)}`,
+          `${t.remaining} · ${formatPurchaseMinor(entry.response.details.remaining_minor, entry.currency)}`,
+        ].filter(Boolean).join(' · ')}
         icon="open-outline" onPress={() => {
           setOpenError(false);
           void openFamilyReference(entry.response.result.uri, entry.response.result.locator)
@@ -242,14 +243,16 @@ export default function PurchaseReconciliationScreen() {
         }} />) : <Text style={styles.detail}>{batch ? t.batchEmpty : t.empty}</Text>}
       {openError ? <Text accessibilityRole="alert" style={styles.error}>{t.error}</Text> : null}
     </>}
-  </Pad></Page>;
+  </ScrollView>;
 }
 
 const styles = StyleSheet.create({
-  name: { color: colors.text, fontSize: type.f2, fontWeight: '600' },
-  detail: { color: colors.textDim, fontSize: type.f2 },
-  error: { color: colors.danger, fontSize: type.f2 },
-  receiptLine: { gap: space(2), paddingVertical: space(2), borderBottomWidth: 1, borderBottomColor: colors.border },
+  content: { alignSelf: 'center', width: '100%', maxWidth: 720, padding: space(5), gap: space(4), paddingBottom: space(20) },
+  heading: { color: colors.text, fontSize: 28, fontFamily: fonts.serif, fontWeight: '700' },
+  name: { color: colors.text, fontSize: 16, fontWeight: '700' },
+  detail: { color: colors.textDim, fontSize: 14 },
+  error: { color: colors.danger, fontSize: 14 },
+  receiptLine: { gap: space(2), padding: space(3), borderWidth: 1, borderColor: colors.border, borderRadius: space(3) },
   fields: { flexDirection: 'row', gap: space(2) },
   field: { flex: 1, minWidth: 0, gap: space(1) },
 });

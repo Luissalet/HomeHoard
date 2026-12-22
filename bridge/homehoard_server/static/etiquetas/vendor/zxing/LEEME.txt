@@ -1,2 +1,0 @@
-zxing-wasm 3.1.9, reader build (MIT, see LICENSE): dist/iife/reader/index.js and dist/reader/zxing_reader.wasm, unchanged.
-It carries zxing-cpp (Apache-2.0). Reads QR and Data Matrix in the phone's browser when the browser has no reader of its own.

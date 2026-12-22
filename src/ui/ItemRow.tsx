@@ -1,16 +1,22 @@
-import { Ionicons } from './Icon';
+import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { Tag } from '../db/types';
-import { tr } from '../i18n';
-import { colors, radius, size, space, type, useWide } from '../theme';
-import { Now } from '../features/Now';
-import type { Change } from '../features/Proposals';
-import { merge } from './components';
+import { colors, radius, space } from '../theme';
 
-/** Una fila de objeto. En el ordenador todo cabe en una línea; en el teléfono el sitio va debajo del nombre. */
-export function ItemRow({ title, subtitle, quantity, tags, photoUri, favorite, onPress, onOpen, onLongPress, onMore, selected, chosen, mark, more, now = {} }: {
+export function ItemRow({
+  title,
+  subtitle,
+  quantity,
+  tags,
+  photoUri,
+  favorite,
+  onPress,
+  onLongPress,
+  onMore,
+  selected,
+}: {
   title: string;
   subtitle?: string | null;
   quantity?: number;
@@ -18,72 +24,95 @@ export function ItemRow({ title, subtitle, quantity, tags, photoUri, favorite, o
   photoUri?: string | null;
   favorite?: boolean;
   onPress?: () => void;
-  /** Doble clic o Intro cuando pulsar solo la elige. */
-  onOpen?: () => void;
-  /** Pulsación larga: normalmente abre las acciones rápidas. */
+  /** Long-press: normalmente abre las acciones rápidas. */
   onLongPress?: () => void;
+  /** Botón "⋯" visible: acciones rápidas sin descubrir el long-press. */
   onMore?: () => void;
-  /** Casilla marcada; sin definir, la fila no tiene casilla. */
   selected?: boolean;
-  /** La fila que enseña el panel de detalle. */
-  chosen?: boolean;
-  /** Atributos que dicen qué objeto es la fila (para los gestos y para marcar en ella los cambios propuestos). */
-  mark?: object;
-  /** Lo que lleva al final en vez del botón «⋯». */
-  more?: React.ReactNode;
-  /** Lo que se propone cambiar, por campo. */
-  now?: Record<string, Change>;
 }) {
-  const wide = useWide();
-  const names = tags?.map((t) => t.name).join(', ') ?? '';
-  const under = now.place ?? now.note ?? now.tags;
   return (
     <Pressable
-      {...merge(mark, 'lookRow')}
-      {...(onOpen ? { onDoubleClick: onOpen, onKeyDown: (e: { key: string }) => { if (e.key === 'Enter') onOpen(); } } as object : {})}
       onPress={onPress}
       onLongPress={onLongPress}
       delayLongPress={300}
       accessibilityRole={selected === undefined ? undefined : 'checkbox'}
-      accessibilityState={selected === undefined ? (chosen === undefined ? undefined : { selected: chosen }) : { checked: selected }}
+      accessibilityState={selected === undefined ? undefined : { checked: selected }}
       accessibilityLabel={selected === undefined ? undefined : title}
-      style={styles.row}
+      style={({ pressed }) => [styles.row, selected && { borderColor: colors.accent }, pressed && { opacity: 0.7 }]}
     >
-      {selected !== undefined ? <Ionicons name={selected ? 'checkbox' : 'square-outline'} size={wide ? 17 : 22} color={selected ? colors.accent2 : colors.textDim} /> : null}
-      {photoUri ? <Image source={{ uri: photoUri }} style={wide ? styles.thumb : styles.thumbBig} contentFit="cover" />
-        : <View style={wide ? styles.thumb : styles.thumbBig}><Ionicons name="cube-outline" size={wide ? 15 : 18} color={colors.textDim} /></View>}
-      <View style={wide ? styles.oneLine : styles.twoLines}>
-        <View style={wide ? styles.nameWide : styles.name}>
-          <Now change={now[''] ? { ...now[''], before: title, after: '' } : now.name} style={styles.title}>{title}</Now>
-          {now.quantity ? <Now change={now.quantity} style={styles.dim} /> : quantity && quantity > 1 ? <Text style={styles.dim}>×{quantity}</Text> : null}
-          {favorite ? <Ionicons name="star" size={12} color={colors.textDim} accessibilityLabel={tr('Favorito', 'Favourite')} /> : null}
-        </View>
-        {wide ? <>
-          <Now change={under} style={[styles.dim, styles.place]}>{subtitle ?? ''}</Now>
-          {tags ? <Text style={[styles.dim, styles.tags]} numberOfLines={1}>{names}</Text> : null}
-        </> : under ? <Now change={under} style={styles.dim} /> : subtitle || names ? <Text style={styles.dim} numberOfLines={1}>{[subtitle, names].filter(Boolean).join(', ')}</Text> : null}
+      <View style={styles.thumb}>
+        {photoUri ? (
+          <Image source={{ uri: photoUri }} style={styles.img} contentFit="cover" />
+        ) : (
+          <Ionicons name="cube-outline" size={22} color={colors.textDim} />
+        )}
       </View>
-      {more ?? (selected === undefined && onMore ? (
-        <Pressable onPress={(e) => { e.stopPropagation?.(); onMore(); }} hitSlop={8} accessibilityRole="button" accessibilityLabel={tr(`Acciones de ${title}`, `Actions for ${title}`)} style={[styles.more, !wide && styles.moreBig]} {...({ dataSet: { lookMore: '' } } as object)}>
-          <Ionicons name="ellipsis-horizontal" size={16} color={colors.textMid} />
+      <View style={{ flex: 1 }}>
+        <View style={styles.titleRow}>
+          {favorite ? <Ionicons name="star" size={13} color={colors.warn} /> : null}
+          <Text style={styles.title} numberOfLines={1}>
+            {title}
+          </Text>
+          {quantity && quantity > 1 ? <Text style={styles.qty}>×{quantity}</Text> : null}
+        </View>
+        {subtitle ? (
+          <Text style={styles.subtitle} numberOfLines={1}>
+            {subtitle}
+          </Text>
+        ) : null}
+        {tags && tags.length ? (
+          <View style={styles.tags}>
+            {tags.map((t) => (
+              <View key={t.id} style={styles.tagChip}>
+                {t.color ? <View style={[styles.dot, { backgroundColor: t.color }]} /> : null}
+                <Text style={styles.tagText}>{t.name}</Text>
+              </View>
+            ))}
+          </View>
+        ) : null}
+      </View>
+      {selected !== undefined ? (
+        <Ionicons name={selected ? 'checkbox-outline' : 'square-outline'} size={22} color={selected ? colors.accent : colors.textDim} />
+      ) : onMore ? (
+        <Pressable onPress={onMore} hitSlop={10} style={styles.more}>
+          <Ionicons name="ellipsis-horizontal" size={18} color={colors.textDim} />
         </Pressable>
-      ) : null)}
+      ) : (
+        <Ionicons name="chevron-forward" size={18} color={colors.textDim} />
+      )}
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center', gap: space(2.5), minHeight: size.row, paddingHorizontal: space(3), borderBottomWidth: 1, borderBottomColor: colors.border },
-  thumb: { width: 22, height: 22, borderRadius: 3, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
-  thumbBig: { width: 34, height: 34, borderRadius: radius.sm, alignItems: 'center', justifyContent: 'center', overflow: 'hidden', backgroundColor: colors.surface2 },
-  oneLine: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: space(3), minWidth: 0 },
-  twoLines: { flex: 1, minWidth: 0, paddingVertical: 6, gap: 1 },
-  name: { flexDirection: 'row', alignItems: 'center', gap: space(1.5), flexShrink: 1, flexGrow: 1, minWidth: 0 },
-  nameWide: { flexDirection: 'row', alignItems: 'center', gap: space(1.5), flex: 5, minWidth: 0 },
-  title: { color: colors.text, fontSize: type.f2, fontWeight: '500', flexShrink: 1 },
-  dim: { color: colors.textDim, fontSize: type.f1 },
-  place: { flex: 5, minWidth: 0 },
-  tags: { flex: 2, minWidth: 0 },
-  moreBig: { width: 44, height: 44, marginRight: -10 },
-  more: { width: 28, height: 28, alignItems: 'center', justifyContent: 'center' },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space(3),
+    paddingVertical: space(3),
+    paddingHorizontal: space(4),
+    backgroundColor: colors.surface,
+    borderRadius: radius.md,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+  },
+  thumb: {
+    width: 44,
+    height: 44,
+    borderRadius: radius.sm,
+    backgroundColor: colors.surface2,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  img: { width: 44, height: 44 },
+  titleRow: { flexDirection: 'row', alignItems: 'center', gap: space(1.5) },
+  title: { color: colors.text, fontSize: 16, fontWeight: '600', flexShrink: 1 },
+  qty: { color: colors.textDim, fontSize: 13, fontWeight: '700' },
+  subtitle: { color: colors.textDim, fontSize: 13, marginTop: 1 },
+  tags: { flexDirection: 'row', flexWrap: 'wrap', gap: space(1.5), marginTop: space(1.5) },
+  tagChip: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: colors.surface2, borderRadius: radius.pill, paddingHorizontal: space(2), paddingVertical: 2 },
+  dot: { width: 7, height: 7, borderRadius: 4 },
+  tagText: { color: colors.textDim, fontSize: 11, fontWeight: '600' },
+  more: { padding: space(1) },
 });

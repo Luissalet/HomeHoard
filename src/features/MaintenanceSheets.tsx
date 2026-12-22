@@ -1,25 +1,20 @@
 // Mantenimiento: fila de tarea, hojas para añadir (plantilla o personalizada), marcar hecho y editar.
-import { Ionicons } from '../ui/Icon';
+import { Ionicons } from '@expo/vector-icons';
 import { useQuery } from '@tanstack/react-query';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useData } from '../db/provider';
 import type { ID, MaintenanceBasis, MaintenanceTarget, MaintenanceWithTarget } from '../db/types';
-import { english, tr } from '../i18n';
-import { colors, radius, size, space, type, useWide } from '../theme';
-import { Button, Input, merge } from '../ui/components';
-import { thing } from './houseGestures';
-import { Now, styles as marks, useNow } from './Now';
-import { placeUri, proposed } from './Proposals';
+import { colors, radius, space } from '../theme';
+import { Button, Input } from '../ui/components';
 import { Badge, Field, Segmented, TextField, type Tone } from '../ui/form';
 import { useToast } from '../ui/ToastProvider';
 import { SheetShell } from './CreateSheets';
 import { formatDay, msFromDay, readDay, relativeDue, todayIso } from './dates';
-import { BASIS_LABEL, intervalText } from './maintenanceWords';
-import { groupOf, MONTHS, suggestTemplates, templateSource, type DueGroup, type MaintenanceTemplate } from './maintenanceCore';
+import { BASIS_LABEL, groupOf, intervalText, MONTHS, suggestTemplates, templateSource, type DueGroup, type MaintenanceTemplate } from './maintenanceCore';
 import { CATALOGUE, TEMPLATES } from './templates';
 
-export const GROUP_LABEL: Record<DueGroup, string> = { overdue: tr('Vencidas', 'Overdue'), month: tr('Este mes', 'This month'), upcoming: tr('Próximas', 'Upcoming'), none: tr('Sin fecha', 'No date') };
+export const GROUP_LABEL: Record<DueGroup, string> = { overdue: 'Vencido', month: 'Este mes', upcoming: 'Próximos', none: 'Sin fecha' };
 export const GROUP_TONE: Record<DueGroup, Tone> = { overdue: 'danger', month: 'warn', upcoming: 'dim', none: 'dim' };
 export const BASIS_TONE: Record<MaintenanceBasis, Tone> = { law: 'info', maker: 'warn', advice: 'dim' };
 
@@ -31,8 +26,6 @@ export interface MaintenanceTargetRef {
 }
 
 /** Una tarea: título, dónde, cuándo toca, base (ley / fabricante / recomendación) y acciones. */
-const EN_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-
 export function TaskRow({ task, onDone, onEdit, showTarget = true, mirror }: {
   task: MaintenanceWithTarget;
   onDone: () => void;
@@ -40,22 +33,26 @@ export function TaskRow({ task, onDone, onEdit, showTarget = true, mirror }: {
   showTarget?: boolean;
   mirror?: { ok: boolean | null; error: string | null } | null;
 }) {
-  const wide = useWide();
-  const now = useNow('task', task.id);
-  const every = now.every_months ?? now.every_days;
   const group = groupOf(task.next_due, todayIso());
-  const when = task.paused ? tr('En pausa', 'Paused') : task.next_due ? `${formatDay(task.next_due)} (${relativeDue(task.next_due)})` : GROUP_LABEL[group];
-  const facts = [showTarget ? task.targetPath : null, every ? null : intervalText(task), task.basis === 'law' ? `${tr('obligación legal', 'legal duty')}${task.legal_ref ? ` (${task.legal_ref})` : ''}` : task.basis === 'maker' ? tr('lo pide el fabricante', 'the maker asks for it') : null, mirror?.error ? tr('sin enviar a Kafka', 'not sent to Kafka') : null].filter(Boolean).join(', ');
-  const due = now.next_due ? <Now change={now.next_due} style={styles.dim} /> : <Text style={[styles.dim, group === 'overdue' && !task.paused && { color: colors.danger }]} numberOfLines={1}>{when}</Text>;
   return (
-    <Pressable onPress={onEdit} accessibilityRole="button" accessibilityLabel={tr(`Tarea ${task.title}`, `Task ${task.title}`)} style={styles.row} {...merge(thing('task', task.id, task.title, proposed('*', placeUri('task', task.id))), 'lookRow')}>
-      <View style={wide && showTarget ? styles.wideText : styles.stack}>
-        <Now change={now[''] ? { ...now[''], before: task.title, after: '' } : now.title} style={styles.rowTitle}>{task.title}</Now>
-        <Text style={[styles.dim, wide && showTarget ? { flex: 1 } : null]} numberOfLines={1}>{every ? <><Text style={marks.del}>{intervalText(task)}</Text> <Text style={marks.ins}>{intervalText({ ...task, every_days: null, every_months: null, [every.path]: every.after as number })}</Text>, </> : null}{facts}</Text>
-        {!(wide && showTarget) ? due : null}
+    <Pressable onPress={onEdit} accessibilityRole="button" accessibilityLabel={`Tarea ${task.title}`} style={({ pressed }) => [styles.row, pressed && { opacity: 0.75 }]}>
+      <View style={{ flex: 1, gap: 3 }}>
+        <Text style={styles.rowTitle}>{task.title}</Text>
+        {showTarget && task.targetPath ? <Text style={styles.dim} numberOfLines={1}>{task.targetPath}</Text> : null}
+        <View style={styles.badges}>
+          <Badge label={task.paused ? 'En pausa' : `${GROUP_LABEL[group]} · ${formatDay(task.next_due)} (${relativeDue(task.next_due)})`} tone={task.paused ? 'dim' : GROUP_TONE[group]} />
+          <Badge label={BASIS_LABEL[task.basis]} tone={BASIS_TONE[task.basis]} />
+          <Text style={styles.dim}>{intervalText(task)}</Text>
+          {mirror ? <Badge label={mirror.ok ? 'Aviso en Kafka' : 'Pendiente de enviar a Kafka'} tone={mirror.ok ? 'good' : 'warn'} /> : null}
+        </View>
+        {task.basis === 'law' && task.legal_ref ? <Text style={styles.ref} numberOfLines={2}>{task.legal_ref}</Text> : null}
       </View>
-      {wide && showTarget ? due : null}
-      {!task.paused ? <Button small label={tr('Hecho', 'Done')} icon="checkmark" variant="ghost" onPress={onDone} /> : null}
+      {!task.paused ? (
+        <Pressable onPress={onDone} accessibilityRole="button" accessibilityLabel={`Marcar hecho: ${task.title}`} hitSlop={6} style={styles.doneBtn}>
+          <Ionicons name="checkmark" size={16} color={colors.onAccent} />
+          <Text style={styles.doneText}>Hecho</Text>
+        </Pressable>
+      ) : null}
     </Pressable>
   );
 }
@@ -138,20 +135,20 @@ export function AddTaskSheet({ visible, onClose, onSaved, target }: {
   }
 
   async function save() {
-    if (!picked) return setError(tr('Elige dónde se hace.', 'Choose where it is done.'));
+    if (!picked) return setError('Elige dónde se hace.');
     const n = Number(every);
-    if (!title.trim()) return setError(tr('Falta el título.', 'The title is missing.'));
-    if (!Number.isInteger(n) || n < 1 || n > (unit === 'days' ? 3650 : 240)) return setError(tr('Indica cada cuánto (un número entero).', 'Say how often (a whole number).'));
-    if (basis === 'law' && !legalRef.trim()) return setError(tr('Una obligación legal necesita su norma.', 'A legal duty needs its regulation.'));
+    if (!title.trim()) return setError('Falta el título.');
+    if (!Number.isInteger(n) || n < 1 || n > (unit === 'days' ? 3650 : 240)) return setError('Indica cada cuánto (un número entero).');
+    if (basis === 'law' && !legalRef.trim()) return setError('Una obligación legal necesita su norma.');
     const last = readDay(lastDone);
-    if (last === undefined) return setError(tr('La última vez debe ser una fecha AAAA-MM-DD.', 'The last time must be a date, YYYY-MM-DD.'));
+    if (last === undefined) return setError('La última vez debe ser una fecha AAAA-MM-DD.');
     await data.addMaintenance({
       target_kind: picked.kind, target_id: picked.id, title: title.trim(),
       every_days: unit === 'days' ? n : null, every_months: unit === 'months' ? n : null, anchor_month: anchor,
       basis, legal_ref: legalRef.trim() || null, notes: notes.trim() || null, template_id: template?.id ?? null,
       last_done_at: last ? msFromDay(last) : null,
     });
-    toast(tr(`Tarea añadida: ${title.trim()}`, `Task added: ${title.trim()}`));
+    toast(`Tarea añadida: ${title.trim()}`);
     onSaved();
     onClose();
   }
@@ -159,65 +156,65 @@ export function AddTaskSheet({ visible, onClose, onSaved, target }: {
   const editing = template !== null || custom;
 
   return (
-    <SheetShell title={tr('Nueva tarea de mantenimiento', 'New maintenance task')} visible={visible} onClose={onClose}>
+    <SheetShell title="Nueva tarea de mantenimiento" visible={visible} onClose={onClose}>
       {!picked ? (
         <View style={{ gap: space(3) }}>
           <Segmented<MaintenanceTarget>
-            options={[{ key: 'item', label: tr('Objeto', 'Item') }, { key: 'room', label: tr('Habitación', 'Room') }, { key: 'home', label: tr('Vivienda', 'Home') }]}
+            options={[{ key: 'item', label: 'Objeto' }, { key: 'room', label: 'Habitación' }, { key: 'home', label: 'Vivienda' }]}
             value={targetKind}
             onChange={setTargetKind}
           />
-          {targetKind === 'item' ? <Input placeholder={tr('Busca el objeto (p. ej. caldera)', 'Find the item (e.g. boiler)')} value={query} onChangeText={setQuery} accessibilityLabel={tr('Buscar objeto', 'Find item')} /> : null}
+          {targetKind === 'item' ? <Input placeholder="Busca el objeto (p. ej. caldera)" value={query} onChangeText={setQuery} accessibilityLabel="Buscar objeto" /> : null}
           {(choices.data ?? []).map((c) => (
             <Pressable key={c.id} style={styles.choice} accessibilityRole="button" onPress={() => setPicked(c)}>
               <Ionicons name={c.kind === 'item' ? 'cube-outline' : c.kind === 'room' ? 'grid-outline' : 'home-outline'} size={18} color={colors.accent} />
               <Text style={styles.rowTitle}>{c.name}</Text>
             </Pressable>
           ))}
-          {choices.data && !choices.data.length ? <Text style={styles.dim}>{tr('No hay nada con ese nombre.', 'Nothing with that name.')}</Text> : null}
+          {choices.data && !choices.data.length ? <Text style={styles.dim}>No hay nada con ese nombre.</Text> : null}
         </View>
       ) : (
         <View style={{ gap: space(3) }}>
           <View style={styles.pickedRow}>
-            <Text style={styles.dim}>{tr('Para', 'For')}</Text>
+            <Text style={styles.dim}>Para</Text>
             <Text style={styles.rowTitle}>{picked.name}</Text>
-            {!target ? <Pressable onPress={() => setPicked(null)}><Text style={styles.link}>{tr('Cambiar', 'Change')}</Text></Pressable> : null}
+            {!target ? <Pressable onPress={() => setPicked(null)}><Text style={styles.link}>Cambiar</Text></Pressable> : null}
           </View>
           {!editing ? (
             <View style={{ gap: space(2) }}>
-              {suggested.length ? <Text style={styles.section}>{tr(`Para ${picked.name}`, `For ${picked.name}`)}</Text> : null}
+              {suggested.length ? <Text style={styles.section}>Sugeridas para {picked.name}</Text> : null}
               {suggested.map((t) => <TemplateRow key={t.id} t={t} onPress={() => chooseTemplate(t)} />)}
-              <Text style={styles.section}>{tr('Otras plantillas', 'Other templates')}</Text>
+              <Text style={styles.section}>Otras plantillas</Text>
               {others.map((t) => <TemplateRow key={t.id} t={t} onPress={() => chooseTemplate(t)} />)}
-              <Button label={tr('Tarea personalizada', 'Custom task')} variant="ghost" onPress={() => { setCustom(true); setTemplate(null); }} />
-              <Text style={styles.dim}>{tr(`Revisadas el ${formatDay(CATALOGUE.verified)}. Solo son obligatorias las marcadas así.`, `Checked on ${formatDay(CATALOGUE.verified)}. Only the ones marked as a legal duty are compulsory.`)}</Text>
+              <Button label="Tarea personalizada" variant="ghost" onPress={() => { setCustom(true); setTemplate(null); }} />
+              <Text style={styles.dim}>Plantillas revisadas el {formatDay(CATALOGUE.verified)}. Solo las marcadas como obligación legal lo son; el resto son recomendaciones.</Text>
             </View>
           ) : (
             <View style={{ gap: space(3) }}>
               {template ? <Text style={styles.ref}>{templateSource(CATALOGUE, template)}</Text> : null}
-              <TextField label={tr('Título', 'Title')} value={title} onChange={setTitle} placeholder={tr('p. ej. Revisar la caldera', 'e.g. Service the boiler')} />
-              <Field label={tr('Cada cuánto', 'How often')}>
+              <TextField label="Título" value={title} onChange={setTitle} placeholder="p. ej. Revisar la caldera" />
+              <Field label="Cada cuánto">
                 <View style={{ flexDirection: 'row', gap: space(2), alignItems: 'center' }}>
-                  <Input value={every} onChangeText={setEvery} keyboardType="numeric" style={{ width: 80 }} accessibilityLabel={tr('Intervalo', 'Interval')} />
-                  <Segmented<IntervalUnit> options={[{ key: 'days', label: tr('días', 'days') }, { key: 'months', label: tr('meses', 'months') }]} value={unit} onChange={setUnit} />
+                  <Input value={every} onChangeText={setEvery} keyboardType="numeric" style={{ width: 80 }} accessibilityLabel="Intervalo" />
+                  <Segmented<IntervalUnit> options={[{ key: 'days', label: 'días' }, { key: 'months', label: 'meses' }]} value={unit} onChange={setUnit} />
                 </View>
               </Field>
-              <Field label={tr('Mes en el que toca (opcional)', 'Month it falls in (optional)')}>
-                <Segmented<number> options={[{ key: 0, label: tr('Ninguno', 'None') }, ...MONTHS.map((m, i) => ({ key: i + 1, label: english ? EN_MONTHS[i] : m.slice(0, 3) }))]}
+              <Field label="Mes en el que toca (opcional)">
+                <Segmented<number> options={[{ key: 0, label: 'Ninguno' }, ...MONTHS.map((m, i) => ({ key: i + 1, label: m.slice(0, 3) }))]}
                   value={anchor ?? 0} onChange={(v) => setAnchor(v || null)} />
               </Field>
-              <Field label={tr('Por qué', 'Why')}>
-                <Segmented<MaintenanceBasis> options={[{ key: 'advice', label: tr('Recomendación', 'Advice') }, { key: 'maker', label: tr('Fabricante', 'Maker') }, { key: 'law', label: tr('Obligación legal', 'Legal duty') }]}
+              <Field label="Por qué">
+                <Segmented<MaintenanceBasis> options={[{ key: 'advice', label: 'Recomendación' }, { key: 'maker', label: 'Fabricante' }, { key: 'law', label: 'Obligación legal' }]}
                   value={basis} onChange={setBasis} />
               </Field>
-              {basis !== 'advice' ? <TextField label={basis === 'law' ? tr('Norma', 'Regulation') : tr('Referencia del fabricante', 'Maker\'s reference')} value={legalRef} onChange={setLegalRef}
-                placeholder={basis === 'law' ? tr('p. ej. RITE (RD 1027/2007), IT 3.3', 'e.g. RITE (RD 1027/2007), IT 3.3') : tr('p. ej. manual, página 12', 'e.g. manual, page 12')} multiline /> : null}
-              <TextField label={tr('Última vez que se hizo (opcional)', 'Last time it was done (optional)')} value={lastDone} onChange={setLastDone} placeholder={tr('AAAA-MM-DD', 'YYYY-MM-DD')}
-                hint={tr('Si no lo sabes, toca desde hoy.', 'If you do not know, it is due from today.')} />
-              <TextField label={tr('Notas', 'Notes')} value={notes} onChange={setNotes} multiline />
+              {basis !== 'advice' ? <TextField label={basis === 'law' ? 'Norma' : 'Referencia del fabricante'} value={legalRef} onChange={setLegalRef}
+                placeholder={basis === 'law' ? 'p. ej. RITE (RD 1027/2007), IT 3.3' : 'p. ej. manual, página 12'} multiline /> : null}
+              <TextField label="Última vez que se hizo (opcional)" value={lastDone} onChange={setLastDone} placeholder="AAAA-MM-DD"
+                hint="Si no lo sabes, toca desde hoy." />
+              <TextField label="Notas" value={notes} onChange={setNotes} multiline />
               {error ? <Text style={styles.error}>{error}</Text> : null}
-              <Button label={tr('Añadir tarea', 'Add task')} onPress={save} />
-              <Button label={tr('Volver a las plantillas', 'Back to the templates')} variant="ghost" onPress={() => { setTemplate(null); setCustom(false); setError(null); }} />
+              <Button label="Añadir tarea" onPress={save} />
+              <Button label="Volver a las plantillas" variant="ghost" onPress={() => { setTemplate(null); setCustom(false); setError(null); }} />
             </View>
           )}
         </View>
@@ -228,7 +225,7 @@ export function AddTaskSheet({ visible, onClose, onSaved, target }: {
 
 function TemplateRow({ t, onPress }: { t: MaintenanceTemplate; onPress: () => void }) {
   return (
-    <Pressable style={styles.choice} accessibilityRole="button" accessibilityLabel={tr(`Plantilla ${t.title}`, `Template ${t.title}`)} onPress={onPress}>
+    <Pressable style={styles.choice} accessibilityRole="button" accessibilityLabel={`Plantilla ${t.title}`} onPress={onPress}>
       <View style={{ flex: 1, gap: 3 }}>
         <Text style={styles.rowTitle}>{t.title}</Text>
         <View style={styles.badges}>
@@ -263,22 +260,22 @@ export function DoneSheet({ task, onClose, onSaved }: { task: MaintenanceWithTar
   if (!task) return null;
   async function save() {
     const d = readDay(day);
-    if (!d) return setError(tr('Indica la fecha AAAA-MM-DD.', 'Give the date as YYYY-MM-DD.'));
+    if (!d) return setError('Indica la fecha AAAA-MM-DD.');
     const c = cost.trim() ? Number(cost.replace(',', '.')) : null;
-    if (c !== null && (!Number.isFinite(c) || c < 0)) return setError(tr('El coste debe ser un número.', 'The cost must be a number.'));
+    if (c !== null && (!Number.isFinite(c) || c < 0)) return setError('El coste debe ser un número.');
     const updated = await data.markMaintenanceDone(task!.id, { done_at: d === todayIso() ? Date.now() : msFromDay(d), note: note.trim() || null, cost: c, who: who.trim() || null });
-    toast(tr(`Hecho. Próxima vez: ${formatDay(updated?.next_due)}`, `Done. Next time: ${formatDay(updated?.next_due)}`));
+    toast(`Hecho. Próxima vez: ${formatDay(updated?.next_due)}`);
     onSaved();
     onClose();
   }
   return (
-    <SheetShell title={tr(`Hecho: ${task.title}`, `Done: ${task.title}`)} visible onClose={onClose}>
-      <TextField label={tr('Fecha', 'Date')} value={day} onChange={setDay} placeholder={tr('AAAA-MM-DD', 'YYYY-MM-DD')} />
-      <TextField label={tr('Nota (opcional)', 'Note (optional)')} value={note} onChange={setNote} multiline />
-      <TextField label={tr('Coste en euros (opcional)', 'Cost in euros (optional)')} value={cost} onChange={setCost} keyboard="decimal-pad" />
-      <TextField label={tr('Quién lo hizo (opcional)', 'Who did it (optional)')} value={who} onChange={setWho} placeholder={tr('p. ej. empresa de mantenimiento', 'e.g. maintenance company')} />
+    <SheetShell title={`Hecho: ${task.title}`} visible onClose={onClose}>
+      <TextField label="Fecha" value={day} onChange={setDay} placeholder="AAAA-MM-DD" />
+      <TextField label="Nota (opcional)" value={note} onChange={setNote} multiline />
+      <TextField label="Coste en euros (opcional)" value={cost} onChange={setCost} keyboard="decimal-pad" />
+      <TextField label="Quién lo hizo (opcional)" value={who} onChange={setWho} placeholder="p. ej. empresa de mantenimiento" />
       {error ? <Text style={styles.error}>{error}</Text> : null}
-      <Button label={tr('Marcar hecho', 'Mark as done')} onPress={save} />
+      <Button label="Marcar hecho" onPress={save} />
     </SheetShell>
   );
 }
@@ -314,82 +311,80 @@ export function EditTaskSheet({ task, onClose, onSaved }: { task: MaintenanceWit
   if (!task) return null;
   async function save() {
     const n = Number(every);
-    if (!title.trim()) return setError(tr('Falta el título.', 'The title is missing.'));
-    if (!Number.isInteger(n) || n < 1) return setError(tr('Indica cada cuánto (un número entero).', 'Say how often (a whole number).'));
+    if (!title.trim()) return setError('Falta el título.');
+    if (!Number.isInteger(n) || n < 1) return setError('Indica cada cuánto (un número entero).');
     const due = readDay(nextDue);
-    if (due === undefined) return setError(tr('La próxima fecha debe ser AAAA-MM-DD o quedar vacía.', 'The next date must be YYYY-MM-DD or empty.'));
-    if (basis === 'law' && !legalRef.trim()) return setError(tr('Una obligación legal necesita su norma.', 'A legal duty needs its regulation.'));
+    if (due === undefined) return setError('La próxima fecha debe ser AAAA-MM-DD o quedar vacía.');
+    if (basis === 'law' && !legalRef.trim()) return setError('Una obligación legal necesita su norma.');
     await data.updateMaintenance(task!.id, {
       title, every_days: unit === 'days' ? n : undefined, every_months: unit === 'months' ? n : undefined, anchor_month: anchor,
       next_due: due, notes: notes.trim() || null, basis, legal_ref: legalRef.trim() || null,
     });
-    toast(tr('Tarea guardada', 'Task saved'));
+    toast('Tarea guardada');
     onSaved();
     onClose();
   }
   async function togglePause() {
     await data.updateMaintenance(task!.id, { paused: !task!.paused });
-    toast(task!.paused ? tr('Tarea reanudada', 'Task resumed') : tr('Tarea en pausa: no se avisa', 'Task paused: no reminders'));
+    toast(task!.paused ? 'Tarea reanudada' : 'Tarea en pausa: no se avisa');
     onSaved();
     onClose();
   }
   return (
-    <SheetShell title={tr('Editar tarea', 'Edit task')} visible onClose={onClose}>
+    <SheetShell title="Editar tarea" visible onClose={onClose}>
       {task.targetPath ? <Text style={styles.dim}>{task.targetPath}</Text> : null}
-      <TextField label={tr('Título', 'Title')} value={title} onChange={setTitle} />
-      <Field label={tr('Cada cuánto', 'How often')}>
+      <TextField label="Título" value={title} onChange={setTitle} />
+      <Field label="Cada cuánto">
         <View style={{ flexDirection: 'row', gap: space(2), alignItems: 'center' }}>
-          <Input value={every} onChangeText={setEvery} keyboardType="numeric" style={{ width: 80 }} accessibilityLabel={tr('Intervalo', 'Interval')} />
-          <Segmented<IntervalUnit> options={[{ key: 'days', label: tr('días', 'days') }, { key: 'months', label: tr('meses', 'months') }]} value={unit} onChange={setUnit} />
+          <Input value={every} onChangeText={setEvery} keyboardType="numeric" style={{ width: 80 }} accessibilityLabel="Intervalo" />
+          <Segmented<IntervalUnit> options={[{ key: 'days', label: 'días' }, { key: 'months', label: 'meses' }]} value={unit} onChange={setUnit} />
         </View>
       </Field>
-      <Field label={tr('Mes en el que toca', 'Month it falls in')}>
-        <Segmented<number> options={[{ key: 0, label: tr('Ninguno', 'None') }, ...MONTHS.map((m, i) => ({ key: i + 1, label: english ? EN_MONTHS[i] : m.slice(0, 3) }))]}
+      <Field label="Mes en el que toca">
+        <Segmented<number> options={[{ key: 0, label: 'Ninguno' }, ...MONTHS.map((m, i) => ({ key: i + 1, label: m.slice(0, 3) }))]}
           value={anchor ?? 0} onChange={(v) => setAnchor(v || null)} />
       </Field>
-      <TextField label={tr('Próxima fecha fijada a mano', 'Next date set by hand')} value={nextDue} onChange={setNextDue} placeholder={tr('AAAA-MM-DD', 'YYYY-MM-DD')}
-        hint={tr(`Vacía: se calcula (ahora ${formatDay(task.next_due)}).`, `Empty: worked out (now ${formatDay(task.next_due)}).`)} />
-      <Field label={tr('Por qué', 'Why')}>
-        <Segmented<MaintenanceBasis> options={[{ key: 'advice', label: tr('Recomendación', 'Advice') }, { key: 'maker', label: tr('Fabricante', 'Maker') }, { key: 'law', label: tr('Obligación legal', 'Legal duty') }]}
+      <TextField label="Próxima fecha fijada a mano" value={nextDue} onChange={setNextDue} placeholder="AAAA-MM-DD"
+        hint={`Vacía: se calcula (ahora ${formatDay(task.next_due)}).`} />
+      <Field label="Por qué">
+        <Segmented<MaintenanceBasis> options={[{ key: 'advice', label: 'Recomendación' }, { key: 'maker', label: 'Fabricante' }, { key: 'law', label: 'Obligación legal' }]}
           value={basis} onChange={setBasis} />
       </Field>
-      {basis !== 'advice' ? <TextField label={basis === 'law' ? tr('Norma', 'Regulation') : tr('Referencia del fabricante', 'Maker\'s reference')} value={legalRef} onChange={setLegalRef} multiline /> : null}
-      <TextField label={tr('Notas', 'Notes')} value={notes} onChange={setNotes} multiline />
+      {basis !== 'advice' ? <TextField label={basis === 'law' ? 'Norma' : 'Referencia del fabricante'} value={legalRef} onChange={setLegalRef} multiline /> : null}
+      <TextField label="Notas" value={notes} onChange={setNotes} multiline />
       {error ? <Text style={styles.error}>{error}</Text> : null}
-      <View style={styles.badges}>
-        <Button label={tr('Guardar', 'Save')} onPress={save} />
-        <Button label={task.paused ? tr('Reanudar', 'Resume') : tr('Pausar', 'Pause')} variant="ghost" onPress={togglePause} />
-      </View>
-      <Text style={styles.section}>{tr('Historial', 'History')}</Text>
+      <Button label="Guardar" onPress={save} />
+      <Button label={task.paused ? 'Reanudar' : 'Pausar (sin avisos)'} variant="ghost" onPress={togglePause} />
+      <Text style={styles.section}>Historial</Text>
       {(log.data ?? []).length ? (log.data ?? []).map((l) => (
         <Text key={l.id} style={styles.dim}>
-          {[formatDay(todayIso(l.done_at)), l.who, l.cost != null ? `${l.cost.toLocaleString(english ? 'en-GB' : 'es-ES')} €` : '', l.note].filter(Boolean).join(', ')}
+          {formatDay(todayIso(l.done_at))}{l.who ? ` · ${l.who}` : ''}{l.cost != null ? ` · ${l.cost.toLocaleString('es-ES')} €` : ''}{l.note ? ` · ${l.note}` : ''}
         </Text>
-      )) : <Text style={styles.dim}>{tr('Aún no se ha marcado como hecha.', 'Not marked as done yet.')}</Text>}
+      )) : <Text style={styles.dim}>Aún no se ha marcado como hecha.</Text>}
       {confirmDelete ? (
         <View style={{ gap: space(2) }}>
-          <Text style={styles.warn}>{tr('Se borra la tarea y deja de avisarse. ¿Seguro?', 'The task is deleted and its reminders stop. Are you sure?')}</Text>
-          <Button label={tr('Sí, borrar tarea', 'Yes, delete task')} variant="danger" onPress={async () => { await data.deleteMaintenance(task.id); toast(tr('Tarea borrada', 'Task deleted')); onSaved(); onClose(); }} />
+          <Text style={styles.warn}>Se borra la tarea y deja de avisarse. ¿Seguro?</Text>
+          <Button label="Sí, borrar tarea" variant="danger" onPress={async () => { await data.deleteMaintenance(task.id); toast('Tarea borrada'); onSaved(); onClose(); }} />
         </View>
       ) : (
-        <Button label={tr('Borrar tarea', 'Delete task')} variant="ghost" onPress={() => setConfirmDelete(true)} />
+        <Button label="Borrar tarea" variant="ghost" onPress={() => setConfirmDelete(true)} />
       )}
     </SheetShell>
   );
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center', gap: space(3), minHeight: size.row, paddingHorizontal: space(3), borderBottomWidth: 1, borderBottomColor: colors.border },
-  wideText: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: space(3), minWidth: 0 },
-  stack: { flex: 1, minWidth: 0, gap: 1, paddingVertical: 6 },
-  rowTitle: { color: colors.text, fontSize: type.f2, fontWeight: '500', flexShrink: 0, maxWidth: '100%' },
-  dim: { color: colors.textDim, fontSize: type.f1 },
-  ref: { color: colors.textDim, fontSize: type.f1 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: space(3), padding: space(3), backgroundColor: colors.surface, borderRadius: radius.md, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
+  rowTitle: { color: colors.text, fontSize: 15, fontWeight: '600' },
+  dim: { color: colors.textDim, fontSize: 12 },
+  ref: { color: colors.textDim, fontSize: 12, fontStyle: 'italic' },
   badges: { flexDirection: 'row', flexWrap: 'wrap', gap: space(1.5), alignItems: 'center' },
-  choice: { flexDirection: 'row', alignItems: 'center', gap: space(3), minHeight: size.row, paddingVertical: space(1.5), borderBottomWidth: 1, borderBottomColor: colors.border },
+  doneBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: colors.accent2, paddingHorizontal: space(3), paddingVertical: space(2), borderRadius: radius.pill },
+  doneText: { color: colors.onAccent, fontWeight: '700', fontSize: 13 },
+  choice: { flexDirection: 'row', alignItems: 'center', gap: space(3), padding: space(3), borderRadius: radius.md, backgroundColor: colors.surface2 },
   pickedRow: { flexDirection: 'row', alignItems: 'center', gap: space(2), flexWrap: 'wrap' },
-  link: { color: colors.text, textDecorationLine: 'underline', fontSize: type.f2 },
-  section: { color: colors.textDim, fontSize: type.f1, fontWeight: '600', marginTop: space(2) },
-  error: { color: colors.danger, fontSize: type.f2, fontWeight: '600' },
-  warn: { color: colors.text, fontSize: type.f2, textAlign: 'center' },
+  link: { color: colors.accent, fontWeight: '700' },
+  section: { color: colors.textDim, fontSize: 12, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.5, marginTop: space(2) },
+  error: { color: colors.danger, fontSize: 13, fontWeight: '600' },
+  warn: { color: colors.text, fontSize: 14, textAlign: 'center' },
 });

@@ -2,69 +2,67 @@
 <html lang="es" data-hoard-app="homehoard">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="color-scheme" content="light dark">
-<title>HomeHoard, casa en 3D</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#1c1814">
+<title>HomeHoard · Casa en 3D</title>
 <link rel="icon" type="image/png" href="/icon.png">
-<link rel="stylesheet" href="/t/_/estilo.css">
 <link rel="stylesheet" href="/casa3d/style.css">
 </head>
 <body>
+<canvas id="view" tabindex="0" aria-label="Casa en 3D"></canvas>
+<div id="labels" aria-hidden="true"></div>
+
 <header id="bar">
-  <a id="home-link" class="button plain" href="/plan" aria-label="Volver al plano"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></a>
-  <h1 id="home-name"></h1>
+  <a id="home-link" class="brand" href="/plan" title="Volver al plano"><b>⌂</b><span id="home-name">Casa en 3D</span></a>
   <div id="search-box" role="search">
-    <input id="search" type="search" autocomplete="off" spellcheck="false" placeholder="Buscar un objeto" aria-label="Buscar un objeto en la casa">
+    <input id="search" type="search" autocomplete="off" spellcheck="false" placeholder="Buscar un objeto: taladro, linterna…" aria-label="Buscar un objeto en la casa">
     <ul id="results" hidden></ul>
   </div>
-  <div id="floors" class="seg" hidden></div>
-  <div class="seg" role="group" aria-label="Forma de moverse">
-    <button id="mode-orbit" type="button" title="Girar alrededor de la casa">Fuera</button>
-    <button id="mode-walk" type="button" title="Caminar por dentro con las flechas o W A S D">Dentro</button>
+  <div id="floors" class="group" hidden></div>
+  <div class="group" role="group" aria-label="Forma de moverse">
+    <button id="mode-orbit" class="seg on" type="button" title="Girar alrededor de la casa">Órbita</button>
+    <button id="mode-walk" class="seg" type="button" title="Caminar por dentro en primera persona">Paseo</button>
   </div>
-  <button id="more" type="button" class="plain" aria-label="Más" aria-expanded="false" aria-controls="tools"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/></svg></button>
-  <div id="tools">
-    <button id="walls" type="button" class="plain" title="Bajar los muros para ver el interior">Cortar muros</button>
-    <button id="tags" type="button" class="plain" title="Enseñar el nombre de todos los objetos">Nombres</button>
-    <button id="frame" type="button" class="plain">Ver toda la casa</button>
-    <button id="edit" type="button" class="plain" title="Colocar puertas y ventanas y fijar la altura de los muros">Puertas y ventanas</button>
-    <button id="export" type="button" class="plain">Descargar GLB</button>
-    <button id="vulcan" type="button" class="plain" hidden title="Guardar la casa en la biblioteca 3D de Vulcan">Enviar a Vulcan</button>
+  <div class="group">
+    <button id="walls" type="button" title="Muros en corte (se ve el interior) o enteros">Muros: corte</button>
+    <button id="tags" type="button" title="Mostrar el nombre de todos los objetos">Nombres</button>
+    <button id="frame" type="button" title="Encuadrar toda la casa">Encuadrar</button>
+  </div>
+  <div class="group">
+    <button id="edit" type="button" title="Colocar puertas y ventanas, altura de los muros">Puertas y ventanas</button>
+    <button id="export" type="button" title="Descargar la casa como archivo GLB">Descargar GLB</button>
+    <button id="vulcan" type="button" hidden title="Guardar la casa en la biblioteca 3D de Vulcan's Hoard">Enviar a Vulcan</button>
   </div>
 </header>
 
 <div id="editbar" hidden>
-  <span>Pulsa en un muro para colocar</span>
-  <div class="seg" role="group">
-    <button id="edit-door" type="button">Puerta</button>
-    <button id="edit-window" type="button">Ventana</button>
-  </div>
-  <label><span>Altura de los muros</span> <input id="wall-height" type="number" min="200" max="400" step="5" inputmode="numeric"> cm</label>
-  <label><input id="infer-doors" type="checkbox"> <span>Suponer puertas entre habitaciones contiguas</span></label>
-  <button id="edit-done" class="primary" type="button">Terminar</button>
+  <span class="hint">Pulsa en un muro para colocar:</span>
+  <button id="edit-door" class="seg on" type="button">Puerta</button>
+  <button id="edit-window" class="seg" type="button">Ventana</button>
+  <label>Altura de los muros <input id="wall-height" type="number" min="200" max="400" step="5" inputmode="numeric"> cm</label>
+  <label class="check"><input id="infer-doors" type="checkbox"> Suponer puertas entre habitaciones contiguas</label>
+  <button id="edit-done" class="primary" type="button">Hecho</button>
 </div>
 
-<main id="stage">
-  <canvas id="view" tabindex="0" aria-label="Casa en 3D"></canvas>
-  <div id="labels" aria-hidden="true"></div>
-  <div id="mini" hidden></div>
-  <button id="alerts" type="button" hidden></button>
-  <aside id="card" hidden aria-live="polite"></aside>
-  <div id="pad" hidden role="group" aria-label="Mandos para caminar">
-    <button data-key="turnleft" type="button" aria-label="Girar a la izquierda"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5L4 9l4 4M4 9h9a6 6 0 010 12h-3"/></svg></button>
-    <div>
-      <button data-key="forward" type="button" aria-label="Avanzar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 15l7-7 7 7"/></svg></button>
-      <button data-key="back" type="button" aria-label="Retroceder"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9l7 7 7-7"/></svg></button>
-    </div>
-    <button data-key="turnright" type="button" aria-label="Girar a la derecha"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 5l4 4-4 4M20 9h-9a6 6 0 000 12h3"/></svg></button>
+<div id="mini" hidden><span>Estás aquí</span></div>
+<button id="alerts" type="button" hidden></button>
+<aside id="card" hidden aria-live="polite"></aside>
+
+<div id="pad" hidden aria-label="Mandos del paseo">
+  <button data-key="turnleft" type="button" aria-label="Girar a la izquierda">⟲</button>
+  <div class="col">
+    <button data-key="forward" type="button" aria-label="Avanzar">▲</button>
+    <button data-key="back" type="button" aria-label="Retroceder">▼</button>
   </div>
-  <div id="toast" role="status" hidden></div>
-  <div id="empty" hidden>
-    <h2>Todavía no hay plano</h2>
-    <p id="empty-text" class="muted"></p>
-    <a class="button primary" id="empty-link" href="/plan">Ir al plano</a>
-  </div>
-</main>
+  <button data-key="turnright" type="button" aria-label="Girar a la derecha">⟳</button>
+</div>
+<p id="hint"></p>
+<div id="toast" role="status" hidden></div>
+<div id="empty" hidden>
+  <h1>Todavía no hay plano que levantar</h1>
+  <p id="empty-text"></p>
+  <a class="primary" id="empty-link" href="/plan">Ir al plano</a>
+</div>
 <script type="module" src="/casa3d/app.js"></script>
 </body>
 </html>

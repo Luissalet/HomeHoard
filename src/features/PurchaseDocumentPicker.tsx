@@ -1,7 +1,7 @@
 import { useMutation } from '@tanstack/react-query';
 import React, { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { colors, space, type } from '../theme';
+import { colors, space } from '../theme';
 import { Button, Input, NavRow } from '../ui/components';
 import { uiCall } from './serverApi';
 import type { StockRef } from './stockHandoffs';
@@ -58,6 +58,6 @@ export function PurchaseDocumentPicker({ language, scope, onSelect, onClose }: {
 
 const styles = StyleSheet.create({
   group: { gap: space(2), marginVertical: space(2) },
-  detail: { color: colors.textDim, fontSize: type.f2 },
-  error: { color: colors.danger, fontSize: type.f2 },
+  detail: { color: colors.textDim, fontSize: 14 },
+  error: { color: colors.danger, fontSize: 14 },
 });
