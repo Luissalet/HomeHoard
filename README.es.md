@@ -18,6 +18,7 @@ El servidor de HomeHoard (`python bridge/server.py`, solo en loopback, `127.0.0.
 - Acciones rápidas de cantidad, mover, favorito y borrar; el borrado se puede deshacer (marcas de borrado).
 - Vistas de habitación y mueble con contenido anidado. En Ajustes puedes gestionar las etiquetas y consultar las estadísticas del inventario.
 - Etiquetas para cosas, muebles y habitaciones, en papel o en la impresora 3D (ver «Etiquetas»). La app del móvil sigue leyendo las etiquetas QR anteriores sin conexión.
+- Rollos de filamento contados en gramos: lo que queda, dónde está cada uno y en qué se ha ido. Lo que se acaba pasa a la lista de la compra.
 - Copia de seguridad JSON portátil con las fotos incrustadas; las versiones antiguas siguen siendo importables.
 - Primer arranque vacío; la casa de ejemplo solo se carga si la eliges.
 
@@ -207,6 +208,7 @@ El lector de QR usa `expo-camera`; añadir su permiso exige una nueva compilaci�
 | Mantenimiento | `maintenance_list`, `maintenance_add`, `maintenance_done`, `maintenance_undo`, `maintenance_update`, `maintenance_delete` (`confirm=true`), `maintenance_templates` |
 | Etiquetas | `home_label_read`, `home_labels`, `home_label_sheet`, `home_label_print3d`, `home_label_slice`, `home_scan_move`, `home_phone_access` |
 | Averías y piezas | `home_faults`, `home_item_parts`, `home_manual_pages` |
+| Rollos de filamento | `home_filament` |
 | Plano y 3D | `home_plan_openings`, `home_3d_scene`, `home_3d_locate`, `home_3d_export` |
 | Home Assistant | `ha_list_entities`, `ha_get_state`, `ha_call_service`, `ha_watch` |
 

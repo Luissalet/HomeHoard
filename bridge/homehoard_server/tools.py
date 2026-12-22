@@ -40,7 +40,8 @@ Home Assistant is the gateway to the house's devices when the person has one: ha
 
 
 INSTRUCTIONS += """
-Labels: every thing, piece of furniture and room can carry a printed code. home_label_read says what a label is; home_label_sheet makes the paper PDF and home_label_print3d the 3D ones (Vulcan). home_scan_move puts things in place from labels read in order. When something breaks: home_faults action=open, then home_item_parts to print the part again or home_faults action=order to put it on the shopping list, and action=fix at the end. home_phone_access says how a phone gets in; open or close it only when the user asks."""
+Labels: every thing, piece of furniture and room can carry a printed code. home_label_read says what a label is; home_label_sheet makes the paper PDF and home_label_print3d the 3D ones (Vulcan). home_scan_move puts things in place from labels read in order. When something breaks: home_faults action=open, then home_item_parts to print the part again or home_faults action=order to put it on the shopping list, and action=fix at the end. home_phone_access says how a phone gets in; open or close it only when the user asks.
+Filament for 3D printing: home_filament keeps the spools with what is left; the app that prints takes off what it uses."""
 
 
 class ToolError(Exception):
@@ -3329,6 +3330,9 @@ TOOLS += INTAKE_TOOLS
 from .labels import LABEL_TOOLS  # noqa: E402 - labels, phone page, faults and printable parts build on everything above
 
 TOOLS += LABEL_TOOLS
+from .filament import FILAMENT_TOOLS  # noqa: E402 - spools, counted in grams
+
+TOOLS += FILAMENT_TOOLS
 from .collecting import catalog as _collecting  # noqa: E402 - the collections
 from .collecting.desk import inside as _collecting_inside, kept as _collecting_kept  # noqa: E402
 

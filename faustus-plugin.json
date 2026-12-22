@@ -27,7 +27,8 @@
     "printable-parts",
     "collections",
     "collection-photo-reading",
-    "before-buying-check"
+    "before-buying-check",
+    "filament-spools"
   ],
   "placeholders": [
     "HOMEHOARD_DIR",
@@ -97,7 +98,9 @@
       {"id": "collection-photo", "since": "2026-12-22", "says": {"es": "Haz una foto a varias cartas juntas y se apuntan solas en tu colección", "en": "Take a photo of several cards together and they go into your collection by themselves"},
        "try": {"open": "/colecciones?meter=1"}, "words": "foto escanear reconocer varias cartas inventario rápido"},
       {"id": "have-it", "since": "2026-12-22", "says": {"es": "Antes de comprar una pieza, pregunta si ya la tienes o si viene en un lote a medias", "en": "Before buying a piece, ask whether you already have it or a half-owned lot brings it"},
-       "try": {"ask": {"es": "¿Tengo ya esta pieza en mis colecciones?", "en": "Do I already have this piece in my collections?"}}, "words": "comprar repetida la tengo lote"}
+       "try": {"ask": {"es": "¿Tengo ya esta pieza en mis colecciones?", "en": "Do I already have this piece in my collections?"}}, "words": "comprar repetida la tengo lote"},
+      {"id": "filament", "since": "2026-12-22", "says": {"es": "Los rollos de la impresora 3D se guardan con lo que queda, y lo que se acaba pasa a la lista de la compra", "en": "The spools of the 3D printer are kept with what is left, and what runs out goes to the shopping list"},
+       "try": {"ask": {"es": "¿Cuánto filamento me queda?", "en": "How much filament is left?"}}, "words": "filamento rollo bobina PLA PETG impresora 3D gramos"}
     ],
     "hosted": {"sleep": false},
     "link_check": {"health_tool": "homehoard_link_health"},

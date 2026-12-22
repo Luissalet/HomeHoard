@@ -18,6 +18,7 @@ The HomeHoard server (`python bridge/server.py`, loopback only, `127.0.0.1:5196`
 - Quick quantity, move, favourite and delete actions; deletion is undoable (tombstones).
 - Room and furniture views with nested contents. Manage tags and view inventory statistics in Settings (Ajustes).
 - Labels for items, furniture and rooms, on paper or from the 3D printer (see “Labels”). The phone app still reads earlier QR labels offline.
+- Filament spools counted in grams: what is left, where each one is and what each print used. What runs out goes to the shopping list.
 - Portable JSON backup with embedded photos; older backup versions remain importable.
 - An empty first launch; a sample home loads only when you select it.
 
@@ -207,6 +208,7 @@ The QR scanner uses `expo-camera`; adding its permission needs a new native buil
 | Maintenance | `maintenance_list`, `maintenance_add`, `maintenance_done`, `maintenance_undo`, `maintenance_update`, `maintenance_delete` (`confirm=true`), `maintenance_templates` |
 | Labels | `home_label_read`, `home_labels`, `home_label_sheet`, `home_label_print3d`, `home_label_slice`, `home_scan_move`, `home_phone_access` |
 | Faults and parts | `home_faults`, `home_item_parts`, `home_manual_pages` |
+| Filament spools | `home_filament` |
 | Plan and 3D | `home_plan_openings`, `home_3d_scene`, `home_3d_locate`, `home_3d_export` |
 | Home Assistant | `ha_list_entities`, `ha_get_state`, `ha_call_service`, `ha_watch` |
 

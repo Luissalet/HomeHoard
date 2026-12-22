@@ -6,7 +6,7 @@ from typing import Any, Optional
 
 LEGACY_TABLES = ("households", "homes", "floors", "rooms", "containers", "items", "tags", "itemTags")
 NEW_TABLES = ("item_details", "maintenance_tasks", "maintenance_log", "packing_kits", "item_loans", "packing_progress", "reorder_levels", "saved_searches", "family_deliveries",
-              "labels", "faults", "item_parts", "manual_marks", "item_events")
+              "labels", "faults", "item_parts", "manual_marks", "item_events", "spools", "spool_uses")
 TABLES = LEGACY_TABLES + NEW_TABLES
 BUNDLE_FORMAT = "homehoard-export"
 BUNDLE_VERSIONS = (1, 2, 3, 4)
