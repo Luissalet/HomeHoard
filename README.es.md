@@ -12,11 +12,6 @@ El servidor de HomeHoard (`python bridge/server.py`, solo en loopback, `127.0.0.
 
 ## Qué hace
 
-**La casa de un vistazo**
-- La portada enseña el plano con lo que guarda cada habitación, lo último que se ha guardado y lo pendiente: mantenimiento, compras por colocar, lo que hay que reponer y las recogidas a medias. Al pulsar una habitación en el plano, se abre.
-- En el ordenador, las habitaciones y los muebles están en un árbol al lado, y la cosa que eliges se abre en un panel junto a la lista. En el móvil, las mismas páginas van en una columna, con las habitaciones en lista y una barra abajo.
-- Arrastra una cosa a una habitación o un mueble para moverla, con **Deshacer**. El botón derecho o una pulsación larga abre sus acciones, Espacio la enseña y Ctrl K busca cosas, sitios y órdenes.
-
 **Inventario con fotos**
 - **Inventariar con fotos**, en una habitación, un mueble o una caja, lee hasta 8 fotos con el modelo de visión de este ordenador y propone lo que hay en ellas. El botón **Fotos** de la página de la etiqueta de un cajón o una habitación hace lo mismo desde el móvil.
 - Lo nuevo viene con su nombre, su cantidad, sus etiquetas y su trozo de foto. Lo que estaba apuntado en otro sitio se propone como traslado, y aquello de lo que hay más, como cantidad nueva. Cada cosa se conserva o se descarta; antes no se guarda nada.

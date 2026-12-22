@@ -12,11 +12,6 @@ The HomeHoard server (`python bridge/server.py`, loopback only, `127.0.0.1:5196`
 
 ## What it does
 
-**The house at a glance**
-- The home page shows the plan with what each room holds, the latest things and what is pending: maintenance, purchases to put away, stock to replace and unfinished packing lists. Select a room on the plan to open it.
-- On the computer, rooms and furniture are in a tree at the side, and the thing you choose opens in a panel next to the list. On the phone, the same pages use one column, with the rooms as a list and a bar at the bottom.
-- Drag a thing to a room or a piece of furniture to move it, with **Undo**. Right click or a long press opens its actions, Space previews it and Ctrl K searches things, places and commands.
-
 **Inventory from photos**
 - **Inventory from photos**, in a room, a piece of furniture or a box, reads up to 8 photos with the vision model of this computer and proposes what is in them. The button **Photos** on the label page of a drawer or a room does the same on the phone.
 - New things come with their name, quantity, tags and their piece of the photo. What was written down in another place is proposed as a move, and what there is more of, as a new quantity. You keep or discard each one; nothing is saved before.
