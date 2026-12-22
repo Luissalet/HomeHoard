@@ -80,7 +80,11 @@ class Matcher:
         return out
 
     def _numbers(self, folded: str) -> tuple[list[tuple[str, int]], set[str], set[str]]:
-        totals = [(number_key(a.translate(LOOKS) if not re.match(r"[a-z]{2}", a) else a), int(re.sub(r"\D", "", b.translate(LOOKS)) or 0)) for a, b in OF_TOTAL.findall(folded)]
+        totals = []
+        for a, b in OF_TOTAL.findall(folded):                      # «NC 010/110»: the letters may be the code of the series or part of the number
+            letters, digits = re.fullmatch(r"((?:[a-z]{1,4}[\s-]+|[a-z]{2,4}(?=[0-9o]))?)[\s-]*(.*)", a).groups()
+            total = int(re.sub(r"\D", "", b.translate(LOOKS)) or 0)
+            totals += [(key, total) for key in dict.fromkeys((number_key(letters + digits.translate(LOOKS)), number_key(digits.translate(LOOKS)))) if re.search(r"\d", key)]
         rest = OF_TOTAL.sub(" ", folded)
         return totals, {number_key(n) for n in NAMED.findall(rest)}, {number_key(n) for n in LOOSE.findall(rest)}
 
@@ -130,7 +134,7 @@ class Matcher:
         first = self.album.by_id[found[0]["piece_id"]]
         rival = next((r["score"] for r in found[1:] if self.album.by_id[r["piece_id"]]["key"] != first["key"] or self.album.by_id[r["piece_id"]]["series_id"] != first["series_id"]), 0.0)
         lead = found[0]["score"] - rival
-        return "sure" if found[0]["score"] >= SURE and lead >= 0.12 or found[0]["score"] >= 0.57 and lead >= 0.22 else "maybe"     # a whole name nobody else has is enough
+        return "sure" if found[0]["score"] >= SURE and lead >= 0.12 or found[0]["score"] >= 0.56 and lead >= 0.22 else "maybe"     # a whole name nobody else has is enough
 
 
 def group(lines: list[dict[str, Any]], boxes: list[list[float]]) -> list[list[dict[str, Any]]]:
@@ -148,29 +152,24 @@ def group(lines: list[dict[str, Any]], boxes: list[list[float]]) -> list[list[di
     return out
 
 
-def clusters(lines: list[dict[str, Any]]) -> list[list[float]]:
-    """Boxes guessed from the text alone, when nobody has marked where each piece is: lines close to each other belong together."""
-    rects = []
+def from_text(matcher: Matcher, lines: list[dict[str, Any]], series_id: str = "") -> list[dict[str, Any]]:
+    """The pieces of a photo nobody has marked: each line is judged on its own, because a name and its number may be far apart and
+    closer to the next piece than to each other. A name and a number of the same piece are one; two names are two copies."""
+    hits: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for line in lines:
         xs, ys = [p[0] for p in line.get("box") or []], [p[1] for p in line.get("box") or []]
-        if xs:
-            rects.append([min(xs), min(ys), max(xs), max(ys)])
-    if not rects:
-        return []
-    tall = sorted(r[3] - r[1] for r in rects)[len(rects) // 2]
-    merged = True
-    while merged:
-        merged = False
-        for i, a in enumerate(rects):
-            for j in range(i + 1, len(rects)):
-                b = rects[j]
-                if a[0] - 1.2 * tall < b[2] and b[0] - 1.2 * tall < a[2] and a[1] - 3.2 * tall < b[3] and b[1] - 3.2 * tall < a[3]:
-                    rects[i] = a = [min(a[0], b[0]), min(a[1], b[1]), max(a[2], b[2]), max(a[3], b[3])]
-                    rects.pop(j)
-                    merged = True
-                    break
-            if merged:
-                break
-    row = max(1.0, tall * 6)
-    rects.sort(key=lambda r: (int(r[1] / row), r[0]))
-    return [[r[0], r[1], r[2] - r[0], r[3] - r[1]] for r in rects]
+        found = matcher.find(str(line.get("text") or ""), series_id=series_id) if xs else []
+        verdict = matcher.verdict(found)
+        if verdict == "sure" or verdict == "maybe" and found[0]["score"] >= 0.44:
+            hits[found[0]["piece_id"]].append({"line": line, "found": found, "sure": verdict == "sure", "number": found[0]["why"] == "number", "rect": [min(xs), min(ys), max(xs), max(ys)]})
+    out = []
+    for rows in hits.values():
+        names, numbers = [r for r in rows if not r["number"]], [r for r in rows if r["number"]]
+        for first in names or numbers:
+            mine = [first, *numbers] if len(names) == 1 else [first]
+            box = [min(r["rect"][0] for r in mine), min(r["rect"][1] for r in mine), max(r["rect"][2] for r in mine), max(r["rect"][3] for r in mine)]
+            out.append({"box": [box[0], box[1], box[2] - box[0], box[3] - box[1]], "text": "\n".join(str(r["line"]["text"]) for r in mine), "found": first["found"],
+                        "status": "sure" if len(mine) > 1 or first["sure"] else "maybe"})
+    tall = sorted(r["box"][3] for r in out)[len(out) // 2] if out else 1
+    out.sort(key=lambda r: (round(r["box"][1] / max(tall, 1)), r["box"][0]))
+    return out

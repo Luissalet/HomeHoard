@@ -201,8 +201,9 @@ class Reading(Case):
         album = self.album()
         four = [album.pieces[i] for i in (0, 4, 90, 200)]
         at = [(0, 0), (500, 0), (0, 700), (500, 700)]
+        codes = {s["id"]: s["code"] for s in album.series}             # the name on top and the number at the foot, closer to the next card
         lines = [{"text": text, "box": [[x + 20, y + dy], [x + 200, y + dy], [x + 200, y + dy + 30], [x + 20, y + dy + 30]], "score": 0.9}
-                 for piece, (x, y) in zip(four, at) for text, dy in ((piece["name"], 20), (piece["number"], 80))]
+                 for piece, (x, y) in zip(four, at) for text, dy in ((piece["name"], 20), ("Se esconde cuando oye pasos", 400), (f"{codes[piece['series_id']]} {piece['number']}", 560))]
         self.app.ctx.ocr = lambda path, lang: {"ok": True, "blocks": lines, "backend": "prueba"}
         photo = self.app.paths.data / "foto.png"
         photo.write_bytes(PIXEL)
@@ -210,6 +211,7 @@ class Reading(Case):
             got = self.call("collection_photo", path=str(photo.resolve()), boxes=boxes)
             self.assertEqual([s["piece"]["id"] for s in got["slots"]], [p["id"] for p in four])
             self.assertEqual(got["sure"], 4)
+        self.assertEqual(M.Matcher(album).verdict(M.Matcher(album).find("Poco común\nNB 005/088")), "sure")
         done = self.call("collection_photo", path=str(photo.resolve()), add=True, grade="Nuevo")
         self.assertEqual((done["added"], done["unresolved"]), (4, []))
         self.app.ctx.ocr = lambda path, lang: {"ok": False, "kind": "app_down"}

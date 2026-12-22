@@ -93,106 +93,136 @@ export function order(boxes) {
 }
 const lattice = (W, H, c, r) => Array.from({ length: c * r }, (_, i) => [(i % c) * (W / c), Math.floor(i / c) * (H / r), W / c, H / r]);
 
-// ------------------------------------------------------------------ la mesa de la foto
+// ------------------------------------------------------------------ la mesa de las fotos
+/** Una o muchas fotos: se leen una detrás de otra mientras se repasan las que ya están. */
 export async function photos(files) {
   const box = dialog(X.photoTitle, `<div class="foto"><div class="lienzo"><div class="soltar"><p>${X.dropPhoto}</p><div class="junto"><button type="button" class="h-btn h-btn-1" data-file>${X.choosePhoto}</button><button type="button" class="h-btn" data-shoot>${X.takePhoto}</button></div></div></div>
+    <div class="tira" hidden></div>
     <div class="leidas"><div class="h-herr"><select class="h-sel" name="how" aria-label="${X.grid}"><option value="auto">${X.auto}</option>${['2x2', '3x2', '3x3', '4x2', '4x3', '3x4', '4x4', '5x4'].map((g) => `<option value="${g}">${X.grid} ${g.replace('x', ' × ')}</option>`).join('')}</select><span class="h-crece"></span><button type="button" class="h-btn h-btn-0 h-btn-s" data-again disabled>${X.readAgain}</button></div>
       <p class="h-sub estado" role="status">${X.drawBox}</p><ol class="lineas"></ol><label class="h-dato"><span>${X.inOrder}</span><input class="h-campo" name="numbers" placeholder="${X.inOrderHint}" autocomplete="off"></label><div class="h-pie"><button type="button" class="h-btn" data-x>${X.cancel}</button><button type="button" class="h-btn h-btn-1" data-ok disabled>${X.toList(0)}</button></div></div></div>`, { wide: true });
-  const $ = (q) => box.querySelector(q), queue = [...(files || [])];
-  let shot = null, slots = [], turn = 0;
-  const say = (t, bad = false) => { const s = $('.estado'); s.textContent = t; s.classList.toggle('h-error', bad); };
+  const $ = (q) => box.querySelector(q), sheets = [];               // cada foto: {shot, slots, state: waiting | reading | read | failed, say, how, thumb}
+  let now = null, busy = false;
 
-  async function load(file) {
-    if (!file?.type?.startsWith('image/')) return;
-    try { shot = (await shrink(file, 2400)).canvas; } catch { say(X.failed, true); return; }
-    $('.lienzo').innerHTML = '<div class="hoja"></div>';
-    $('.hoja').append(shot);
-    $('[data-again]').disabled = false;
-    cut();
+  const crop = (shot, b, long = 900) => { const k = Math.min(1, long / Math.max(b[2], b[3])), c = document.createElement('canvas'); c.width = Math.max(1, Math.round(b[2] * k)); c.height = Math.max(1, Math.round(b[3] * k)); const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(shot, b[0], b[1], b[2], b[3], 0, 0, c.width, c.height); return c.toDataURL('image/jpeg', long < 200 ? 0.7 : 0.84); };
+  const title = (id) => { const p = piece(id); return p ? [p.number, p.name, p.variant].filter(Boolean).join(' ') : ''; };
+  const good = (sheet) => sheet.slots.filter((s) => s.piece || s.codes?.length);
+
+  async function take(list) {
+    for (const file of list) {
+      if (!file?.type?.startsWith('image/')) continue;
+      let shot;
+      try { shot = (await shrink(file, 2200)).canvas; } catch { continue; }
+      const sheet = { shot, slots: [], state: 'waiting', say: '', how: $('[name=how]').value };
+      sheet.thumb = crop(shot, [0, 0, shot.width, shot.height], 110);
+      cut(sheet); sheets.push(sheet);
+      if (!now) look(sheet); else strip();
+      work();
+    }
+    if (!sheets.length) { const st = $('.estado'); st.textContent = X.failed; st.classList.add('h-error'); }
   }
-  function cut() {
-    const how = $('[name=how]').value;
-    let boxes = how === 'auto' ? edges(shot, RATIO[S.c.shape] || RATIO.card) : lattice(shot.width, shot.height, ...how.split('x').map(Number));
-    if (!boxes.length) boxes = [[0, 0, shot.width, shot.height]];
-    slots = boxes.map((b) => ({ box: b }));
-    paint(); read();
+  function cut(sheet) {
+    const boxes = sheet.how === 'auto' ? edges(sheet.shot, RATIO[S.c.shape] || RATIO.card) : lattice(sheet.shot.width, sheet.shot.height, ...sheet.how.split('x').map(Number));
+    sheet.slots = (boxes.length ? boxes : [[0, 0, sheet.shot.width, sheet.shot.height]]).map((b) => ({ box: b }));
+    sheet.state = 'waiting';
   }
-  async function read() {
-    const mine = ++turn;
-    say(X.reading);
-    const codes = await decoder().then((d) => d(shot)).catch(() => []);
+  async function work() {
+    if (busy) return;
+    const sheet = (now?.state === 'waiting' && now) || sheets.find((x) => x.state === 'waiting');
+    if (!sheet || !box.open) return;
+    busy = true; sheet.state = 'reading'; sheet.say = X.reading; show(sheet);
+    const slots = sheet.slots;
+    const codes = await decoder().then((d) => d(sheet.shot)).catch(() => []);
     const inside = (b, c) => { const x = c.box[0] + c.box[2] / 2, y = c.box[1] + c.box[3] / 2; return x >= b[0] && y >= b[1] && x <= b[0] + b[2] && y <= b[1] + b[3]; };
     for (const s of slots) s.codes = codes.filter((c) => inside(s.box, c)).map((c) => c.text);
     try {
-      const r = await ask('/api/collecting/photo', { collection: S.c.id, series: S.series, image: shot.toDataURL('image/jpeg', 0.9), boxes: slots.map((s) => s.box), codes: slots.map((s) => s.codes) });
-      if (mine !== turn || !box.open) return;
-      r.slots.forEach((x, i) => { if (slots[i] && !slots[i].fixed) Object.assign(slots[i], { status: x.status, piece: x.piece?.id || '', choices: x.choices, text: x.text }); });
-      say(r.read ? X.found_(slots.filter((s) => s.piece).length) : r.message, !r.read);
-    } catch (e) { if (mine === turn) say(e.message, true); }
+      const r = await ask('/api/collecting/photo', { collection: S.c.id, series: S.series, image: sheet.shot.toDataURL('image/jpeg', 0.88), boxes: slots.map((s) => s.box), codes: slots.map((s) => s.codes) });
+      if (sheet.slots === slots && sheet.state === 'reading') {      // si mientras tanto se ha vuelto a cortar, esto ya no vale
+        r.slots.forEach((x, i) => { if (slots[i] && !slots[i].fixed) Object.assign(slots[i], { status: x.status, piece: x.piece?.id || '', choices: x.choices, text: x.text }); });
+        sheet.state = r.read ? 'read' : 'failed'; sheet.say = r.read ? '' : r.message;
+      }
+    } catch (e) { if (sheet.state === 'reading') { sheet.state = 'failed'; sheet.say = e.message; } }
+    busy = false;
+    show(sheet); work();
+  }
+  const show = (sheet) => { if (sheet === now) paint(); else strip(); };
+  function look(sheet) {
+    now = sheet;
+    $('.lienzo').innerHTML = '<div class="hoja"></div>'; $('.hoja').append(sheet.shot);
+    $('[name=how]').value = sheet.how; $('[name=numbers]').value = '';
     paint();
   }
-  const crop = (b, long = 900) => { const k = Math.min(1, long / Math.max(b[2], b[3])), c = document.createElement('canvas'); c.width = Math.max(1, Math.round(b[2] * k)); c.height = Math.max(1, Math.round(b[3] * k)); const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(shot, b[0], b[1], b[2], b[3], 0, 0, c.width, c.height); return c.toDataURL('image/jpeg', long < 200 ? 0.7 : 0.84); };
-  const title = (id) => { const p = piece(id); return p ? [p.number, p.name, p.variant].filter(Boolean).join(' ') : ''; };
+  function strip() {
+    const el = $('.tira'), all = sheets.flatMap(good).length, left = sheets.filter((x) => x.state === 'waiting' || x.state === 'reading').length;
+    el.hidden = sheets.length < 2;
+    el.innerHTML = sheets.map((x, i) => `<button type="button" data-sheet="${i}" aria-pressed="${x === now}" aria-label="${X.photo} ${i + 1}"><img alt="" src="${x.thumb}"><small>${x.state === 'waiting' || x.state === 'reading' ? '…' : `${good(x).length}/${x.slots.length}`}</small></button>`).join('') + `<button type="button" class="h-btn h-btn-0 h-btn-i" data-more-photos aria-label="${X.choosePhoto}" title="${X.choosePhoto}">${icon('plus')}</button>`;
+    $('[data-ok]').textContent = left ? X.unread(left) : X.toList(all);
+    $('[data-ok]').disabled = !all || left > 0;
+  }
   function paint() {
-    const sheet = $('.hoja');
-    if (!sheet) return;
+    const { shot, slots } = now, sheet = $('.hoja');
     for (const old of sheet.querySelectorAll('.marca')) old.remove();
     slots.forEach((s, i) => {
       const m = document.createElement('button'), [x, y, w, h] = s.box;
       m.type = 'button'; m.className = `marca ${s.piece ? (s.status === 'sure' || s.fixed ? 'sabe' : 'duda') : ''}`; m.dataset.i = i; m.textContent = i + 1; m.setAttribute('aria-label', `${i + 1} ${title(s.piece)}`);
       Object.assign(m.style, { left: `${(x / shot.width) * 100}%`, top: `${(y / shot.height) * 100}%`, width: `${(w / shot.width) * 100}%`, height: `${(h / shot.height) * 100}%` });
       sheet.append(m);
-      s.thumb ||= crop(s.box, 120);
+      s.thumb ||= crop(shot, s.box, 120);
     });
     $('ol').innerHTML = slots.map((s, i) => {
-      const p = piece(s.piece), more = (s.choices || []).filter((q) => q.id !== s.piece), old = s.fixed && p && !(s.choices || []).some((q) => q.id === s.piece);
-      return `<li data-i="${i}" class="${s.piece ? '' : 'duda'}"><span class="orden">${i + 1}</span><img alt="" src="${s.thumb}"><div>${more.length || p ? `<select class="h-sel" data-pick="${i}" aria-label="${X.askWhich}">${p ? `<option value="${p.id}" selected>${esc(title(p.id))}</option>` : `<option value="" selected>${X.askWhich}</option>`}${more.map((q) => `<option value="${q.id}">${esc([q.number, q.name, q.variant].filter(Boolean).join(' '))}</option>`).join('')}<option value="?">${X.other}…</option></select>` : `<input class="h-campo" data-find="${i}" placeholder="${X.numberOrName}" aria-label="${X.askWhich}">`}
+      const p = piece(s.piece), more = (s.choices || []).filter((q) => q.id !== s.piece);
+      return `<li data-i="${i}" class="${s.piece || now.state === 'reading' || now.state === 'waiting' ? '' : 'duda'}"><span class="orden">${i + 1}</span><img alt="" src="${s.thumb}"><div>${more.length || p ? `<select class="h-sel" data-pick="${i}" aria-label="${X.askWhich}">${p ? `<option value="${p.id}" selected>${esc(title(p.id))}</option>` : `<option value="" selected>${X.askWhich}</option>`}${more.map((q) => `<option value="${q.id}">${esc([q.number, q.name, q.variant].filter(Boolean).join(' '))}</option>`).join('')}<option value="?">${X.other}…</option></select>` : `<input class="h-campo" data-find="${i}" placeholder="${X.numberOrName}" aria-label="${X.askWhich}">`}
         <small>${p ? `${s.status === 'sure' || s.fixed ? '' : `<em>${X.check}</em> `}${p.copies.length ? X.already(p.copies.length) : p.other ? X.otherVersion : X.fillsSlot}` : s.codes?.length ? esc(s.codes[0]) : esc((s.text || '').split('\n').slice(0, 2).join(' ').slice(0, 60))}</small></div><button type="button" class="h-btn h-btn-0 h-btn-i h-btn-s" data-del="${i}" aria-label="${X.remove}">${icon('close')}</button></li>`;
     }).join('');
-    const good = slots.filter((s) => s.piece || s.codes?.length).length;
-    $('[data-ok]').textContent = X.toList(good); $('[data-ok]').disabled = !good;
+    const st = $('.estado'), known = slots.filter((s) => s.piece).length;
+    st.textContent = now.say || (now.state === 'read' ? X.of(known, slots.length) : X.drawBox); st.classList.toggle('h-error', now.state === 'failed');
+    st.classList.toggle('h-carga', now.state === 'reading');
+    $('[data-again]').disabled = now.state === 'reading';
+    strip();
   }
-  const fix = (i, id) => { Object.assign(slots[i], { piece: id, fixed: !!id }); paint(); };
-  $('[data-file]').onclick = async () => load(await pickFile('image/*'));
-  $('[data-shoot]').onclick = async () => load(await pickFile('image/*', { capture: true }));
-  $('[name=how]').onchange = () => { if (shot) cut(); };
-  $('[data-again]').onclick = () => { for (const s of slots) s.fixed = false; read(); };
-  $('ol').onclick = (e) => { const b = e.target.closest('[data-del]'); if (b) { slots.splice(Number(b.dataset.del), 1); paint(); } };
+  const fix = (i, id) => { Object.assign(now.slots[i], { piece: id, fixed: !!id }); paint(); };
+  const choose = async () => take(await pickFile('image/*', { many: true }));
+  $('[data-file]').onclick = choose;
+  $('[data-shoot]').onclick = async () => take([await pickFile('image/*', { capture: true })]);
+  $('.tira').onclick = (e) => { const b = e.target.closest('[data-sheet]'); if (b) look(sheets[Number(b.dataset.sheet)]); else if (e.target.closest('[data-more-photos]')) choose(); };
+  $('[name=how]').onchange = (e) => { if (now) { now.how = e.target.value; cut(now); paint(); work(); } };
+  $('[data-again]').onclick = () => { now.slots = now.slots.map((s) => ({ ...s, fixed: false })); now.state = 'waiting'; paint(); work(); };
+  $('ol').onclick = (e) => { const b = e.target.closest('[data-del]'); if (b) { now.slots = now.slots.filter((_, i) => i !== Number(b.dataset.del)); if (now.state === 'reading') now.state = 'waiting'; paint(); work(); } };
   $('ol').onchange = async (e) => {
-    const { pick, find } = e.target.dataset;
-    if (pick) { if (e.target.value === '?') { Object.assign(slots[pick], { piece: '', choices: [], fixed: false }); paint(); $(`[data-find="${pick}"]`)?.focus(); } else fix(Number(pick), e.target.value); }
-    if (find && e.target.value.trim()) { const r = await tool('collection_add', { collection: S.c.id, text: e.target.value, series: S.series, preview: true }).catch(() => null), l = r?.lines[0]; if (l?.piece) fix(Number(find), l.piece.id); else if (l?.choices) { slots[find].choices = l.choices; paint(); } else say(X.nothing, true); }
+    const { pick, find } = e.target.dataset, st = $('.estado');
+    if (pick) { if (e.target.value === '?') { Object.assign(now.slots[pick], { piece: '', choices: [], fixed: false }); paint(); $(`[data-find="${pick}"]`)?.focus(); } else fix(Number(pick), e.target.value); }
+    if (find && e.target.value.trim()) { const r = await tool('collection_add', { collection: S.c.id, text: e.target.value, series: S.series, preview: true }).catch(() => null), l = r?.lines[0]; if (l?.piece) fix(Number(find), l.piece.id); else if (l?.choices) { now.slots[find].choices = l.choices; paint(); } else { st.textContent = X.nothing; st.classList.add('h-error'); } }
   };
   $('[name=numbers]').onchange = async (e) => {                   // «12, 14, 20-27» en el orden de la foto
     try {
       const r = await tool('collection_add', { collection: S.c.id, text: e.target.value, series: S.series, preview: true }), ids = r.lines.flatMap((l) => Array(l.quantity).fill(l.piece?.id || ''));
-      slots.forEach((s, i) => { if (ids[i]) Object.assign(s, { piece: ids[i], fixed: true }); });
-      paint();
-    } catch (err) { say(err.message, true); }
+      now?.slots.forEach((s, i) => { if (ids[i]) Object.assign(s, { piece: ids[i], fixed: true }); });
+      if (now) paint();
+    } catch (err) { oops(err); }
   };
   $('[data-ok]').onclick = () => {
-    push(slots.filter((s) => s.piece || s.codes?.length).map((s) => ({ piece: s.piece || undefined, photo: crop(s.box), ...(s.codes?.length ? { code: s.codes[0] } : {}) })));
-    if (queue.length) { slots = []; load(queue.shift()); } else box.close();
+    push(sheets.flatMap((sheet) => good(sheet).map((s) => ({ piece: s.piece || undefined, photo: crop(sheet.shot, s.box), ...(s.codes?.length ? { code: s.codes[0] } : {}) }))));
+    box.close();
   };
-  const sheet = $('.lienzo');
+  const board = $('.lienzo');
   let from = null;
-  sheet.addEventListener('dragover', (e) => { e.preventDefault(); sheet.classList.add('encima'); });
-  sheet.addEventListener('dragleave', () => sheet.classList.remove('encima'));
-  sheet.addEventListener('drop', (e) => { e.preventDefault(); e.stopPropagation(); sheet.classList.remove('encima'); queue.push(...[...e.dataTransfer.files].slice(1)); load(e.dataTransfer.files[0]); });
-  const where = (e) => { const r = shot.getBoundingClientRect(); return [((e.clientX - r.left) / r.width) * shot.width, ((e.clientY - r.top) / r.height) * shot.height]; };
-  sheet.addEventListener('pointerdown', (e) => {
-    if (!shot || !e.target.closest('.hoja')) return;
+  board.addEventListener('dragover', (e) => { e.preventDefault(); board.classList.add('encima'); });
+  board.addEventListener('dragleave', () => board.classList.remove('encima'));
+  board.addEventListener('drop', (e) => { e.preventDefault(); e.stopPropagation(); board.classList.remove('encima'); take([...e.dataTransfer.files]); });
+  const where = (e) => { const r = now.shot.getBoundingClientRect(); return [((e.clientX - r.left) / r.width) * now.shot.width, ((e.clientY - r.top) / r.height) * now.shot.height]; };
+  board.addEventListener('pointerdown', (e) => {
+    if (!now || !e.target.closest('.hoja')) return;
     const m = e.target.closest('.marca');
-    if (m) { $(`li[data-i="${m.dataset.i}"]`)?.scrollIntoView({ block: 'nearest' }); $(`li[data-i="${m.dataset.i}"] :is(select,input)`)?.focus(); return; }
-    from = where(e); sheet.setPointerCapture(e.pointerId);
+    if (m) { $(`li[data-i="${m.dataset.i}"]`)?.scrollIntoView({ block: 'nearest' }); $(`li[data-i="${m.dataset.i}"] :is(select,input)`)?.focus(); e.preventDefault(); return; }
+    from = where(e); board.setPointerCapture(e.pointerId);
   });
-  sheet.addEventListener('pointerup', (e) => {
+  board.addEventListener('pointerup', (e) => {
     if (!from) return;
     const to = where(e), b = [Math.max(0, Math.min(from[0], to[0])), Math.max(0, Math.min(from[1], to[1])), Math.abs(to[0] - from[0]), Math.abs(to[1] - from[1])];
     from = null;
-    if (b[2] < shot.width * 0.03 || b[3] < shot.height * 0.03) return;
-    slots = order([...slots.map((s) => s.box), b]).map((x) => slots.find((s) => s.box === x) || { box: x });
-    paint(); read();
+    if (b[2] < now.shot.width * 0.03 || b[3] < now.shot.height * 0.03) return;
+    now.slots = order([...now.slots.map((s) => s.box), b]).map((x) => now.slots.find((s) => s.box === x) || { box: x });
+    now.state = 'waiting';
+    paint(); work();
   });
-  if (queue.length) load(queue.shift());
+  if (files?.length) take(files);
 }

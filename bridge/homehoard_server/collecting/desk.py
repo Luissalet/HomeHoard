@@ -341,16 +341,20 @@ def read_photo(ctx: T.Ctx, album: Album, path: Path, boxes: Optional[list[Any]] 
     got = _ocr(ctx, path, lang)
     lines = [ln for ln in got.get("blocks") or got.get("lines") or [] if isinstance(ln, dict) and str(ln.get("text") or "").strip()] if got.get("ok", True) else []
     clean = [[float(v) for v in b[:4]] for b in boxes or [] if isinstance(b, (list, tuple)) and len(b) >= 4 and all(isinstance(v, (int, float)) for v in b[:4])]
-    where = clean or M.clusters(lines)
-    matcher = M.Matcher(album)
-    slots = []
-    for i, (box, inside) in enumerate(zip(where, M.group(lines, where))):
-        text = "\n".join(str(ln["text"]) for ln in inside)
-        mine = [E.barcode(c) for c in (codes[i] if codes and i < len(codes) and isinstance(codes[i], list) else []) if E.barcode(c)]
-        found = matcher.find(text, codes=mine, series_id=series)
-        verdict = "sure" if found and found[0]["why"] == "code" else matcher.verdict(found)
-        slots.append({"box": [round(v, 1) for v in box], "text": text[:600], "codes": mine, "status": verdict, "score": found[0]["score"] if found else 0,
-                      "piece": _brief(album, album.by_id[found[0]["piece_id"]]) if found and verdict != "no" else None,
+    matcher, slots = M.Matcher(album), []
+    if clean:
+        parts = []
+        for i, (box, inside_) in enumerate(zip(clean, M.group(lines, clean))):
+            mine = [E.barcode(c) for c in (codes[i] if codes and i < len(codes) and isinstance(codes[i], list) else []) if E.barcode(c)]
+            text = "\n".join(str(ln["text"]) for ln in inside_)
+            found = matcher.find(text, codes=mine, series_id=series)
+            parts.append({"box": box, "text": text, "codes": mine, "found": found, "status": "sure" if found and found[0]["why"] == "code" else matcher.verdict(found)})
+    else:
+        parts = M.from_text(matcher, lines, series)
+    for part in parts:
+        found, status = part["found"], part["status"]
+        slots.append({"box": [round(v, 1) for v in part["box"]], "text": part["text"][:600], "codes": part.get("codes", []), "status": status, "score": found[0]["score"] if found else 0,
+                      "piece": _brief(album, album.by_id[found[0]["piece_id"]]) if found and status != "no" else None,
                       "choices": [_brief(album, album.by_id[r["piece_id"]]) for r in found]})
     read = bool(got.get("ok", True))
     return {"slots": slots, "read": read, **({} if read else {"reason": got.get("kind") or "unavailable", "message": "No hay quien lea la foto: abre Kafka y repite, o escribe los números en orden."}),
