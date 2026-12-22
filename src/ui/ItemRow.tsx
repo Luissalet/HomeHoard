@@ -1,14 +1,16 @@
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons } from './Icon';
 import { Image } from 'expo-image';
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { Tag } from '../db/types';
 import { tr } from '../i18n';
 import { colors, radius, size, space, type, useWide } from '../theme';
+import { Now } from '../features/Now';
+import type { Change } from '../features/Proposals';
 import { merge } from './components';
 
 /** Una fila de objeto. En el ordenador todo cabe en una línea; en el teléfono el sitio va debajo del nombre. */
-export function ItemRow({ title, subtitle, quantity, tags, photoUri, favorite, onPress, onOpen, onLongPress, onMore, selected, chosen, mark, more }: {
+export function ItemRow({ title, subtitle, quantity, tags, photoUri, favorite, onPress, onOpen, onLongPress, onMore, selected, chosen, mark, more, now = {} }: {
   title: string;
   subtitle?: string | null;
   quantity?: number;
@@ -29,9 +31,12 @@ export function ItemRow({ title, subtitle, quantity, tags, photoUri, favorite, o
   mark?: object;
   /** Lo que lleva al final en vez del botón «⋯». */
   more?: React.ReactNode;
+  /** Lo que se propone cambiar, por campo. */
+  now?: Record<string, Change>;
 }) {
   const wide = useWide();
   const names = tags?.map((t) => t.name).join(', ') ?? '';
+  const under = now.place ?? now.note ?? now.tags;
   return (
     <Pressable
       {...merge(mark, 'lookRow')}
@@ -49,14 +54,14 @@ export function ItemRow({ title, subtitle, quantity, tags, photoUri, favorite, o
         : <View style={wide ? styles.thumb : styles.thumbBig}><Ionicons name="cube-outline" size={wide ? 15 : 18} color={colors.textOff} /></View>}
       <View style={wide ? styles.oneLine : styles.twoLines}>
         <View style={wide ? styles.nameWide : styles.name}>
-          <Text style={styles.title} numberOfLines={1}>{title}</Text>
-          {quantity && quantity > 1 ? <Text style={styles.dim}>×{quantity}</Text> : null}
+          <Now change={now[''] ? { ...now[''], before: title, after: '' } : now.name} style={styles.title}>{title}</Now>
+          {now.quantity ? <Now change={now.quantity} style={styles.dim} /> : quantity && quantity > 1 ? <Text style={styles.dim}>×{quantity}</Text> : null}
           {favorite ? <Ionicons name="star" size={12} color={colors.textDim} accessibilityLabel={tr('Favorito', 'Favourite')} /> : null}
         </View>
         {wide ? <>
-          <Text style={[styles.dim, styles.place]} numberOfLines={1}>{subtitle ?? ''}</Text>
+          <Now change={under} style={[styles.dim, styles.place]}>{subtitle ?? ''}</Now>
           {tags ? <Text style={[styles.dim, styles.tags]} numberOfLines={1}>{names}</Text> : null}
-        </> : subtitle || names ? <Text style={styles.dim} numberOfLines={1}>{[subtitle, names].filter(Boolean).join(', ')}</Text> : null}
+        </> : under ? <Now change={under} style={styles.dim} /> : subtitle || names ? <Text style={styles.dim} numberOfLines={1}>{[subtitle, names].filter(Boolean).join(', ')}</Text> : null}
       </View>
       {more ?? (selected === undefined && onMore ? (
         <Pressable onPress={(e) => { e.stopPropagation?.(); onMore(); }} hitSlop={8} accessibilityRole="button" accessibilityLabel={tr(`Acciones de ${title}`, `Actions for ${title}`)} style={styles.more} {...({ dataSet: { lookMore: '' } } as object)}>

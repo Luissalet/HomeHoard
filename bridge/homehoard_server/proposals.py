@@ -185,6 +185,12 @@ def _things(name: str, args: dict[str, Any], result: Any) -> list[str]:
     return out
 
 
+def _goes(change: dict[str, Any]) -> Optional[str]:
+    """Where a change leaves an object: the path of the place it is moved to or created in."""
+    after = change.get("after")
+    return after if change["path"] == "place" and isinstance(after, str) else after.get("place") if not change["path"] and isinstance(after, dict) else None
+
+
 class HomeProposals:
     """The proposals of one server and its routes on the standard-library HTTP handler."""
 
@@ -203,15 +209,21 @@ class HomeProposals:
         core.tools(T.TOOLS_BY_NAME, call=T.call, rehearse=REHEARSE | CF.REHEARSE, things=_things)
 
     def listing(self, uri: str, status: str, limit: int) -> dict[str, Any]:
-        """The proposals of a thing. A room or a piece of furniture also shows those that touch what is kept in it."""
+        """The proposals of a thing. A room or a piece of furniture also shows those that touch what is kept in it or bring something
+        to it; the home (``hoard://homehoard/home/…``), every one."""
+        if re.fullmatch(rf"hoard://{APP_ID}/home(/[^#]*)?", uri):
+            return self.core.list(status=status, limit=limit, check=True)
         found = self.core.list(uri=uri, status=status, limit=limit, check=bool(uri))
         place = re.fullmatch(rf"hoard://{APP_ID}/(room|container)/([^/#]+)", uri)
         if not place:
             return found
         inside = {f"hoard://{APP_ID}/item/{i['id']}" for i in self.app.things._inside(T._paths(self.app.ctx), place.group(1), unquote(place.group(2)))}
+        ctx, kind, rid = self.app.ctx, place.group(1), unquote(place.group(2))
+        p, row = T._paths(ctx), ctx.store.get(kind + "s", rid) or {}
+        here = T._room_path(p, row) if kind == "room" else T._item_path(p, {"room_id": row.get("room_id"), "container_id": rid})
         have = {p["id"] for p in found["proposals"]}
         more = [p for p in self.core.list(status=status, limit=limit)["proposals"]
-                if p["id"] not in have and any(c["uri"] in inside for c in self.core.get(p["id"], check=False)["changes"])]
+                if p["id"] not in have and any(c["uri"] in inside or _goes(c) == here for c in self.core.get(p["id"], check=False)["changes"])]
         rows = [*found["proposals"], *more]
         return {**found, "proposals": rows, "counts": {"proposals": len(rows), "pending": sum(p["counts"]["pending"] for p in rows)}}
 

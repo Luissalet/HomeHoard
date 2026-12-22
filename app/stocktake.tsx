@@ -1,110 +1,88 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import React, { useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { useSyncStatus } from '../src/db/useSync';
+import { thing } from '../src/features/houseGestures';
+import { LocationPicker, type LocationValue } from '../src/features/LocationPicker';
 import { flushLocal, refreshFromServer, uiCall } from '../src/features/serverApi';
-import { colors, space, type } from '../src/theme';
-import { Button, Input } from '../src/ui/components';
+import { shortPlace, tr } from '../src/i18n';
+import { colors, size, space, type, useWide } from '../src/theme';
+import { EmptyState, Input } from '../src/ui/components';
+import { Dim, Note, Pad, Page } from '../src/ui/Page';
 
 type CountRow = { id: string; name: string; location: string; available: number | null; loaned: number; stock_unit?: string };
 type Stocktake = { location: { name: string; path: string }; items: CountRow[]; updated: string[]; missing: string[] };
 
-const phrases = {
-  es: { title: 'Recontar existencias', back: 'Volver', apply: 'Aplicar recuento', applying: 'Guardando recuento…',
-    available: 'Disponibles', loaned: 'Prestadas', input: 'Unidades contadas de ', unknown: 'Sin dato',
-    hint: 'Anota solo las unidades que hay aquí. Las prestadas se suman al guardar.',
-    loading: 'Cargando objetos…', empty: 'No hay objetos en esta ubicación.', retry: 'Reintentar',
-    offline: 'Abre HomeHoard en el ordenador para recontar las existencias.',
-    error: 'No se ha podido cargar el recuento.', saveError: 'No se ha podido guardar el recuento.',
-    changed: 'Objetos actualizados', skipped: 'Objetos que ya no están aquí', unchanged: 'El inventario ya coincide con el recuento.' },
-  en: { title: 'Count stock', back: 'Back', apply: 'Apply count', applying: 'Saving count…',
-    available: 'Available', loaned: 'On loan', input: 'Counted units of ', unknown: 'Unknown',
-    hint: 'Enter the units here. Any units on loan are added when you save.',
-    loading: 'Loading items…', empty: 'There are no items in this location.', retry: 'Retry',
-    offline: 'Open HomeHoard on the computer to count stock.',
-    error: 'The stock count could not be loaded.', saveError: 'The stock count could not be saved.',
-    changed: 'Items updated', skipped: 'Items that are no longer here', unchanged: 'The inventory already matches the count.' },
-};
-
 export default function StocktakeScreen() {
-  const { location } = useLocalSearchParams<{ location?: string }>();
-  const router = useRouter();
+  const { location: asked } = useLocalSearchParams<{ location?: string }>();
   const client = useQueryClient();
+  const wide = useWide();
   const sync = useSyncStatus();
   const online = sync.mode === 'online';
-  const t = phrases[Intl.DateTimeFormat().resolvedOptions().locale.startsWith('en') ? 'en' : 'es'];
+  const [place, setPlace] = useState<LocationValue>({ roomId: null, containerId: null, label: '' });
+  const location = asked ?? place.containerId ?? place.roomId ?? undefined;
   const queryKey = ['stocktake', location, sync.version] as const;
-  const query = useQuery({ queryKey, enabled: online && Boolean(location),
-    queryFn: () => uiCall<Stocktake>('home_stocktake', { location }) });
+  const query = useQuery({ queryKey, enabled: online && Boolean(location), queryFn: () => uiCall<Stocktake>('home_stocktake', { location }) });
   const [values, setValues] = useState<Record<string, string>>({});
   const entered = Object.entries(values).filter(([, value]) => value.trim());
-  const valid = entered.length > 0 && entered.every(([, value]) => /^\d+(?:[.,]\d+)?$/.test(value.trim()) && Number.isFinite(Number(value.replace(",", "."))));
+  const good = (value: string) => /^\d+(?:[.,]\d+)?$/.test(value.trim()) && Number.isFinite(Number(value.replace(',', '.')));
+  const valid = entered.length > 0 && entered.every(([, value]) => good(value));
   const save = useMutation({
     mutationFn: async () => {
       await flushLocal();
-      const counts = Object.fromEntries(entered.map(([id, value]) => [id, Number(value.replace(",", "."))]));
+      const counts = Object.fromEntries(entered.map(([id, value]) => [id, Number(value.replace(',', '.'))]));
       return uiCall<Stocktake>('home_stocktake', { location, counts });
     },
-    onSuccess: async result => {
+    onSuccess: async (result) => {
       client.setQueryData(queryKey, result);
       setValues({});
       await refreshFromServer().catch(() => undefined);
     },
   });
-  const result = save.data;
+  const done = save.data;
+  const items = query.data?.items ?? [];
+  const changed = done?.updated.length ?? 0, gone = done?.missing.length ?? 0;
   return (
-    <ScrollView style={{ backgroundColor: colors.bg }} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-      {!online ? <Text style={styles.dim}>{t.offline}</Text> : !location || query.isError ? (
-        <View style={styles.panel}>
-          <Text style={styles.error}>{t.error}</Text>
-          {location ? <Button label={t.retry} onPress={() => void query.refetch()} /> : null}
-        </View>
-      ) : query.isPending ? (
-        <Text accessibilityLiveRegion="polite" style={styles.dim}>{t.loading}</Text>
-      ) : (
-        <>
-          <Text style={styles.name}>{query.data.location.path}</Text>
-          {query.data.items.length ? <Text style={styles.dim}>{t.hint}</Text> : <Text style={styles.dim}>{t.empty}</Text>}
-          {query.data.items.map(row => (
-            <View key={row.id} style={styles.row}>
-              <View style={styles.description}>
-                <Text style={styles.name}>{row.name}</Text>
-                <Text style={styles.dim}>{row.location}</Text>
-                <Text style={styles.dim}>{t.available} · {row.available ?? t.unknown}{row.stock_unit ? ` ${row.stock_unit}` : ''}{row.loaned ? ' · ' + t.loaned + ' · ' + row.loaned : ''}</Text>
+    <Page title={tr('Recontar', 'Count')} count={query.data?.location.name} back
+      tools={[items.length > 0 && { label: save.isPending ? tr('Guardando…', 'Saving…') : entered.length ? tr(`Guardar (${entered.length})`, `Save (${entered.length})`) : tr('Guardar', 'Save'), icon: 'checkmark', primary: true, disabled: !valid || save.isPending, onPress: () => save.mutate() }]}>
+      {done ? <Note>{[changed ? (changed === 1 ? tr('1 objeto corregido.', '1 item corrected.') : tr(`${changed} objetos corregidos.`, `${changed} items corrected.`)) : gone ? '' : tr('Todo coincide con lo apuntado.', 'Everything matches the record.'),
+        gone ? (gone === 1 ? tr('1 objeto ya no está aquí.', '1 item is no longer here.') : tr(`${gone} objetos ya no están aquí.`, `${gone} items are no longer here.`)) : ''].filter(Boolean).join(' ')}</Note> : null}
+      {save.isError ? <Note error>{tr('No se ha podido guardar el recuento.', 'The count could not be saved.')}</Note> : null}
+      {!online ? <Note>{tr('El recuento se guarda en el ordenador: enciéndelo para hacerlo.', 'The count is saved on the computer: turn it on to do it.')}</Note>
+        : !location ? <Pad><Dim>{tr('Elige qué habitación o mueble vas a recontar.', 'Choose which room or piece of furniture you are going to count.')}</Dim><LocationPicker value={place} onChange={setPlace} roomOptionLabel={tr('Toda la habitación', 'The whole room')} /></Pad>
+        : query.isError ? <Note error action={tr('Reintentar', 'Retry')} onAction={() => void query.refetch()}>{tr('No se ha podido cargar el recuento.', 'The count could not be loaded.')}</Note>
+        : query.isPending ? <Note>{tr('Cargando…', 'Loading…')}</Note>
+        : !items.length ? <EmptyState title={tr('Aquí no hay nada apuntado', 'Nothing is recorded here')} />
+        : <>
+          <Pad><Dim>{tr('Escribe lo que cuentes. Lo que dejes en blanco se queda como está y lo prestado se suma solo.', 'Write what you count. Whatever you leave blank stays as it is and items on loan are added for you.')}</Dim></Pad>
+          {items.map((x) => {
+            const value = values[x.id] ?? '';
+            const recorded = `${x.available ?? tr('sin dato', 'unknown')}${x.stock_unit ? ` ${x.stock_unit}` : ''}`;
+            return (
+              <View key={x.id} style={styles.row} {...thing('item', x.id, x.name)}>
+                <View style={wide ? styles.wide : styles.name}>
+                  <Text style={[styles.title, wide && { flex: 1 }]} numberOfLines={1}>{x.name}</Text>
+                  <Text style={[styles.dim, wide && { flex: 1 }]} numberOfLines={1}>{shortPlace(x.location)}</Text>
+                </View>
+                <Text style={[styles.dim, styles.recorded]}>{x.loaned ? tr(`${recorded}, ${x.loaned} fuera`, `${recorded}, ${x.loaned} out`) : recorded}</Text>
+                <Input accessibilityLabel={tr(`Unidades contadas de ${x.name}`, `Counted units of ${x.name}`)} keyboardType="decimal-pad" placeholder={x.available?.toString()} value={value}
+                  style={[styles.count, !!value.trim() && !good(value) && { color: colors.danger }]} editable={!save.isPending}
+                  onChangeText={(text) => { if (done || save.isError) save.reset(); setValues((previous) => ({ ...previous, [x.id]: text })); }} />
               </View>
-              <Input accessibilityLabel={t.input + row.name} keyboardType="decimal-pad" placeholder={row.available?.toString()}
-                value={values[row.id] ?? ''} style={styles.count} editable={!save.isPending}
-                onChangeText={value => {
-                  if (result || save.isError) save.reset();
-                  setValues(previous => ({ ...previous, [row.id]: value }));
-                }} />
-            </View>
-          ))}
-          {query.data.items.length ? (
-            <Button label={save.isPending ? t.applying : t.apply} disabled={!valid || save.isPending} onPress={() => save.mutate()} />
-          ) : null}
-          {save.isError ? <Text accessibilityRole="alert" style={styles.error}>{t.saveError}</Text> : null}
-          {result ? (
-            <Text accessibilityLiveRegion="polite" style={styles.dim}>
-              {result.updated.length ? t.changed + ' · ' + result.updated.length : result.missing.length ? '' : t.unchanged}
-              {result.missing.length ? '\n' + t.skipped + ' · ' + result.missing.length : ''}
-            </Text>
-          ) : null}
-        </>
-      )}
-    </ScrollView>
+            );
+          })}
+        </>}
+    </Page>
   );
 }
 
 const styles = StyleSheet.create({
-  content: { width: '100%', maxWidth: 720, padding: space(5), gap: space(4), paddingBottom: space(20) },
-  heading: { color: colors.text, fontSize: type.f4, fontWeight: '600' },
-  name: { color: colors.text, fontSize: type.f2, fontWeight: '600' },
-  panel: { gap: space(2), paddingVertical: space(3), borderBottomWidth: 1, borderBottomColor: colors.border },
-  row: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.surface, padding: space(3), gap: space(3) },
-  description: { flex: 1, minWidth: 0, gap: space(1) },
-  count: { width: 76, minHeight: 44, textAlign: 'center' },
-  dim: { color: colors.textDim },
-  error: { color: colors.danger },
+  row: { flexDirection: 'row', alignItems: 'center', gap: space(3), minHeight: size.row, paddingHorizontal: space(3), paddingVertical: 3, borderBottomWidth: 1, borderBottomColor: colors.border },
+  wide: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: space(3) },
+  name: { flex: 1, minWidth: 0 },
+  title: { color: colors.text, fontSize: type.f2, fontWeight: '500' },
+  dim: { color: colors.textDim, fontSize: type.f1 },
+  recorded: { minWidth: 70, textAlign: 'right' },
+  count: { width: 76, textAlign: 'center' },
 });

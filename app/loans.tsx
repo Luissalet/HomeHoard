@@ -11,7 +11,7 @@ import { FamilyRef } from '../src/features/FamilyRelated';
 import { thing } from '../src/features/houseGestures';
 import { ItemPicker } from '../src/features/ItemPicker';
 import { flushLocal, uiCall } from '../src/features/serverApi';
-import { tr } from '../src/i18n';
+import { shortPlace, tr } from '../src/i18n';
 import { colors, space, type, useWide } from '../src/theme';
 import { Button, EmptyState, Input, NavRow, Stepper } from '../src/ui/components';
 import { Field } from '../src/ui/form';
@@ -31,8 +31,6 @@ type Loan = {
 };
 type Contact = { id: string; uri: string; name: string };
 type LoanList = { loans: Loan[]; available: number | null; loaned: Record<string, number> };
-
-const place = (path: string) => path.split(' › ').slice(-2).join(' › ');
 
 export default function LoansScreen() {
   const { item, loan, from } = useLocalSearchParams<{ item?: string; loan?: string; from?: string }>();
@@ -72,7 +70,7 @@ export default function LoansScreen() {
         !item && online && { label: tr('Prestar', 'Lend'), icon: 'add', primary: true, onPress: () => setPicking(true) },
         !!(item || loan) && { label: tr('Ver todos los préstamos', 'See all loans'), menu: true, onPress: () => router.replace('/loans') },
       ]}
-      inspector={wide ? <>{lend}{detail}</> : lend}>
+      inspector={wide ? (lend || detail ? <>{lend}{detail}</> : undefined) : lend}>
       {!online ? <Note>{tr('Los préstamos se guardan en el ordenador: enciéndelo para verlos.', 'Loans are kept on the computer: turn it on to see them.')}</Note>
         : loans.isPending ? <Note>{tr('Cargando…', 'Loading…')}</Note>
         : loans.isError ? <Note error action={tr('Reintentar', 'Retry')} onAction={() => void loans.refetch()}>{tr('No se han podido consultar los préstamos.', 'Loans could not be loaded.')}</Note>
@@ -155,7 +153,7 @@ function LoanDetail({ loan, onOpen }: { loan: Loan; onOpen: () => void }) {
       {loan.contact ? <Datum label={tr('Contacto', 'Contact')}><FamilyRef value={'hoard://people/person/' + encodeURIComponent(loan.contact)} style={styles.link} /></Datum> : null}
       <Datum label={tr('Unidades', 'Units')}>{out ? loan.remaining : tr('Todo devuelto', 'All returned')}</Datum>
       {loan.due ? <Datum label={tr('Hasta', 'Until')}>{`${formatDay(loan.due)}${out ? tr(', en la agenda familiar', ', in the family agenda') : ''}`}</Datum> : null}
-      <Datum label={tr('Al volver, a', 'Goes back to')}>{place(loan.return_location)}</Datum>
+      <Datum label={tr('Al volver, a', 'Goes back to')}>{shortPlace(loan.return_location)}</Datum>
       {loan.commitment_id ? <Datum label={tr('Compromiso', 'Commitment')}><FamilyRef value={'hoard://people/commitment/' + encodeURIComponent(loan.commitment_id)} style={styles.link} /></Datum> : null}
       {out ? (
         <View style={styles.line}>

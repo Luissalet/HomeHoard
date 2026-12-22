@@ -1,18 +1,21 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import React, { useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { newId } from '../db/ids';
 import { useData } from '../db/provider';
 import { useSyncStatus } from '../db/useSync';
 import { colors, space, type } from '../theme';
-import { Button, Input, NavRow } from '../ui/components';
+import { Button, CheckRow, Input, NavRow } from '../ui/components';
+import { Dialog } from '../ui/Dialog';
+import { Field, Segmented } from '../ui/form';
+import { ListTitle, Pad } from '../ui/Page';
 import { LocationPicker, type LocationValue } from './LocationPicker';
 import { flushLocal, refreshFromServer, openFamilyPaper as openFamilyReference, uiCall } from './serverApi';
 import { formatReceiptTime, stockRefId, type HandoffResult, type QuantityLine, type ReceiptTransport, type RestockOrderLink, type StockRef } from './stockHandoffs';
 
 const messages = {
-  es: { title: 'Seguimientos de compra', create: 'Enviar faltantes a seguimiento', selection: 'Artículos que vas a reponer',
+  es: { title: 'Seguimientos de compra', create: 'Pedir lo que falta', selection: 'Artículos que vas a reponer',
     include: 'Incluir cantidades ya pedidas', exclude: 'Mostrar solo lo que queda por pedir',
     covered: 'Los pedidos en camino cubren los faltantes de esta lista.',
     project: 'Proyecto', choose: 'Elegir proyecto', search: 'Buscar proyecto', loading: 'Cargando…', emptyProjects: 'No hay proyectos que coincidan.',
@@ -22,10 +25,10 @@ const messages = {
     complete: 'Recepción completa', partial: 'Recepción parcial', emptyOrders: 'Aún no hay seguimientos de compra.',
     emptyFilter: 'No hay pedidos en este estado.', reservation: 'Abrir reserva de origen',
     error: 'No se ha podido completar la operación.', failed: 'El envío sigue pendiente y se puede reintentar.',
-    ordered: 'Pedidas', received: 'Recibidas aquí', left: 'Pendientes', receipt: 'Justificante',
+    ordered: 'pedidas', received: 'recibidas', left: 'pendientes', receipt: 'Justificante',
     shortages: 'La selección ya no tiene faltantes.', open: 'Abrir seguimiento de compra', missing: 'Este seguimiento no está disponible.',
-    toShopping: 'Añadir faltantes a la lista de la compra', sentShopping: 'En la lista de la compra' },
-  en: { title: 'Purchase tracking', create: 'Send shortages to purchase tracking', selection: 'Items to replenish',
+    toShopping: 'A la lista de la compra', sentShopping: 'En la lista de la compra' },
+  en: { title: 'Purchase tracking', create: 'Order what is missing', selection: 'Items to replenish',
     include: 'Include quantities already ordered', exclude: 'Show only quantities still to order',
     covered: 'Incoming orders cover the shortages on this list.',
     project: 'Project', choose: 'Choose project', search: 'Find project', loading: 'Loading…', emptyProjects: 'No matching projects.',
@@ -35,9 +38,9 @@ const messages = {
     complete: 'Fully received', partial: 'Partially received', emptyOrders: 'There are no tracked purchases yet.',
     emptyFilter: 'There are no orders in this state.', reservation: 'Open source reservation',
     error: 'The operation could not be completed.', failed: 'This transfer is still pending and can be retried.',
-    ordered: 'Ordered', received: 'Received here', left: 'Outstanding', receipt: 'Receipt',
+    ordered: 'ordered', received: 'received', left: 'outstanding', receipt: 'Receipt',
     shortages: 'The selected items no longer have shortages.', open: 'Open purchase tracking', missing: 'This tracking order is unavailable.',
-    toShopping: 'Add shortages to the shopping list', sentShopping: 'On the shopping list' },
+    toShopping: 'To the shopping list', sentShopping: 'On the shopping list' },
 };
 
 export type RestockRow = { id: string; name: string; minimum: number; available: number | null; missing: number | null;
@@ -75,7 +78,7 @@ const batchText = {
 
 function packageTitle(entry: SourceReceipt, language: 'es' | 'en') {
   return [entry.transport?.title, new Date(entry.received_at).toLocaleString(language === 'en' ? 'en-GB' : 'es-ES')]
-    .filter(Boolean).join(' · ');
+    .filter(Boolean).join(', ');
 }
 
 async function restockPlaceRef(data: ReturnType<typeof useData>, place: LocationValue, error: string): Promise<StockRef> {
@@ -119,7 +122,7 @@ function RestockBatchReceive({ order, packages, initialPlace, language, onClose 
     {result ? result.items.length ? <>
       <Text style={styles.detail} accessibilityLiveRegion="polite">
         {(['done', 'pending', 'failed', 'skipped'] as const).filter(state => result.counts[state])
-          .map(state => `${t[state]} · ${result.counts[state]}`).join(' / ')}
+          .map(state => `${t[state]}: ${result.counts[state]}`).join(' / ')}
       </Text>
       {result.items.map((entry, index) => {
         const original = packages.find(source => source.id === entry.receipt);
@@ -128,7 +131,7 @@ function RestockBatchReceive({ order, packages, initialPlace, language, onClose 
           && entry.result.locator?.startsWith('delivery:') ? entry.result.locator.split(':')[1] : undefined;
         return receipt ? <NavRow key={entry.receipt} title={title} subtitle={t.receipt} icon="document-text-outline"
           onPress={() => router.push({ pathname: '/deliveries', params: { receipt } })} />
-          : <Text key={entry.receipt} style={styles.detail}>{title} · {t[entry.status]}</Text>;
+          : <Text key={entry.receipt} style={styles.detail}>{title}: {t[entry.status]}</Text>;
       })}
     </> : <Text style={styles.detail}>{t.empty}</Text> : null}
     <Button label={t.close} variant="ghost" disabled={batch.isPending} onPress={onClose} />
@@ -215,14 +218,14 @@ function ReceiveRestockOrder({ order, language }: { order: RestockOrder; languag
   if (batchPackages) return <RestockBatchReceive order={order} packages={batchPackages} initialPlace={place}
     language={language} onClose={() => setBatchPackages(undefined)} />;
   const packageLines = (entry: SourceReceipt) => entry.lines
-    .map(line => `${line.name} · ${formatRestockAmount(line.quantity, line.unit, language)}`).join(' / ');
+    .map(line => `${line.name}: ${formatRestockAmount(line.quantity, line.unit, language)}`).join(' / ');
   return <View style={styles.container}>
     {unfinished.map(receipt => <View key={receipt.request_id} style={styles.container}>
-      <Text style={styles.detail}>{t.unfinished} · {receipt.place}</Text>
+      <Text style={styles.detail}>{t.unfinished}: {receipt.place}</Text>
       {receipt.lines.map(line => {
         const original = order.lines.find(candidate => candidate.line_id === line.line_id);
         return <Text key={line.line_id} style={styles.detail}>
-          {original?.name ?? line.line_id} · {formatRestockAmount(line.quantity, original?.unit, language)}
+          {original?.name ?? line.line_id}: {formatRestockAmount(line.quantity, original?.unit, language)}
         </Text>;
       })}
       <Button label={save.isPending && save.variables === receipt.request_id ? t.saving : t.retry} variant="ghost"
@@ -232,14 +235,14 @@ function ReceiveRestockOrder({ order, language }: { order: RestockOrder; languag
       {order.lines.some(line => line.pending_quantity > 0) ? <Button label={t.all} variant="ghost" disabled={save.isPending}
         onPress={() => setAmounts(Object.fromEntries(order.lines.map(line => [line.line_id, line.pending_quantity ? String(line.pending_quantity) : ''])))} /> : null}
       {order.lines.map(line => <View key={line.line_id} style={styles.container}>
-        <Text style={styles.detail}>{line.name} · {line.unit}</Text>
-        <Input accessibilityLabel={`${t.amount} · ${line.name}`} placeholder={t.amount} keyboardType="decimal-pad"
+        <Text style={styles.detail}>{line.name}: {line.unit}</Text>
+        <Input accessibilityLabel={`${t.amount}: ${line.name}`} placeholder={t.amount} keyboardType="decimal-pad"
           value={amounts[line.line_id] ?? ''} editable={!save.isPending}
           onChangeText={value => setAmounts(current => ({ ...current, [line.line_id]: value }))} />
       </View>)}
     </> : null}
     {mode === 'existing' ? receipt ? <>
-      <Text style={styles.detail}>{packageTitle(receipt, language)} · {packageLines(receipt)}</Text>
+      <Text style={styles.detail}>{packageTitle(receipt, language)}: {packageLines(receipt)}</Text>
       <Button label={t.chooseOther} variant="ghost" disabled={save.isPending} onPress={() => setReceipt(undefined)} />
     </> : source.isPending ? <Text accessibilityLiveRegion="polite" style={styles.detail}>{t.loading}</Text> : source.isError ? <>
       <Text accessibilityRole="alert" style={styles.error}>{t.loadFailed}</Text>
@@ -263,7 +266,7 @@ function ReceiveRestockOrder({ order, language }: { order: RestockOrder; languag
   </View>;
 }
 
-export function RestockOrders({ rows, order, language }: { rows: RestockRow[]; order?: string; language: 'es' | 'en' }) {
+export function RestockOrders({ rows, order, language, children }: { rows: RestockRow[]; order?: string; language: 'es' | 'en'; children?: React.ReactNode }) {
   const t = messages[language];
   const router = useRouter(), client = useQueryClient();
   const [form, setForm] = useState(false);
@@ -334,17 +337,16 @@ export function RestockOrders({ rows, order, language }: { rows: RestockRow[]; o
     { value: 'received', label: t.receivedOrder },
     { value: 'unconfirmed', label: t.unconfirmed },
   ];
-  return <View style={styles.container}>
-    {!order && shortages.length && !form ? <Button label={t.create} onPress={showForm} /> : null}
-    {!order && shortages.length && !form ? <Button label={shopping.isPending ? t.sending : t.toShopping} variant="ghost"
-      disabled={shopping.isPending} onPress={() => shopping.mutate(shortages.map(row => row.id))} /> : null}
+  return <View>
+    {!order && shortages.length ? <View style={styles.bar}><Button label={t.create} onPress={showForm} /><Button label={shopping.isPending ? t.sending : t.toShopping} variant="ghost"
+      disabled={shopping.isPending} onPress={() => shopping.mutate(shortages.map(row => row.id))} /></View> : null}
     {shopping.data?.status === 'done' ? shopping.data.lines.map(line => line.ref
       ? <NavRow key={line.item} icon="cart-outline" title={line.name} subtitle={t.sentShopping}
         onPress={() => openReference('shopping', line.ref as StockRef)} /> : null) : null}
     {shopping.isError || (shopping.data?.status === 'failed' && shopping.data.code !== 'no_shortages') || openError === 'shopping'
-      ? <Text accessibilityRole="alert" style={styles.error}>{t.error}</Text> : null}
-    {form ? <View style={styles.card}>
-      <Text accessibilityRole="header" style={styles.title}>{t.selection}</Text>
+      ? <Pad><Text accessibilityRole="alert" style={styles.error}>{t.error}</Text></Pad> : null}
+    {children}
+    {form ? <Dialog title={t.selection} visible onClose={() => { if (!send.isPending) setForm(false); }}>
       {eligible.length ? null : <Text style={styles.detail}>{t.covered}</Text>}
       {shortages.some(row => row.on_order) ? <Button label={includeCovered ? t.exclude : t.include} variant="ghost" disabled={send.isPending}
         onPress={() => {
@@ -353,43 +355,34 @@ export function RestockOrders({ rows, order, language }: { rows: RestockRow[]; o
         }} /> : null}
       {eligible.map(row => {
         const picked = selection.includes(row.id);
-        return <Button key={row.id} label={`${picked ? '✓ ' : ''}${row.name} · ${measure((includeCovered ? row.missing : row.to_order ?? row.missing) ?? 0, row.unit)}`} variant={picked ? 'primary' : 'ghost'}
+        return <CheckRow key={row.id} title={row.name} subtitle={measure((includeCovered ? row.missing : row.to_order ?? row.missing) ?? 0, row.unit)} checked={picked}
           disabled={send.isPending} onPress={() => setSelection(current => picked ? current.filter(id => id !== row.id) : [...current, row.id])} />;
       })}
-      <Text style={styles.detail}>{t.project}</Text>
-      {project ? <NavRow icon="folder-outline" title={project.title} onPress={() => { if (!send.isPending) setProject(undefined); }} /> : <>
+      <Field label={t.project}>{project ? <NavRow icon="folder-outline" title={project.title} onPress={() => { if (!send.isPending) setProject(undefined); }} /> : <>
         <Input accessibilityLabel={t.search} placeholder={t.search} value={filter} onChangeText={setFilter} onSubmitEditing={() => setSearch(filter.trim())} />
         <Button label={t.search} variant="ghost" onPress={() => setSearch(filter.trim())} />
         {projects.isPending ? <Text style={styles.detail}>{t.loading}</Text> : projects.isError ? <>
           <Text style={styles.error}>{t.error}</Text><Button label={t.retry} variant="ghost" onPress={() => void projects.refetch()} />
         </> : projects.data?.choices.length ? projects.data.choices.map(choice => <NavRow key={choice.ref.uri} title={choice.title}
           icon="folder-outline" onPress={() => setProject(choice)} />) : <Text style={styles.detail}>{t.emptyProjects}</Text>}
-      </>}
-      <Input accessibilityLabel={t.label} placeholder={t.label} value={label} onChangeText={setLabel} editable={!send.isPending} />
-      <Text style={styles.detail}>{t.currency}</Text>
-      <Input accessibilityLabel={t.currency} value={currency} onChangeText={setCurrency} autoCapitalize="characters" editable={!send.isPending} />
-      <Button label={send.isPending ? t.sending : t.send} disabled={!selection.length || !project || !label.trim() || !currency.trim() || send.isPending}
+      </>}</Field>
+      <Field label={t.label}><Input accessibilityLabel={t.label} value={label} onChangeText={setLabel} editable={!send.isPending} /></Field>
+      <Field label={t.currency}><Input accessibilityLabel={t.currency} value={currency} onChangeText={setCurrency} autoCapitalize="characters" editable={!send.isPending} style={{ width: 90 }} /></Field>
+      <View style={styles.row}><Button label={send.isPending ? t.sending : t.send} disabled={!selection.length || !project || !label.trim() || !currency.trim() || send.isPending}
         onPress={create} />
-      <Button label={t.cancel} variant="ghost" disabled={send.isPending} onPress={() => setForm(false)} />
+      <Button label={t.cancel} variant="ghost" disabled={send.isPending} onPress={() => setForm(false)} /></View>
       {send.data?.status === 'failed' && send.data.code === 'no_shortages' ? <Text accessibilityRole="alert" style={styles.error}>{t.shortages}</Text> : null}
-    </View> : null}
-    {send.isError ? <Text accessibilityRole="alert" style={styles.error}>{t.error}</Text> : null}
+      {send.isError ? <Text accessibilityRole="alert" style={styles.error}>{t.error}</Text> : null}
+    </Dialog> : null}
+    {!order && orders.length ? <ListTitle>{t.title}</ListTitle> : null}
+    <Pad>
+    {send.isError && !form ? <Text accessibilityRole="alert" style={styles.error}>{t.error}</Text> : null}
     {prior.isPending ? <Text accessibilityLiveRegion="polite" style={styles.detail}>{t.loading}</Text> : prior.isError ? <>
       <Text accessibilityRole="alert" style={styles.error}>{t.error}</Text>
       <Button label={t.retry} variant="ghost" onPress={() => void prior.refetch()} />
     </> : orders.length ? <>
       {!order ? <>
-        <Text accessibilityRole="header" style={styles.title}>{t.title}</Text>
-        <View style={styles.filters}>
-          {filters.map(({ value, label }) => {
-            const active = orderFilter === value;
-            const count = value === 'all' ? orders.length : orders.filter(row => row.state === value).length;
-            return <Pressable key={value} accessibilityRole="button" accessibilityState={{ selected: active }}
-              onPress={() => setOrderFilter(value)} style={[styles.filter, active && styles.activeFilter]}>
-              <Text style={active ? styles.activeFilterText : styles.detail}>{label} · {count}</Text>
-            </Pressable>;
-          })}
-        </View>
+        <Segmented value={orderFilter} onChange={setOrderFilter} options={filters.map(({ value, label }) => ({ key: value, label: `${label} (${value === 'all' ? orders.length : orders.filter(row => row.state === value).length})` }))} />
         {!visible.length ? <Text accessibilityLiveRegion="polite" style={styles.detail}>{t.emptyFilter}</Text> : null}
       </> : null}
       {visible.map(row => {
@@ -406,16 +399,16 @@ export function RestockOrders({ rows, order, language }: { rows: RestockRow[]; o
           </> : null}
           {row.lines.map(line => <View key={line.line_id} style={styles.container}>
             <NavRow icon="cube-outline" title={line.name} subtitle={row.response.status === 'done' ? [
-              `${t.ordered} · ${measure(line.quantity, line.unit)}`, `${t.received} · ${measure(line.received_quantity, line.unit)}`,
-              `${t.left} · ${measure(line.pending_quantity, line.unit)}`,
-            ].join('  ·  ') : measure(line.quantity, line.unit)}
+              `${measure(line.quantity, line.unit)} ${t.ordered}`, `${line.received_quantity} ${t.received}`,
+              `${line.pending_quantity} ${t.left}`,
+            ].join(', ') : measure(line.quantity, line.unit)}
               onPress={() => line.item.uri.startsWith('hoard://homehoard/item/')
                 ? router.push({ pathname: '/item/[id]', params: { id: stockRefId(line.item) } })
                 : openReference(row.id, line.item)} />
             {line.receipts.flatMap(receipt => (receipt.lines ?? [{ index: undefined, quantity: receipt.quantity }]).map(entry =>
-              <NavRow key={`${receipt.id}:${entry.index ?? ''}`} icon="document-text-outline" title={`${t.receipt} · ${receipt.display_label || receipt.label}`}
+              <NavRow key={`${receipt.id}:${entry.index ?? ''}`} icon="document-text-outline" title={`${t.receipt}: ${receipt.display_label || receipt.label}`}
                 subtitle={[measure(entry.quantity, line.unit), receipt.received_at && formatReceiptTime(receipt.received_at, language)]
-                  .filter(Boolean).join(' · ')} onPress={() => router.push({ pathname: '/deliveries',
+                  .filter(Boolean).join(', ')} onPress={() => router.push({ pathname: '/deliveries',
                   params: { receipt: receipt.id, ...(entry.index == null ? {} : { line: String(entry.index) }) } })} />))}
           </View>)}
           {row.response.status === 'done' ? <>
@@ -430,18 +423,16 @@ export function RestockOrders({ rows, order, language }: { rows: RestockRow[]; o
           {openError === row.id ? <Text accessibilityRole="alert" style={styles.error}>{t.error}</Text> : null}
         </View>;
       })}
-    </> : <Text style={styles.detail}>{order ? t.missing : t.emptyOrders}</Text>}
+    </> : order || !shortages.length ? <Text style={styles.detail}>{order ? t.missing : t.emptyOrders}</Text> : null}
+    </Pad>
   </View>;
 }
 
 const styles = StyleSheet.create({
   container: { gap: space(3) },
-  filters: { flexDirection: 'row', flexWrap: 'wrap', gap: space(2) },
-  filter: { borderWidth: 1, borderColor: colors.border, paddingHorizontal: space(3), borderRadius: space(3),
-    minHeight: 44, justifyContent: 'center' },
-  activeFilter: { borderColor: colors.accent },
-  activeFilterText: { color: colors.accent, fontSize: type.f2, fontWeight: '600' },
-  card: { gap: space(3), borderWidth: 1, borderColor: colors.border, padding: space(3), borderRadius: space(3) },
+  bar: { flexDirection: 'row', flexWrap: 'wrap', gap: space(2), padding: space(3), borderBottomWidth: 1, borderBottomColor: colors.border },
+  row: { flexDirection: 'row', flexWrap: 'wrap', gap: space(2) },
+  card: { gap: space(2), paddingBottom: space(3), borderBottomWidth: 1, borderBottomColor: colors.border },
   title: { color: colors.text, fontSize: type.f2, fontWeight: '600' },
   detail: { color: colors.textDim, fontSize: type.f2 },
   error: { color: colors.danger, fontSize: type.f2 },

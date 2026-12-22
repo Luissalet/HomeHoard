@@ -1,4 +1,4 @@
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons } from '../ui/Icon';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Image } from 'expo-image';
 import React, { useEffect, useRef, useState } from 'react';
@@ -12,6 +12,7 @@ import { Button, Chip, IconButton, Input, Stepper } from '../ui/components';
 import { Field } from '../ui/form';
 import { usePrompt } from '../ui/PromptProvider';
 import { LocationPicker, type LocationValue } from './LocationPicker';
+import { NowUnder, useNow } from './Now';
 import { proposed } from './Proposals';
 import { cameraAvailable, persistPhoto, pickFromLibrary, takePhoto } from './photos';
 import { acknowledgeItemFields, changedItemFields, type ItemValues } from './itemPatch';
@@ -46,7 +47,10 @@ export function ItemForm({
   onSubmitted,
   checkDuplicates = false,
   saveWhenChanged = false,
+  itemId,
 }: {
+  /** El objeto que se edita: lo que se propone para él sale debajo de cada campo. */
+  itemId?: ID;
   initial?: ItemFormInitial;
   submitLabel: string;
   onSubmit: (v: ItemFormValues, patch: UpdateItemInput) => Promise<void> | void;
@@ -58,6 +62,7 @@ export function ItemForm({
   saveWhenChanged?: boolean;
 }) {
   const wide = useWide();
+  const now = useNow('item', itemId);
   const data = useData();
   const prompt = usePrompt();
   const qc = useQueryClient();
@@ -188,23 +193,23 @@ export function ItemForm({
       </View>
       <View style={styles.fields}>
         <View {...proposed('name')}>
-          <Field label={tr('Nombre', 'Name')}><Input placeholder={tr('Qué es', 'What it is')} value={name} onChangeText={setName} autoFocus={!initial?.name} accessibilityLabel={tr('Nombre', 'Name')} /></Field>
+          <Field label={tr('Nombre', 'Name')}><Input placeholder={tr('Qué es', 'What it is')} value={name} onChangeText={setName} autoFocus={!initial?.name} accessibilityLabel={tr('Nombre', 'Name')} /></Field><NowUnder change={now.name} />
           {duplicate ? <Text style={styles.dup}>{tr('Ya tienes', 'You already have')} {duplicate.name}{duplicate.quantity > 1 ? ` (×${duplicate.quantity})` : ''} {tr('en', 'in')} {duplicate.containerName ? `${duplicate.roomName} › ${duplicate.containerName}` : duplicate.roomName}. {tr('Quizá prefieras subir su cantidad.', 'You may prefer to raise its quantity.')}</Text> : null}
         </View>
-        <View {...proposed('place')}><Field label={tr('Está en', 'Kept in')}><LocationPicker value={location} onChange={setLocation} /></Field></View>
+        <View {...proposed('place')}><Field label={tr('Está en', 'Kept in')}><LocationPicker value={location} onChange={setLocation} /></Field><NowUnder change={now.place} /></View>
         <View style={styles.pair}>
-          <View {...proposed('quantity')}><Field label={tr('Cantidad', 'Quantity')}><Stepper label={tr('Cantidad', 'Quantity')} value={quantity} onChange={setQuantity} /></Field></View>
+          <View {...proposed('quantity')}><Field label={tr('Cantidad', 'Quantity')}><Stepper label={tr('Cantidad', 'Quantity')} value={quantity} onChange={setQuantity} /></Field><NowUnder change={now.quantity} /></View>
           <View {...proposed('favorite')}><Field label={tr('Favorito', 'Favourite')}>
             <IconButton icon={favorite ? 'star' : 'star-outline'} label={favorite ? tr('Quitar de favoritos', 'Remove from favourites') : tr('Marcar como favorito', 'Mark as favourite')} color={favorite ? colors.accent2 : undefined} onPress={() => setFavorite((f) => !f)} />
-          </Field></View>
+          </Field><NowUnder change={now.favorite} /></View>
         </View>
         <View {...proposed('tags')}><Field label={tr('Etiquetas', 'Tags')}>
           <View style={styles.tags}>
             {(tagsQ.data ?? []).map((t) => <Chip key={t.id} label={t.name} color={t.color} selected={tagIds.includes(t.id)} onPress={() => toggleTag(t.id)} />)}
             <Button small label={tr('Nueva', 'New')} icon="add" variant="ghost" onPress={newTag} />
           </View>
-        </Field></View>
-        <View {...proposed('note')}><Field label={tr('Notas', 'Notes')}><Input value={description} onChangeText={setDescription} multiline accessibilityLabel={tr('Notas', 'Notes')} /></Field></View>
+        </Field><NowUnder change={now.tags} /></View>
+        <View {...proposed('note')}><Field label={tr('Notas', 'Notes')}><Input value={description} onChangeText={setDescription} multiline accessibilityLabel={tr('Notas', 'Notes')} /></Field><NowUnder change={now.note} /></View>
         {!saveWhenChanged || dirty || busy ? (
           <View style={styles.pair}>
             <Button label={busy ? tr('Guardando…', 'Saving…') : submitLabel} disabled={!canSubmit} onPress={() => submit(false)} />

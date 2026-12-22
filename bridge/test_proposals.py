@@ -64,7 +64,8 @@ class ProposalsTest(unittest.TestCase):
         self.assertEqual((changes["tent", "place"]["before"], changes["tent", "place"]["after"]), (ROOM, SHELF))
         self.assertEqual(changes["drill", "card/brand"]["label"], "Taladro · Marca")
         shelf = self.http("/api/family/proposals?uri=hoard%3A%2F%2Fhomehoard%2Fcontainer%2Fc")["proposals"]
-        self.assertEqual(shelf, [], "nothing kept on the shelf changes yet")
+        self.assertEqual([p["id"] for p in shelf], [opened["id"]], "what is going to reach the shelf shows there too")
+        self.assertEqual(len(self.http("/api/family/proposals?uri=hoard%3A%2F%2Fhomehoard%2Fhome%2Fh")["proposals"]), 1, "the home shows every one")
         self.assertEqual(len(self.http("/api/family/proposals?uri=hoard%3A%2F%2Fhomehoard%2Froom%2Fr")["proposals"]), 1)
         new = added["item"]["id"]
         keep = [changes["tent", "place"]["id"], changes["drill", "note"]["id"], changes["drill", "card/brand"]["id"], changes[new, ""]["id"]]

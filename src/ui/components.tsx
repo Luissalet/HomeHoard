@@ -1,5 +1,5 @@
-import { Ionicons } from '@expo/vector-icons';
-import React from 'react';
+import { Ionicons } from './Icon';
+import React, { createContext, useContext } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, TextInputProps, View, ViewStyle } from 'react-native';
 import { colors, radius, size, space, type, web } from '../theme';
 
@@ -42,13 +42,17 @@ export function EmptyState({ title, subtitle, children }: { icon?: IconName; tit
   );
 }
 
+/** Dentro de un bloque con margen las filas no ponen el suyo. */
+export const Inset = createContext(false);
+
 /** Una fila que lleva a otro sitio: icono, nombre, algo sobre ello (solo si cabe) y un dato a la derecha. */
 export function NavRow({ icon, title, about, subtitle, warn, onPress, onOpen, mark, right, selected }: {
   icon?: IconName; title: string; about?: string; subtitle?: string; warn?: boolean; onPress: () => void; onOpen?: () => void; mark?: object; right?: React.ReactNode; selected?: boolean;
 }) {
+  const inset = useContext(Inset);
   return (
     <Pressable {...mark} {...(onOpen ? { onDoubleClick: onOpen } as object : {})} onPress={onPress} accessibilityRole="button" accessibilityState={selected === undefined ? undefined : { selected }}
-      style={styles.navRow} {...merge(mark, 'lookRow')}>
+      style={[styles.navRow, inset && { paddingHorizontal: 0 }]} {...merge(mark, 'lookRow')}>
       {icon ? <Ionicons name={icon} size={16} color={colors.textDim} /> : null}
       <Text style={[styles.navTitle, about !== undefined && styles.navNamed]} numberOfLines={1}>{title}</Text>
       {about !== undefined ? <Text style={styles.navAbout} numberOfLines={1}>{about}</Text> : null}
@@ -65,12 +69,12 @@ export function Input(props: TextInputProps) {
   return <TextInput placeholderTextColor={colors.textDim} {...props} style={[styles.input, props.multiline && styles.area, props.style]} />;
 }
 
-export function Button({ label, onPress, disabled = false, variant = 'primary', icon, small }: {
-  label: string; onPress: () => void; disabled?: boolean; variant?: 'primary' | 'ghost' | 'danger'; icon?: IconName; small?: boolean;
+export function Button({ label, name, onPress, disabled = false, variant = 'primary', icon, small }: {
+  label: string; /** Lo que lee un lector de pantalla si la etiqueta no basta. */ name?: string; onPress: () => void; disabled?: boolean; variant?: 'primary' | 'ghost' | 'danger'; icon?: IconName; small?: boolean;
 }) {
   const ink = disabled ? colors.textOff : variant === 'primary' ? colors.onAccent : variant === 'danger' ? colors.danger : colors.text;
   return (
-    <Pressable accessibilityRole="button" disabled={disabled} onPress={onPress} {...look('lookKey')}
+    <Pressable accessibilityRole="button" accessibilityLabel={name} disabled={disabled} onPress={onPress} {...look('lookKey')}
       style={({ pressed }) => [styles.btn, small && styles.small, KEY, variant === 'primary' && styles.primary, variant === 'primary' && LIT, disabled && styles.off, disabled && OFF, pressed && { opacity: 0.85 }]}>
       {icon ? <Ionicons name={icon} size={15} color={ink} /> : null}
       <Text style={[styles.btnText, variant === 'primary' && !disabled && { fontWeight: '600' }, { color: ink }]} numberOfLines={1}>{label}</Text>
@@ -83,6 +87,18 @@ export function IconButton({ icon, label, onPress, color, disabled }: { icon: Ic
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={label} disabled={disabled} onPress={onPress} style={styles.icon} {...({ dataSet: { lookRow: '' }, title: label } as object)}>
       <Ionicons name={icon} size={17} color={disabled ? colors.textOff : color ?? colors.textMid} />
+    </Pressable>
+  );
+}
+
+/** Una fila con casilla. */
+export function CheckRow({ title, subtitle, checked, onPress, disabled }: { title: string; subtitle?: string; checked: boolean; onPress: () => void; disabled?: boolean }) {
+  const inset = useContext(Inset);
+  return (
+    <Pressable accessibilityRole="checkbox" accessibilityState={{ checked, disabled: !!disabled }} accessibilityLabel={title} disabled={disabled} onPress={onPress} style={[styles.navRow, inset && { paddingHorizontal: 0 }]} {...look('lookRow')}>
+      <Ionicons name={checked ? 'checkbox' : 'square-outline'} size={17} color={checked ? colors.accent2 : colors.textOff} />
+      <Text style={styles.navTitle} numberOfLines={1}>{title}</Text>
+      {subtitle ? <Text style={styles.navSub} numberOfLines={1}>{subtitle}</Text> : null}
     </Pressable>
   );
 }

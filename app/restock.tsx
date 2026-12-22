@@ -1,12 +1,15 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSyncStatus } from '../src/db/useSync';
 import { flushLocal, uiCall } from '../src/features/serverApi';
 import { formatRestockAmount, RestockOrders, type RestockRow } from '../src/features/RestockOrders';
-import { colors, space, type } from '../src/theme';
-import { Button, Input, NavRow } from '../src/ui/components';
+import { thing } from '../src/features/houseGestures';
+import { shortPlace, tr } from '../src/i18n';
+import { useWide } from '../src/theme';
+import { Button, EmptyState, Input, NavRow } from '../src/ui/components';
+import { Field } from '../src/ui/form';
+import { Datum, ListTitle, Note, Pad, Page } from '../src/ui/Page';
 
 type Restock = { items: RestockRow[] };
 
@@ -24,6 +27,7 @@ const phrases = {
 export default function RestockScreen() {
   const { item, order } = useLocalSearchParams<{ item?: string; order?: string }>();
   const router = useRouter();
+  const wide = useWide();
   const client = useQueryClient();
   const sync = useSyncStatus();
   const online = sync.mode === 'online';
@@ -48,48 +52,34 @@ export default function RestockScreen() {
     },
     onSuccess: () => client.invalidateQueries({ queryKey: ['restock'] }),
   });
+  const rows = query.data?.items ?? [];
   return (
-    <ScrollView style={{ backgroundColor: colors.bg }} contentContainerStyle={styles.content}>
-      {!online ? <Text style={styles.dim}>{t.offline}</Text> : order ? <RestockOrders rows={[]} order={order} language={language} /> : query.isPending ? (
-        <Text style={styles.dim} accessibilityLiveRegion="polite">{t.loading}</Text>
-      ) : query.isError ? (
-        <View style={styles.panel}>
-          <Text style={styles.error}>{t.error}</Text>
-          <Button label={t.retry} onPress={() => void query.refetch()} />
-        </View>
-      ) : row ? (
-        <View style={styles.panel}>
-          <Text style={styles.item}>{row.name}</Text>
-          <Text style={styles.dim}>{t.amount} · {measure(row.available, row.unit)}</Text>
-          {row.on_order ? <Text style={styles.dim}>{t.incoming} · {measure(row.on_order, row.unit)} · {t.toOrder} · {measure(row.to_order, row.unit)}</Text> : null}
-          <Text style={styles.dim}>{t.minimum}</Text>
-          <Input accessibilityLabel={t.minimum} value={minimum} onChangeText={value => { setMinimum(value); save.reset(); }} keyboardType="number-pad" />
-          <Text style={styles.dim}>{t.hint}</Text>
-          <Button label={t.save} disabled={save.isPending || !/^\d+$/.test(minimum)} onPress={() => save.mutate()} />
-          {save.isError ? <Text accessibilityRole="alert" style={styles.error}>{t.error}</Text> : null}
-          {save.isSuccess ? <Text accessibilityLiveRegion="polite" style={styles.dim}>{t.saved}</Text> : null}
-        </View>
-      ) : <>
-        <RestockOrders rows={query.data.items} language={language} />
-        {query.data.items.length ? query.data.items.map(entry => (
-        <NavRow
-          key={entry.id} icon="cube-outline" title={entry.name}
-          subtitle={[`${t.missing} · ${measure(entry.missing, entry.unit)}`,
-            entry.on_order ? `${t.incoming} · ${measure(entry.on_order, entry.unit)}` : '',
-            entry.on_order ? `${t.toOrder} · ${measure(entry.to_order, entry.unit)}` : '', entry.location].filter(Boolean).join('  ·  ')}
-          onPress={() => router.push({ pathname: '/item/[id]', params: { id: entry.id } })}
-        />
-        )) : <Text style={styles.dim}>{t.empty}</Text>}
-      </>}
-    </ScrollView>
+    <Page title={row ? row.name : order ? tr('Pedido', 'Order') : t.title} count={row || order ? null : rows.length || null} back={!!(item || order)}>
+      {!online ? <Note>{t.offline}</Note> : order ? <RestockOrders rows={[]} order={order} language={language} />
+        : query.isPending ? <Note>{t.loading}</Note>
+        : query.isError ? <Note error action={t.retry} onAction={() => void query.refetch()}>{t.error}</Note>
+        : row ? (
+          <Pad>
+            <Datum label={t.amount}>{measure(row.available, row.unit)}</Datum>
+            {row.on_order ? <Datum label={t.incoming}>{measure(row.on_order, row.unit)}</Datum> : null}
+            {row.on_order ? <Datum label={t.toOrder}>{measure(row.to_order, row.unit)}</Datum> : null}
+            <Field label={t.minimum} hint={t.hint}>
+              <Input accessibilityLabel={t.minimum} value={minimum} onChangeText={(value) => { setMinimum(value); save.reset(); }} keyboardType="number-pad" style={{ width: 120 }} />
+            </Field>
+            <Button label={t.save} disabled={save.isPending || !/^\d+$/.test(minimum)} onPress={() => save.mutate()} />
+            {save.isError ? <Note error>{t.error}</Note> : save.isSuccess ? <Note>{t.saved}</Note> : null}
+          </Pad>
+        ) : (
+          <RestockOrders rows={rows} language={language}>
+            {rows.length ? <ListTitle>{t.missing}</ListTitle> : null}
+            {rows.length ? rows.map((x) => (
+              <NavRow key={x.id} icon="cube-outline" title={x.name} about={wide ? shortPlace(x.location) : undefined} mark={thing('item', x.id, x.name)}
+                subtitle={[x.missing === null ? t.unknown : tr(`${x.missing === 1 ? 'falta' : 'faltan'} ${measure(x.missing, x.unit)}`, `${measure(x.missing, x.unit)} short`),
+                  x.on_order ? tr(`${measure(x.on_order, x.unit)} en camino`, `${measure(x.on_order, x.unit)} on the way`) : ''].filter(Boolean).join(', ')}
+                onPress={() => router.push({ pathname: '/item/[id]', params: { id: x.id } })} />
+            )) : <EmptyState title={t.empty} subtitle={tr('Pon un mínimo a lo que se gasta desde su ficha, en «Existencias mínimas», y aparecerá aquí cuando baje.', 'Set a minimum for what gets used up from its item, under “Minimum stock”, and it will show here when it runs low.')} />}
+          </RestockOrders>
+        )}
+    </Page>
   );
 }
-
-const styles = StyleSheet.create({
-  content: { width: '100%', maxWidth: 720, padding: space(5), gap: space(4), paddingBottom: space(20) },
-  heading: { color: colors.text, fontSize: type.f4, fontWeight: '600' },
-  item: { color: colors.text, fontSize: type.f2, fontWeight: '600' },
-  panel: { gap: space(2), paddingVertical: space(3), borderBottomWidth: 1, borderBottomColor: colors.border },
-  dim: { color: colors.textDim },
-  error: { color: colors.danger },
-});

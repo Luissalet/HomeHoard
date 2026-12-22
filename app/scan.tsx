@@ -1,3 +1,4 @@
+import { tr } from '../src/i18n';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { Stack, useRouter } from 'expo-router';
 import React, { useEffect, useRef, useState } from 'react';
@@ -35,12 +36,12 @@ export default function ScanScreen() {
       }
       const found = label.kind === 'container' ? await data.getContainer(label.id) : await data.getItem(label.id);
       if (!found) {
-        setMessage('La etiqueta apunta a un objeto que ya no está en este inventario.');
+        setMessage(tr('La etiqueta apunta a un objeto que ya no está en este inventario.', 'The label points to an item that is no longer in this inventory.'));
         return;
       }
       router.replace(`/${label.kind}/${label.id}`);
     } catch {
-      setMessage('No se pudo abrir la ficha. Inténtalo de nuevo.');
+      setMessage(tr('No se pudo abrir la ficha. Inténtalo de nuevo.', 'The item could not be opened. Try again.'));
     } finally {
       setTimeout(() => { busy.current = false; }, 1200);
     }
@@ -57,8 +58,8 @@ export default function ScanScreen() {
         />
       ) : (
         <View style={styles.permission}>
-          <Text style={styles.text}>La cámara se usa solo para leer etiquetas QR de tu inventario.</Text>
-          <Button label="Abrir cámara" onPress={() => { void requestPermission(); }} />
+          <Text style={styles.text}>{tr('La cámara se usa solo para leer etiquetas QR de tu inventario.', 'The camera is only used to read the QR labels of your inventory.')}</Text>
+          <Button label={tr('Abrir cámara', 'Open camera')} onPress={() => { void requestPermission(); }} />
         </View>
       )}
       <Text style={styles.message} accessibilityLiveRegion="polite">{message}</Text>

@@ -1,5 +1,5 @@
 // Menú de una fila o de la barra: junto al botón en el ordenador, desde abajo en el teléfono.
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons } from './Icon';
 import React, { useRef, useState } from 'react';
 import { Modal, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { colors, radius, size, space, type, useWide, web } from '../theme';

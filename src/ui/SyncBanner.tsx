@@ -1,5 +1,6 @@
 // Franja que avisa cuando la web ha perdido la conexión con el ordenador: se sigue trabajando con la copia local.
-import { Ionicons } from '@expo/vector-icons';
+import { tr } from '../i18n';
+import { Ionicons } from './Icon';
 import React from 'react';
 import { Pressable, StyleSheet, Text } from 'react-native';
 import { getServerSync } from '../db/serverSync';
@@ -10,11 +11,11 @@ export function SyncBanner() {
   const status = useSyncStatus();
   if (status.mode !== 'offline') return null;
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel="Reintentar conexión con el ordenador" style={styles.banner}
+    <Pressable accessibilityRole="button" accessibilityLabel={tr('Reintentar conexión con el ordenador', 'Retry the connection to the computer')} style={styles.banner}
       onPress={() => { void getServerSync()?.pull(true); }}>
       <Ionicons name="cloud-offline-outline" size={16} color={colors.text} />
       <Text style={styles.text}>
-        Sin conexión con el ordenador. Los cambios se guardan en este navegador{status.pending ? ` (${status.pending} pendientes)` : ''} y se enviarán al volver. Toca para reintentar.
+        {tr('Sin conexión con el ordenador. Lo que cambies se guarda aquí y se envía al volver.', 'No connection to the computer. Your changes are kept here and sent when it is back.')}{status.pending ? tr(` Hay ${status.pending} sin enviar.`, ` ${status.pending} not sent yet.`) : ''}
       </Text>
     </Pressable>
   );

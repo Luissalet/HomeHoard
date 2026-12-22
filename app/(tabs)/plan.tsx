@@ -130,9 +130,9 @@ export default function MapaScreen() {
         { label: tr('Guardar un objeto', 'Add an item'), icon: 'add', menu: true, onPress: () => router.push('/add') },
       ]}
       inspector={wide && drawing ? <>
-        <Block title={tr('Habitaciones', 'Rooms')}><View style={{ marginHorizontal: -space(3) }}>
+        <Block title={tr('Habitaciones', 'Rooms')}>
           {rooms.map((room) => <NavRow key={room.id} icon={roomLineIcon(room.kind)} title={room.name} subtitle={things(roomCounts[room.id] ?? 0)} mark={thing('room', room.id, room.name, { dataSet: dropOn('room', room.id) })} onPress={() => router.push(`/room/${room.id}`)} />)}
-        </View></Block>
+        </Block>
         {editing ? <Block><Dim>{tr('Arrastra una habitación o un mueble para moverlo y tira de su esquina para cambiar su tamaño.', 'Drag a room or a piece of furniture to move it and pull its corner to resize it.')}</Dim></Block> : null}
       </> : undefined}>
       {view === '3d' ? <House3DView focusItemId={focusItem} onShowPlan={() => setView('2d')} />

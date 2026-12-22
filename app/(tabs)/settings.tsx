@@ -1,16 +1,18 @@
-import { Ionicons } from '@expo/vector-icons';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import Constants from 'expo-constants';
 import * as Linking from 'expo-linking';
 import React, { useState } from 'react';
-import { Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useData } from '../../src/db/provider';
 import { getServerSync, SERVER_URL } from '../../src/db/serverSync';
 import { SYNC_LABEL, useSyncStatus } from '../../src/db/useSync';
 import { discardRestoredPhotos, exportBackup, pickBackup, updateFaustus } from '../../src/features/backup';
-import { colors, radius, setTheme, space, themeName, type ThemeName, type } from '../../src/theme';
-import { Segmented } from '../../src/ui/form';
-import { Button, Card, Chip, Input, SectionTitle } from '../../src/ui/components';
+import { things, tr } from '../../src/i18n';
+import { colors, setTheme, space, themeName, type ThemeName, type } from '../../src/theme';
+import { Field, Segmented } from '../../src/ui/form';
+import { Button, Chip, Input } from '../../src/ui/components';
+import { Dialog } from '../../src/ui/Dialog';
+import { Block, Datum, Dim, Page } from '../../src/ui/Page';
 import { ROOM_COLORS } from '../../src/ui/kinds';
 import { usePrompt } from '../../src/ui/PromptProvider';
 import { useToast } from '../../src/ui/ToastProvider';
@@ -25,6 +27,7 @@ export default function AjustesScreen() {
   const [confirmImport, setConfirmImport] = useState(false);
   const sync = useSyncStatus();
   const connected = sync.base !== null;
+  const [theme, showTheme] = useState<ThemeName>(themeName);
 
   const homesQ = useQuery({
     queryKey: ['settingsHomes'],
@@ -42,22 +45,22 @@ export default function AjustesScreen() {
   const refresh = () => qc.invalidateQueries();
 
   async function addHome() {
-    const name = await prompt({ title: 'Nueva vivienda', placeholder: 'p. ej. Trastero', confirmLabel: 'Crear' });
+    const name = await prompt({ title: tr('Nueva vivienda', 'New home'), placeholder: tr('p. ej. Trastero', 'e.g. Storage unit'), confirmLabel: tr('Crear', 'Create') });
     if (!name) return;
     const home = await data.addHome(name, 'storage');
-    await data.addFloor(home.id, 'Planta única', 800, 600);
+    await data.addFloor(home.id, tr('Planta única', 'Only floor'), 800, 600);
     refresh();
   }
 
   async function addFloor(homeId: string) {
-    const name = await prompt({ title: 'Nueva planta', placeholder: 'p. ej. Piso 1', confirmLabel: 'Crear' });
+    const name = await prompt({ title: tr('Nueva planta', 'New floor'), placeholder: tr('p. ej. Piso 1', 'e.g. First floor'), confirmLabel: tr('Crear', 'Create') });
     if (!name) return;
     await data.addFloor(homeId, name, 900, 700);
     refresh();
   }
 
   async function addTag() {
-    const name = await prompt({ title: 'Nueva etiqueta', placeholder: 'p. ej. Frágil', confirmLabel: 'Crear' });
+    const name = await prompt({ title: tr('Nueva etiqueta', 'New tag'), placeholder: tr('p. ej. Frágil', 'e.g. Fragile'), confirmLabel: tr('Crear', 'Create') });
     if (!name) return;
     await data.createTag(name);
     refresh();
@@ -66,18 +69,18 @@ export default function AjustesScreen() {
   async function doExport() {
     try {
       const filename = await exportBackup(data);
-      toast(`Copia exportada: ${filename}`);
+      toast(tr(`Copia guardada: ${filename}`, `Copy saved: ${filename}`));
     } catch (e) {
-      toast('No se pudo exportar la copia');
+      toast(tr('No se pudo exportar la copia', 'The copy could not be exported'));
     }
   }
 
   async function syncFaustus() {
     try {
       const count = await updateFaustus(data);
-      toast(`Guardado en el ordenador: ${count} objetos`);
+      toast(tr(`Guardado en el ordenador: ${count} objetos`, `Saved on the computer: ${count} items`));
     } catch (error) {
-      toast(error instanceof Error ? error.message : 'No se pudo actualizar Faustus');
+      toast(error instanceof Error ? error.message : tr('No se pudo actualizar Faustus', 'It could not be sent'));
     }
   }
 
@@ -85,306 +88,137 @@ export default function AjustesScreen() {
     setConfirmImport(false);
     const bundle = await pickBackup();
     if (!bundle) {
-      toast('Importación cancelada o archivo no válido');
+      toast(tr('Importación cancelada o archivo no válido', 'Import cancelled or file not valid'));
       return;
     }
     try {
       await data.importAll(bundle);
       refresh();
       const n = bundle.data.items.filter((i) => i.deleted_at == null).length;
-      toast(connected ? `Copia combinada con la casa del ordenador (${n === 1 ? '1 objeto' : `${n} objetos`} en la copia)` : `Inventario restaurado: ${n === 1 ? '1 objeto' : `${n} objetos`}`);
+      toast(connected ? tr(`Copia combinada con la casa del ordenador: ${things(n)}`, `Copy merged with the home on the computer: ${things(n)}`) : tr(`Inventario restaurado: ${things(n)}`, `Inventory restored: ${things(n)}`));
     } catch (error) {
       await discardRestoredPhotos(bundle);
       toast(error instanceof Error && error.message.includes('espacio disponible')
-        ? error.message : 'El archivo no es una copia válida de HomeHoard');
+        ? error.message : tr('El archivo no es una copia válida de HomeHoard', 'The file is not a valid copy of this app'));
     }
   }
 
   const s = statsQ.data;
+  const pc = getServerSync()?.status.base || SERVER_URL;
+  const page = (path: string) => { void Linking.openURL(`${pc}${path}`); };
+  const here = Platform.OS === 'web' && ['127.0.0.1', 'localhost'].includes(window.location.hostname);
 
   return (
-    <ScrollView style={styles.wrap} contentContainerStyle={styles.content}>
-      {/* Resumen */}
-      {s ? (
-        <View style={{ gap: space(2) }}>
-          <SectionTitle>Tu inventario</SectionTitle>
-          <View style={styles.statsGrid}>
-            <StatTile icon="cube-outline" value={s.items} label="Objetos" />
-            <StatTile icon="layers-outline" value={s.totalQuantity} label="Unidades" />
-            <StatTile icon="file-tray-stacked-outline" value={s.containers} label="Muebles" />
-            <StatTile icon="grid-outline" value={s.rooms} label="Habitaciones" />
-            <StatTile icon="star-outline" value={s.favorites} label="Favoritos" />
-            <StatTile icon="image-outline" value={s.photos} label="Con foto" />
-          </View>
-        </View>
-      ) : null}
-
-      <View style={{ gap: space(2) }}>
-        <SectionTitle>Estructura</SectionTitle>
-        {(homesQ.data ?? []).map(({ home, floors }) => (
-          <Card key={home.id}>
-            <Text style={styles.homeName}>{home.name}</Text>
-            <Text style={styles.dim}>
-              {floors.length === 1 ? '1 planta' : `${floors.length} plantas`}: {floors.map((f) => f.name).join(', ')}
-            </Text>
-            <View style={{ marginTop: space(3) }}>
-              <Button label="＋ Planta" variant="ghost" onPress={() => addFloor(home.id)} />
-            </View>
-          </Card>
-        ))}
-        <Button label="＋ Vivienda" variant="ghost" onPress={addHome} />
-      </View>
-
-      <View style={{ gap: space(2) }}>
-        <SectionTitle>Etiquetas</SectionTitle>
-        <Text style={styles.dim}>Toca una etiqueta para renombrarla, cambiarle el color o borrarla.</Text>
-        <View style={styles.tags}>
-          {(tagsQ.data ?? []).map((t) => (
-            <Chip key={t.id} label={t.name} color={t.color} onPress={() => setTagEdit(t)} />
+    <Page title={tr('Ajustes', 'Settings')}>
+      <View style={styles.columns}>
+        <View style={styles.column}>
+          <Block title={tr('Aspecto', 'Look')}>
+            <Segmented<ThemeName> options={[{ key: 'dark', label: tr('Oscuro', 'Dark') }, { key: 'light', label: tr('Claro', 'Light') }]} value={theme}
+              onChange={(name) => { showTheme(name); if (!setTheme(name)) toast(tr('Se verá al volver a abrir la app', 'It will show when you reopen the app')); }} />
+          </Block>
+          {(homesQ.data ?? []).map(({ home, floors }) => (
+            <Block key={home.id} title={home.name}>
+              <Datum label={tr('Plantas', 'Floors')}>{floors.map((f) => f.name).join(', ')}</Datum>
+              <Button small label={tr('Planta', 'Floor')} icon="add" variant="ghost" onPress={() => addFloor(home.id)} />
+            </Block>
           ))}
-          <Chip label="＋ Nueva" onPress={addTag} />
+          <Block>
+            <Button small label={tr('Vivienda', 'Home')} icon="add" variant="ghost" onPress={addHome} />
+          </Block>
+          <Block title={tr('Etiquetas', 'Tags')}>
+            <View style={styles.tags}>
+              {(tagsQ.data ?? []).map((t) => <Chip key={t.id} label={t.name} color={t.color} onPress={() => setTagEdit(t)} />)}
+              <Button label={tr('Nueva', 'New')} icon="add" variant="ghost" onPress={addTag} />
+            </View>
+          </Block>
+          {s ? <Block title={tr('Inventario', 'Inventory')}>
+            <Datum label={tr('Objetos', 'Items')}>{tr(`${s.items}, ${s.totalQuantity} unidades`, `${s.items}, ${s.totalQuantity} units`)}</Datum>
+            <Datum label={tr('Con foto', 'With a photo')}>{String(s.photos)}</Datum>
+            <Datum label={tr('Favoritos', 'Favourites')}>{String(s.favorites)}</Datum>
+            <Datum label={tr('Muebles', 'Furniture')}>{String(s.containers)}</Datum>
+            <Datum label={tr('Habitaciones', 'Rooms')}>{String(s.rooms)}</Datum>
+            <Datum label={tr('Versión', 'Version')}>{Constants.expoConfig?.version ?? '0.3.0'}</Datum>
+          </Block> : null}
         </View>
-      </View>
-
-      <View style={{ gap: space(2) }}>
-        <SectionTitle>Copia de seguridad</SectionTitle>
-        <Card>
-          <View style={styles.backupRow}>
-            <Ionicons name="download-outline" size={22} color={colors.text} />
-            <View style={{ flex: 1 }}>
-              <Text style={styles.rowTitle}>Exportar a JSON</Text>
-              <Text style={styles.dim}>Guarda inventario y fotos en un archivo portable.</Text>
-            </View>
-          </View>
-          <View style={{ marginTop: space(3) }}>
-            <Button label="Exportar copia" variant="ghost" onPress={doExport} />
-          </View>
-        </Card>
-        <Card>
-          <View style={styles.backupRow}>
-            <Ionicons name="document-text-outline" size={22} color={colors.text} />
-            <View style={{ flex: 1 }}>
-              <Text style={styles.rowTitle}>Importar desde JSON</Text>
-              <Text style={styles.dim}>{connected ? 'Combina una copia (por ejemplo, del móvil) con la casa del ordenador: gana el cambio más reciente de cada cosa.' : 'Restaura una copia. Sustituye todos los datos actuales.'}</Text>
-            </View>
-          </View>
-          <View style={{ marginTop: space(3) }}>
+        <View style={styles.column}>
+          <Block title={tr('Copia de seguridad', 'Backup')}>
+            <Dim>{connected ? tr('Al importar, la copia se junta con la casa del ordenador y de cada cosa queda el cambio más reciente.', 'When you import, the copy is merged with the home on the computer and the latest change of each thing stays.') : tr('Al importar, la copia sustituye todo lo que hay.', 'When you import, the copy replaces everything there is.')}</Dim>
             {confirmImport ? (
-              <View style={{ gap: space(2) }}>
-                <Text style={styles.warn}>{connected ? 'La copia se combinará con la casa del ordenador. ¿Continuar?' : 'Esto reemplazará tu inventario actual. ¿Continuar?'}</Text>
-                <Button label="Sí, importar" variant="danger" onPress={doImport} />
-                <Button label="Cancelar" variant="ghost" onPress={() => setConfirmImport(false)} />
+              <View style={styles.row}>
+                <Button label={connected ? tr('Juntar la copia', 'Merge the copy') : tr('Sustituir todo', 'Replace everything')} variant="danger" onPress={doImport} />
+                <Button label={tr('Cancelar', 'Cancel')} variant="ghost" onPress={() => setConfirmImport(false)} />
               </View>
             ) : (
-              <Button label="Importar copia" variant="ghost" onPress={() => setConfirmImport(true)} />
+              <View style={styles.row}>
+                <Button label={tr('Exportar', 'Export')} variant="ghost" onPress={doExport} />
+                <Button label={tr('Importar', 'Import')} variant="ghost" onPress={() => setConfirmImport(true)} />
+              </View>
             )}
-          </View>
-        </Card>
+          </Block>
+          <Block title={tr('Ordenador', 'Computer')}>
+            {here ? <>
+              <Datum label={tr('Estado', 'State')}>{SYNC_LABEL[sync.mode]}</Datum>
+              {sync.lastSync ? <Datum label={tr('Al día desde', 'Up to date since')}>{new Date(sync.lastSync).toLocaleTimeString()}</Datum> : null}
+              {sync.pending ? <Datum label={tr('Sin enviar', 'Not sent')}>{String(sync.pending)}</Datum> : null}
+              <View style={styles.row}>
+                <Button label={tr('Enviar ahora', 'Send now')} variant="ghost" onPress={syncFaustus} />
+                <Button label={tr('Importar una copia del móvil', 'Import a copy from the phone')} variant="ghost" onPress={() => page('/importar')} />
+              </View>
+            </> : <Dim>{tr('Exporta una copia, pásala al ordenador e impórtala en http://127.0.0.1:5196/importar.', 'Export a copy, move it to the computer and import it at http://127.0.0.1:5196/importar.')}</Dim>}
+          </Block>
+          <Block title={tr('Etiquetas para imprimir', 'Printed labels')}>
+            <Dim>{tr('Para cosas, cajones y habitaciones, en papel o en 3D. Al leerlas con el móvil sale su ficha.', 'For things, drawers and rooms, on paper or in 3D. Read them with the phone to see the item.')}</Dim>
+            <Button label={tr('Hacer etiquetas', 'Make labels')} variant="ghost" onPress={() => page('/etiquetas')} />
+          </Block>
+          <Block title="Home Assistant">
+            <Dim>{tr('Estados, servicios y avisos de los aparatos de la casa.', 'States, services and alerts of the devices at home.')}</Dim>
+            <Button label={tr('Conexión y reglas', 'Connection and rules')} variant="ghost" onPress={() => page('/homeassistant')} />
+          </Block>
+        </View>
       </View>
-
-      <View style={{ gap: space(2) }}>
-        <SectionTitle>Preguntar a Faustus</SectionTitle>
-        <Card>
-          <View style={styles.backupRow}>
-            <Ionicons name="chatbubble-ellipses-outline" size={22} color={colors.accent} />
-            <View style={{ flex: 1 }}>
-              <Text style={styles.rowTitle}>Consultas de Faustus</Text>
-              <Text style={styles.dim}>Faustus consulta y cambia la casa que guarda el ordenador (servidor de HomeHoard). Esta web se sincroniza sola con él; si no responde, guarda los cambios aquí y los envía al volver.</Text>
-            </View>
-          </View>
-          {Platform.OS === 'web' && ['127.0.0.1', 'localhost'].includes(window.location.hostname) ? <View style={{ marginTop: space(3), gap: space(2) }}><Text style={styles.dim}>{SYNC_LABEL[sync.mode]}{sync.lastSync ? ` · última sincronización ${new Date(sync.lastSync).toLocaleTimeString('es-ES')}` : ''}{sync.pending ? ` · ${sync.pending} cambios pendientes` : ''}</Text><Button label="Actualizar Faustus ahora" onPress={syncFaustus} /><Button label="Abrir importación de copias" variant="ghost" onPress={() => { void Linking.openURL(`${getServerSync()?.status.base || SERVER_URL}/importar`); }} /></View> : <Text style={[styles.dim, { marginTop: space(3) }]}>Pasa la copia JSON a tu ordenador e impórtala en HomeHoard del ordenador (http://127.0.0.1:5196/importar). No se envía a ningún servicio externo.</Text>}
-        </Card>
-      </View>
-
-      <View style={{ gap: space(2) }}>
-        <SectionTitle>Etiquetas y móvil</SectionTitle>
-        <Card>
-          <View style={styles.backupRow}>
-            <Ionicons name="qr-code-outline" size={22} color={colors.accent} />
-            <View style={{ flex: 1 }}>
-              <Text style={styles.rowTitle}>Etiquetas para cosas, cajones y habitaciones</Text>
-              <Text style={styles.dim}>En papel o en la impresora 3D. Al leerlas con el móvil sale la ficha: garantía, manual, mantenimiento, averías y lo que hay dentro.</Text>
-            </View>
-          </View>
-          <View style={{ marginTop: space(3) }}>
-            <Button label="Hacer etiquetas" variant="ghost" onPress={() => { void Linking.openURL(`${getServerSync()?.status.base || SERVER_URL}/etiquetas`); }} />
-          </View>
-        </Card>
-      </View>
-
-      <View style={{ gap: space(2) }}>
-        <SectionTitle>Home Assistant</SectionTitle>
-        <Card>
-          <View style={styles.backupRow}>
-            <Ionicons name="home-outline" size={22} color={colors.accent} />
-            <View style={{ flex: 1 }}>
-              <Text style={styles.rowTitle}>Dispositivos y reglas de casa</Text>
-              <Text style={styles.dim}>Con la dirección y el token de tu Home Assistant, HomeHoard lee los estados de sus entidades, llama a sus servicios y te avisa cuando algo cambie. La conexión y las reglas se editan en la página del ordenador.</Text>
-            </View>
-          </View>
-          <View style={{ marginTop: space(3) }}>
-            <Button label="Abrir Home Assistant" variant="ghost" onPress={() => { void Linking.openURL(`${getServerSync()?.status.base || SERVER_URL}/homeassistant`); }} />
-          </View>
-        </Card>
-      </View>
-
-      <View style={{ gap: space(2) }}>
-        <SectionTitle>Apariencia</SectionTitle>
-        <Card>
-          <Text style={styles.rowTitle}>Tema</Text>
-          <Text style={styles.dim}>Oscuro es la paleta de la familia Hoard; claro es la de versiones anteriores.{Platform.OS === 'web' ? ' Al cambiarlo se recarga la página.' : ' Se aplica al volver a abrir la app.'}</Text>
-          <View style={{ marginTop: space(3) }}>
-            <Segmented<ThemeName>
-              options={[{ key: 'dark', label: 'Oscuro' }, { key: 'light', label: 'Claro' }]}
-              value={themeName}
-              onChange={(name) => {
-                if (name === themeName) return;
-                if (!setTheme(name)) toast('Tema guardado: se aplicará al volver a abrir HomeHoard');
-              }}
-            />
-          </View>
-        </Card>
-      </View>
-
-      <View style={{ gap: space(2) }}>
-        <SectionTitle>Acerca de</SectionTitle>
-        <Card>
-          <Text style={styles.homeName}>HomeHoard</Text>
-          <Text style={styles.dim}>Versión {Constants.expoConfig?.version ?? '0.3.0'} · Inventario doméstico local, sin cuenta.</Text>
-        </Card>
-      </View>
-
-      <TagEditSheet
-        tag={tagEdit}
-        onClose={() => setTagEdit(null)}
-        onSaved={() => {
-          setTagEdit(null);
-          refresh();
-        }}
-      />
-    </ScrollView>
+      <TagDialog key={tagEdit?.id ?? ''} tag={tagEdit} onClose={() => setTagEdit(null)} onSaved={() => { setTagEdit(null); refresh(); }} />
+    </Page>
   );
 }
 
-function StatTile({ icon, value, label }: { icon: keyof typeof Ionicons.glyphMap; value: number; label: string }) {
-  return (
-    <View style={styles.statTile}>
-      <Ionicons name={icon} size={18} color={colors.accent} />
-      <Text style={styles.statValue}>{value}</Text>
-      <Text style={styles.statLabel}>{label}</Text>
-    </View>
-  );
-}
-
-function TagEditSheet({ tag, onClose, onSaved }: { tag: Tag | null; onClose: () => void; onSaved: () => void }) {
+function TagDialog({ tag, onClose, onSaved }: { tag: Tag | null; onClose: () => void; onSaved: () => void }) {
   const data = useData();
   const toast = useToast();
-  const [name, setName] = useState('');
-  const [color, setColor] = useState<string | null>(null);
+  const [name, setName] = useState(tag?.name ?? '');
+  const [color, setColor] = useState<string | null>(tag?.color ?? null);
   const [confirmDelete, setConfirmDelete] = useState(false);
-
-  React.useEffect(() => {
-    if (tag) {
-      setName(tag.name);
-      setColor(tag.color);
-      setConfirmDelete(false);
-    }
-  }, [tag]);
-
   if (!tag) return null;
-
   return (
-    <Modal visible transparent animationType="slide" onRequestClose={onClose}>
-      <Pressable style={styles.backdrop} onPress={onClose}>
-        <Pressable style={styles.sheet} onPress={(e) => e.stopPropagation?.()}>
-          <View style={styles.sheetHead}>
-            <Text style={styles.sheetTitle}>Editar etiqueta</Text>
-            <Pressable onPress={onClose} hitSlop={10}>
-              <Ionicons name="close" size={22} color={colors.textDim} />
-            </Pressable>
-          </View>
-
-          <Input value={name} onChangeText={setName} placeholder="Nombre" />
-
-          <View>
-            <Text style={styles.label}>Color</Text>
-            <View style={styles.colorRow}>
-              {ROOM_COLORS.map((c) => (
-                <Pressable
-                  key={c}
-                  style={[styles.swatch, { backgroundColor: c }, color === c && styles.swatchSel]}
-                  onPress={() => setColor(color === c ? null : c)}
-                />
-              ))}
-            </View>
-          </View>
-
-          <Button
-            label="Guardar"
-            onPress={async () => {
-              if (!name.trim()) return;
-              await data.updateTag(tag.id, { name: name.trim(), color });
-              onSaved();
-            }}
-          />
-
-          {confirmDelete ? (
-            <View style={{ gap: space(2) }}>
-              <Text style={styles.warn}>Se quitará de todos los objetos. ¿Borrar "{tag.name}"?</Text>
-              <Button
-                label="Sí, borrar etiqueta"
-                variant="danger"
-                onPress={async () => {
-                  await data.deleteTag(tag.id);
-                  toast(`Etiqueta "${tag.name}" borrada`);
-                  onSaved();
-                }}
-              />
-            </View>
-          ) : (
-            <Button label="Borrar etiqueta" variant="ghost" onPress={() => setConfirmDelete(true)} />
-          )}
-        </Pressable>
-      </Pressable>
-    </Modal>
+    <Dialog title={tr('Etiqueta', 'Tag')} visible onClose={onClose} width={380}>
+      <Field label={tr('Nombre', 'Name')}><Input value={name} onChangeText={setName} accessibilityLabel={tr('Nombre', 'Name')} /></Field>
+      <Field label={tr('Color', 'Colour')}>
+        <View style={styles.row}>
+          {ROOM_COLORS.map((c) => (
+            <Pressable key={c} accessibilityRole="button" accessibilityLabel={c} accessibilityState={{ selected: color === c }} onPress={() => setColor(color === c ? null : c)}
+              style={[styles.swatch, { backgroundColor: c }, color === c && styles.swatchOn]} />
+          ))}
+        </View>
+      </Field>
+      {confirmDelete ? <Text style={styles.warn}>{tr(`Se quita de todos los objetos.`, `It is removed from every item.`)}</Text> : null}
+      <View style={styles.row}>
+        {confirmDelete ? <>
+          <Button label={tr('Borrar etiqueta', 'Delete tag')} variant="danger" onPress={async () => { await data.deleteTag(tag.id); toast(tr(`${tag.name}: borrada`, `${tag.name}: deleted`)); onSaved(); }} />
+          <Button label={tr('Cancelar', 'Cancel')} variant="ghost" onPress={() => setConfirmDelete(false)} />
+        </> : <>
+          <Button label={tr('Guardar', 'Save')} disabled={!name.trim()} onPress={async () => { await data.updateTag(tag.id, { name: name.trim(), color }); onSaved(); }} />
+          <Button label={tr('Borrar', 'Delete')} variant="ghost" onPress={() => setConfirmDelete(true)} />
+        </>}
+      </View>
+    </Dialog>
   );
 }
 
 const styles = StyleSheet.create({
-  wrap: { flex: 1, backgroundColor: colors.bg },
-  content: { width: '100%', maxWidth: 900, padding: space(5), paddingBottom: space(16), gap: space(7) },
-  homeName: { color: colors.text, fontSize: type.f2, fontWeight: '600' },
-  dim: { color: colors.textDim, fontSize: type.f2, marginTop: 2 },
-  warn: { color: colors.text, fontSize: type.f2, textAlign: 'center' },
-  tags: { flexDirection: 'row', flexWrap: 'wrap', gap: space(2) },
-  backupRow: { flexDirection: 'row', gap: space(3), alignItems: 'center' },
-  rowTitle: { color: colors.text, fontSize: type.f2, fontWeight: '600' },
-  statsGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: space(2) },
-  statTile: {
-    flexGrow: 1,
-    flexBasis: '30%',
-    backgroundColor: colors.surface,
-    borderRadius: radius.md,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-    alignItems: 'center',
-    paddingVertical: space(3),
-    gap: 2,
-  },
-  statValue: { color: colors.text, fontSize: type.f3, fontWeight: '600' },
-  statLabel: { color: colors.textDim, fontSize: type.f1 },
-  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
-  sheet: {
-    backgroundColor: colors.surface,
-    borderTopLeftRadius: radius.lg,
-    borderTopRightRadius: radius.lg,
-    padding: space(5),
-    gap: space(4),
-  },
-  sheetHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  sheetTitle: { color: colors.text, fontSize: type.f3, fontWeight: '600' },
-  label: { color: colors.textDim, fontSize: type.f1, fontWeight: '600', marginBottom: space(2) },
-  colorRow: { flexDirection: 'row', flexWrap: 'wrap', gap: space(2) },
-  swatch: { width: 34, height: 34, borderRadius: 17, borderWidth: 2, borderColor: 'transparent' },
-  swatchSel: { borderColor: colors.text },
+  columns: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start' },
+  column: { flexGrow: 1, flexBasis: 340, maxWidth: 620, minWidth: 0 },
+  row: { flexDirection: 'row', flexWrap: 'wrap', gap: space(2) },
+  tags: { flexDirection: 'row', flexWrap: 'wrap', gap: space(1.5) },
+  warn: { color: colors.text, fontSize: type.f2 },
+  swatch: { width: 28, height: 28, borderRadius: 14, borderWidth: 2, borderColor: 'transparent' },
+  swatchOn: { borderColor: colors.text },
 });

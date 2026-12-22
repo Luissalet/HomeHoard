@@ -1,4 +1,5 @@
 // Estado de la sincronización con el ordenador para la interfaz.
+import { tr } from '../i18n';
 import { useEffect, useState } from 'react';
 import { getServerSync, type SyncStatus } from './serverSync';
 
@@ -15,9 +16,9 @@ export function useSyncStatus(): SyncStatus {
 }
 
 export const SYNC_LABEL: Record<SyncStatus['mode'], string> = {
-  off: 'Solo en este dispositivo',
-  connecting: 'Conectando con el ordenador…',
-  online: 'Guardado en el ordenador',
-  offline: 'Sin conexión con el ordenador',
-  demo: 'Casa de ejemplo: no se guarda en el ordenador',
+  off: tr('Solo en este dispositivo', 'Only on this device'),
+  connecting: tr('Conectando con el ordenador…', 'Connecting to the computer…'),
+  online: tr('Guardado en el ordenador', 'Saved on the computer'),
+  offline: tr('Sin conexión con el ordenador', 'No connection to the computer'),
+  demo: tr('Casa de ejemplo: no se guarda en el ordenador', 'Example home: not saved on the computer'),
 };

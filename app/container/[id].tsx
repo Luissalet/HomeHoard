@@ -10,7 +10,7 @@ import { FamilyArrival } from '../../src/features/FamilyArrival';
 import { FamilyDetailState } from '../../src/features/FamilyDetailState';
 import { ItemQuick } from '../../src/features/ItemActionsSheet';
 import { PlaceList } from '../../src/features/PlaceList';
-import { placeUri, Proposals } from '../../src/features/Proposals';
+import { placeUri, Proposals, useChanges } from '../../src/features/Proposals';
 import { PublishDeliveryLocation } from '../../src/features/PublishDeliveryLocation';
 import { printLabel } from '../../src/features/qrLabels';
 import { things, tr } from '../../src/i18n';
@@ -24,6 +24,7 @@ export default function ContainerScreen() {
   const { id, from } = useLocalSearchParams<{ id: string; from?: string }>();
   const data = useData();
   const router = useRouter();
+  const changes = useChanges();
   const toast = useToast();
   const qc = useQueryClient();
   const [subSheet, setSubSheet] = useState(false);
@@ -99,7 +100,7 @@ export default function ContainerScreen() {
     try {
       await printLabel('container', id, container!.name, [room?.name, ...ancestors.map((a) => a.name)].filter(Boolean).join(' › '));
     } catch (error) {
-      toast(error instanceof Error ? error.message : 'No se pudo imprimir la etiqueta.');
+      toast(error instanceof Error ? error.message : tr('No se pudo imprimir la etiqueta.', 'The label could not be printed.'));
     }
   }
 
@@ -141,8 +142,8 @@ export default function ContainerScreen() {
             <Button label={tr('Cancelar', 'Cancel')} variant="ghost" onPress={() => setConfirmDelete(false)} />
           </View>
         ) : null}
-        {empty ? <EmptyState title={tr('Está vacío', 'It is empty')} subtitle={tr('Guarda aquí un objeto o añade sus cajones.', 'Add an item here or its drawers.')} /> : null}
-        <PlaceList boxes={children} items={items} boxesTitle={tr('Dentro', 'Inside')} itemsTitle={tr('Objetos', 'Items')} chosen={picked} onChoose={setChosen}
+        {empty && !changes.length ? <EmptyState title={tr('Está vacío', 'It is empty')} subtitle={tr('Guarda aquí un objeto o añade sus cajones.', 'Add an item here or its drawers.')} /> : null}
+        <PlaceList here={[room?.name, ...ancestors.map((a) => a.name), container.name].filter(Boolean).join(' › ')} boxes={children} items={items} boxesTitle={tr('Dentro', 'Inside')} itemsTitle={tr('Objetos', 'Items')} chosen={picked} onChoose={setChosen}
           onOpenBox={(box) => router.push(`/container/${box}`)} onOpenItem={(item) => router.push(`/item/${item}`)} />
       </FamilyArrival>
       <ContainerSheet visible={subSheet} onClose={() => setSubSheet(false)} onSubmit={createSub} title={tr('Cajón o caja', 'Drawer or box')} />

@@ -10,7 +10,7 @@ import { FamilyDetailState } from '../../src/features/FamilyDetailState';
 import { ItemQuick } from '../../src/features/ItemActionsSheet';
 import { MaintenanceBlock } from '../../src/features/MaintenanceBlock';
 import { PlaceList } from '../../src/features/PlaceList';
-import { placeUri, Proposals } from '../../src/features/Proposals';
+import { placeUri, Proposals, useChanges } from '../../src/features/Proposals';
 import { PublishDeliveryLocation } from '../../src/features/PublishDeliveryLocation';
 import { things, tr } from '../../src/i18n';
 import { colors } from '../../src/theme';
@@ -22,6 +22,7 @@ export default function RoomScreen() {
   const { id, from } = useLocalSearchParams<{ id: string; from?: string }>();
   const data = useData();
   const router = useRouter();
+  const changes = useChanges();
   const toast = useToast();
   const qc = useQueryClient();
   const [furnitureSheet, setFurnitureSheet] = useState(false);
@@ -67,12 +68,12 @@ export default function RoomScreen() {
     if (!room) return;
     const ok = await data.deleteRoom(id);
     if (!ok) {
-      toast('No se puede borrar: la habitación tiene muebles u objetos');
+      toast(tr('No se puede borrar: la habitación tiene muebles u objetos', 'It cannot be deleted: the room has furniture or items'));
       return;
     }
     refresh();
     router.back();
-    toast(`Habitación "${room.name}" eliminada`);
+    toast(tr(`${room.name}: eliminada`, `${room.name}: deleted`));
   }
 
   if (q.isLoading) {
@@ -86,7 +87,7 @@ export default function RoomScreen() {
   const room = q.data?.room;
   if (q.isError || !room) {
     return <FamilyDetailState back={() => router.replace('/(tabs)')}
-      missingLabel={from === 'hoard' ? undefined : 'Habitación no encontrada'} retry={q.isError ? () => { void q.refetch(); } : undefined} />;
+      missingLabel={from === 'hoard' ? undefined : tr('Habitación no encontrada', 'Room not found')} retry={q.isError ? () => { void q.refetch(); } : undefined} />;
   }
 
   const containers = q.data!.containers;
@@ -94,6 +95,7 @@ export default function RoomScreen() {
   const total = q.data!.total;
   const empty = containers.length === 0 && loose.length === 0;
 
+  const waiting = changes.length > 0;
   const online = getServerSync()?.status.mode === 'online';
   const picked = loose.some((it) => it.id === chosen) ? chosen : null;
   return (
@@ -115,8 +117,8 @@ export default function RoomScreen() {
         {online ? <Block title={tr('Entregas', 'Deliveries')}><PublishDeliveryLocation key={id} location={id} /></Block> : null}
       </>}>
       <FamilyArrival active={from === 'hoard'} title={room.name}>
-        {empty ? <EmptyState title={tr('Aquí no hay nada todavía', 'Nothing here yet')} subtitle={tr('Añade un mueble o guarda un objeto suelto.', 'Add a piece of furniture or a loose item.')} /> : null}
-        <PlaceList boxes={containers} items={loose} boxesTitle={tr('Muebles', 'Furniture')} itemsTitle={tr('Objetos sueltos', 'Loose items')} chosen={picked} onChoose={setChosen}
+        {empty && !waiting ? <EmptyState title={tr('Aquí no hay nada todavía', 'Nothing here yet')} subtitle={tr('Añade un mueble o guarda un objeto suelto.', 'Add a piece of furniture or a loose item.')} /> : null}
+        <PlaceList here={room.name} boxes={containers} items={loose} boxesTitle={tr('Muebles', 'Furniture')} itemsTitle={tr('Objetos sueltos', 'Loose items')} chosen={picked} onChoose={setChosen}
           onOpenBox={(box) => router.push(`/container/${box}`)} onOpenItem={(item) => router.push(`/item/${item}`)} />
       </FamilyArrival>
       <ContainerSheet visible={furnitureSheet} onClose={() => setFurnitureSheet(false)} onSubmit={createFurniture} />

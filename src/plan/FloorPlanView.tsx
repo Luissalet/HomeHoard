@@ -1,4 +1,4 @@
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons } from '../ui/Icon';
 import React, { useMemo, useRef, useState } from 'react';
 import { dropOn, thing } from '../features/houseGestures';
 import { things, tr } from '../i18n';

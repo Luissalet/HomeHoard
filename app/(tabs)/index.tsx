@@ -1,4 +1,4 @@
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons } from '../../src/ui/Icon';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
@@ -13,6 +13,7 @@ import { ItemQuick, useItemActions } from '../../src/features/ItemActionsSheet';
 import { FloorPlanView } from '../../src/plan/FloorPlanView';
 import { groupOf } from '../../src/features/maintenanceCore';
 import { listPackingProgress } from '../../src/features/packingKits';
+import { placeUri, proposed, Proposals, useChanges } from '../../src/features/Proposals';
 import { listSavedSearches } from '../../src/features/savedSearches';
 import { uiCall } from '../../src/features/serverApi';
 import { things, tr } from '../../src/i18n';
@@ -55,6 +56,7 @@ export default function InicioScreen() {
   const statsQ = useQuery({ queryKey: ['stats'], queryFn: () => data.getStats() });
   const demoQ = useQuery({ queryKey: ['demoDetection'], queryFn: () => data.searchItems('') });
   const actions = useItemActions();
+  const changes = useChanges();
   const home = homesQ.data?.[0];
   const rooms = roomsQ.data ?? [];
   const recent = recentQ.data ?? [];
@@ -127,7 +129,7 @@ export default function InicioScreen() {
   const picked = recent.some((x) => x.id === chosen) ? chosen : null;
 
   return (
-    <Page title={home.name} count={things(statsQ.data?.items ?? 0)}
+    <Page title={home.name} count={things(statsQ.data?.items ?? 0)} above={<Proposals uri={placeUri('home', home.id)} />}
       tools={[
         { label: wide ? tr('Guardar un objeto', 'Add an item') : tr('Objeto', 'Item'), icon: 'add', primary: true, onPress: () => router.push('/add') },
         { label: tr('Escanear', 'Scan'), icon: 'qr-code-outline', onPress: () => router.push('/scan') },
@@ -175,7 +177,7 @@ export default function InicioScreen() {
       }) : <View style={styles.pad}><Dim>{tr('Aún no hay habitaciones. Añade una desde el plano.', 'No rooms yet. Add one from the plan.')}</Dim></View>}
       <ListTitle>{tr('Últimos objetos', 'Latest items')}</ListTitle>
       {recent.length ? recent.map((item) => (
-        <ItemRow key={item.id} mark={thing('item', item.id, item.name)} title={item.name} subtitle={item.containerName ? `${item.roomName} › ${item.containerName}` : item.roomName} photoUri={item.photo_uri} quantity={item.quantity} favorite={item.favorite === 1}
+        <ItemRow key={item.id} now={Object.fromEntries(changes.filter((c) => c.uri === placeUri('item', item.id)).map((c) => [c.path, c]))} mark={thing('item', item.id, item.name, proposed('*', placeUri('item', item.id)))} title={item.name} subtitle={item.containerName ? `${item.roomName} › ${item.containerName}` : item.roomName} photoUri={item.photo_uri} quantity={item.quantity} favorite={item.favorite === 1}
           chosen={wide ? picked === item.id : undefined} onPress={() => (wide ? setChosen(item.id) : router.push(`/item/${item.id}`))} onOpen={() => router.push(`/item/${item.id}`)} onLongPress={() => actions.open(item.id)} />
       )) : <View style={styles.pad}><Dim>{tr('Aún no hay objetos.', 'No items yet.')}</Dim></View>}
     </Page>

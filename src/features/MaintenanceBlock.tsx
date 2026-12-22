@@ -8,7 +8,8 @@ import { tr } from '../i18n';
 import { colors, space, type } from '../theme';
 import { Button, IconButton } from '../ui/components';
 import { useToast } from '../ui/ToastProvider';
-import { BASIS_LABEL, suggestTemplates } from './maintenanceCore';
+import { suggestTemplates } from './maintenanceCore';
+import { BASIS_LABEL } from './maintenanceWords';
 import { AddTaskSheet, DoneSheet, EditTaskSheet, TaskRow, type MaintenanceTargetRef } from './MaintenanceSheets';
 import { CATALOGUE } from './templates';
 

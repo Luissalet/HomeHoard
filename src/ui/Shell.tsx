@@ -1,6 +1,6 @@
 // El armazón: en el ordenador, la barra de arriba y el lateral con las secciones y el árbol de la casa; en el teléfono, las cuatro
 // secciones de diario abajo y el mismo lateral desde el botón de menú.
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons } from './Icon';
 import { useQuery } from '@tanstack/react-query';
 import { usePathname, useRouter } from 'expo-router';
 import React, { useEffect, useMemo, useState } from 'react';
@@ -19,7 +19,7 @@ import { ShellContext } from './Page';
 type IconName = keyof typeof Ionicons.glyphMap;
 const DAILY: [string, string, IconName][] = [['/', tr('Casa', 'Home'), 'home-outline'], ['/search', tr('Buscar', 'Search'), 'search-outline'], ['/plan', tr('Plano', 'Plan'), 'map-outline'], ['/maintenance', tr('Mantenimiento', 'Maintenance'), 'construct-outline']];
 const REST: [string, string, IconName][] = [['/kits', tr('Kits y equipo', 'Kits and gear'), 'bag-handle-outline'], ['/loans', tr('Préstamos', 'Loans'), 'swap-horizontal-outline'], ['/restock', tr('Reposición', 'Restock'), 'basket-outline'],
-  ['/deliveries', tr('Recepciones', 'Deliveries'), 'cube-outline'], ['/warranties', tr('Garantías', 'Warranties'), 'shield-checkmark-outline'], ['/colecciones', tr('Colecciones', 'Collections'), 'albums-outline'], ['/settings', tr('Ajustes', 'Settings'), 'options-outline']];
+  ['/deliveries', tr('Recepciones', 'Deliveries'), 'cube-outline'], ['/warranties', tr('Garantías', 'Warranties'), 'shield-checkmark-outline'], ['/colecciones', tr('Colecciones', 'Collections'), 'albums-outline'], ['/etiquetas', tr('Etiquetas', 'Labels'), 'qr-code-outline'], ['/settings', tr('Ajustes', 'Settings'), 'options-outline']];
 
 function SideRow({ icon, label, count, on, onPress, depth = 0, open, onToggle, mark }: {
   icon: IconName; label: string; count?: number; on: boolean; onPress: () => void; depth?: number; open?: boolean; onToggle?: () => void; mark?: object;
@@ -99,7 +99,7 @@ function Side({ onGo }: { onGo?: () => void }) {
   const router = useRouter();
   const path = usePathname();
   const sync = useSyncStatus();
-  const served = (to: string) => to === '/colecciones';   // la sirve el ordenador, fuera de esta app: sin él no hay página que abrir
+  const served = (to: string) => to === '/colecciones' || to === '/etiquetas';   // las sirve el ordenador, fuera de esta app: sin él no hay página que abrir
   const go = (to: string) => { onGo?.(); if (served(to)) window.location.assign(`${sync.base || ''}${to}`); else if (to !== path) router.push(to as never); };
   const on = (to: string) => (to === '/' ? path === '/' : path.startsWith(to));
   return (

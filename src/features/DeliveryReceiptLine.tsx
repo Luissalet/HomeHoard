@@ -3,8 +3,9 @@ import { useRouter } from 'expo-router';
 import React, { useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { newId } from '../db/ids';
-import { colors, space, type } from '../theme';
-import { Button, Input, NavRow } from '../ui/components';
+import { colors, type } from '../theme';
+import { Button, IconButton, Input, NavRow } from '../ui/components';
+import { Pad } from '../ui/Page';
 import { flushLocal, refreshFromServer, uiCall } from './serverApi';
 import { stockRefId, type QuantityLine } from './stockHandoffs';
 
@@ -48,27 +49,29 @@ export function DeliveryReceiptLine({ receipt, index, line, name, effective, foc
     },
   });
   const result = save.data;
-  const problem = result?.status === 'insufficient' ? `${t.insufficient} · ${measure(result.movable)}`
+  const problem = result?.status === 'insufficient' ? `${t.insufficient}: ${measure(result.movable)}`
     : result?.status === 'item_missing' ? t.missing : save.isError || (result && result.status !== 'done') ? t.error : null;
-  return <View style={[styles.line, focused && styles.focused]}>
-    <NavRow icon="cube-outline" title={name} subtitle={corrected ? `${t.adjusted} · ${measure(received)}` : measure(received)}
-      onPress={() => router.push({ pathname: '/item/[id]', params: { id: item, delivery: receipt, line: String(index) } })} />
-    {paid ? <Text style={styles.detail}>{t.paid} · {paid}</Text> : null}
-    {corrected ? <Text style={styles.detail}>{t.original} · {measure(line.quantity)}</Text> : null}
-    {value === null ? <Button label={t.correct} variant="ghost" onPress={() => { save.reset(); setValue(String(received)); }} /> : <>
-      <Text style={styles.detail}>{t.quantity} · {line.unit}</Text>
+  return <View style={focused && styles.focused}>
+    <NavRow icon="cube-outline" title={name} subtitle={corrected ? `${t.adjusted}: ${measure(received)}` : measure(received)}
+      onPress={() => router.push({ pathname: '/item/[id]', params: { id: item, delivery: receipt, line: String(index) } })}
+      right={value === null ? <IconButton icon="create-outline" label={t.correct} onPress={() => { save.reset(); setValue(String(received)); }} /> : undefined} />
+    {paid || corrected || value !== null ? <Pad>
+    {paid ? <Text style={styles.detail}>{t.paid}: {paid}</Text> : null}
+    {corrected ? <Text style={styles.detail}>{t.original}: {measure(line.quantity)}</Text> : null}
+    {value === null ? null : <>
+      <Text style={styles.detail}>{t.quantity}: {line.unit}</Text>
       <Input accessibilityLabel={t.quantity} keyboardType="decimal-pad" value={value} editable={!save.isPending}
         onChangeText={next => { setValue(next); save.reset(); }} />
       <Button label={save.isPending ? t.saving : t.save} disabled={!Number.isFinite(quantity) || quantity < 0 || save.isPending} onPress={() => save.mutate()} />
       <Button label={t.cancel} disabled={save.isPending} variant="ghost" onPress={() => { setValue(null); save.reset(); }} />
       {problem ? <Text accessibilityRole="alert" style={styles.error}>{problem}</Text> : null}
     </>}
+    </Pad> : null}
   </View>;
 }
 
 const styles = StyleSheet.create({
-  line: { gap: space(2), paddingBottom: space(3), borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
-  focused: { borderWidth: 1, borderColor: colors.accent, borderRadius: space(3), padding: space(2) },
+  focused: { backgroundColor: colors.litSoft },
   detail: { color: colors.textDim, fontSize: type.f2 },
   error: { color: colors.danger, fontSize: type.f2 },
 });

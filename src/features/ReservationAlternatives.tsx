@@ -36,11 +36,11 @@ export function ReservationAlternatives({ collection, place, language, busy, onC
         <Text style={styles.error} accessibilityRole="alert">{t.error}</Text>
         <Button label={t.retry} variant="ghost" disabled={busy} onPress={() => void alternatives.refetch()} />
       </> : alternatives.data.alternatives.length ? alternatives.data.alternatives.map(entry => <View key={entry.place.uri} style={styles.group}>
-        <Text style={styles.detail}>{entry.missing_lines ? `${t.missing} · ${entry.missing_lines}` : t.covered}</Text>
+        <Text style={styles.detail}>{entry.missing_lines ? `${t.missing}: ${entry.missing_lines}` : t.covered}</Text>
         {entry.improved.map((line, index) => <Text key={`${line.line_id}-${index}`} style={styles.detail}>
-          {`${line.name} · ${t.found} ${formatRestockAmount(line.previous_missing - line.missing, line.unit, language)}`}
+          {`${line.name}: ${t.found} ${formatRestockAmount(line.previous_missing - line.missing, line.unit, language)}`}
         </Text>)}
-        <Button label={`${t.use} · ${entry.label}`} variant="ghost" disabled={busy} onPress={() => {
+        <Button label={`${t.use}: ${entry.label}`} variant="ghost" disabled={busy} onPress={() => {
           void onChoose({ roomId: stockRefId(entry.place), containerId: null, label: entry.label }).then(changed => {
             if (changed) setOpen(false);
           });

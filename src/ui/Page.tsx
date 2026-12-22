@@ -1,12 +1,12 @@
 // Una pantalla: su barra (título, buscador y botones), el contenido y, si lo tiene, el panel de detalle. En el teléfono el panel
 // va debajo del contenido y los botones que no caben, en «⋯».
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons } from './Icon';
 import { useRouter } from 'expo-router';
 import React, { createContext, useContext } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { tr } from '../i18n';
 import { colors, size, space, type, useWide, web } from '../theme';
-import { Button, IconButton } from './components';
+import { Button, IconButton, Inset } from './components';
 import { Dialog } from './Dialog';
 import { MoreMenu } from './Menu';
 
@@ -38,7 +38,7 @@ export function PageBar({ title, count, back, tools, search, children }: {
         {back ? <IconButton icon="chevron-back" label={tr('Volver', 'Back')} onPress={goBack} /> : wide ? null : <IconButton icon="menu" label={tr('Menú', 'Menu')} onPress={openMenu} />}
         <View style={styles.titles}>
           <Text style={styles.title} numberOfLines={1} accessibilityRole="header">{title}</Text>
-          {count !== undefined && count !== null && count !== '' ? <Text style={styles.count} numberOfLines={1}>{count}</Text> : null}
+          {count !== undefined && count !== null && count !== '' && (wide || String(count).length < 14) ? <Text style={styles.count} numberOfLines={1}>{count}</Text> : null}
         </View>
         {wide ? search : null}
         <View style={{ flex: 1 }} />
@@ -50,13 +50,13 @@ export function PageBar({ title, count, back, tools, search, children }: {
   );
 }
 
-export function Page({ title, count, back, tools, search, inspector, children, scroll = true, above }: {
+export function Page({ title, count, back, tools, search, inspector, children, scroll = true, above, scrollRef }: {
   title: string; count?: string | number | null; back?: boolean | (() => void); tools?: (Tool | null | false | undefined)[]; search?: React.ReactNode;
-  inspector?: React.ReactNode; children: React.ReactNode; scroll?: boolean; above?: React.ReactNode;
+  inspector?: React.ReactNode; children: React.ReactNode; scroll?: boolean; above?: React.ReactNode; scrollRef?: React.Ref<ScrollView>;
 }) {
   const wide = useWide();
   const body = scroll
-    ? <ScrollView style={styles.fill} contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">{above}{children}{!wide && inspector ? <View style={styles.under}>{inspector}</View> : null}</ScrollView>
+    ? <ScrollView ref={scrollRef} style={styles.fill} contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">{above}{children}{!wide && inspector ? <View style={styles.under}>{inspector}</View> : null}</ScrollView>
     : <View style={styles.fill}>{above}{children}</View>;
   return (
     <View style={styles.page}>
@@ -71,11 +71,13 @@ export function Page({ title, count, back, tools, search, inspector, children, s
 
 /** Un bloque del panel de detalle. */
 export function Block({ title, extra, children }: { title?: string; extra?: React.ReactNode; children?: React.ReactNode }) {
+  const bare = useContext(InPhoneDetail);
+  if (bare) return <View style={{ gap: space(2) }}>{children}</View>;
   return (
-    <View style={styles.block}>
+    <Inset.Provider value><View style={styles.block}>
       {title ? <View style={styles.blockHead}><Text style={styles.blockTitle} accessibilityRole="header">{title}</Text>{typeof extra === 'string' ? <Text style={styles.count}>{extra}</Text> : extra}</View> : null}
       {children}
-    </View>
+    </View></Inset.Provider>
   );
 }
 
@@ -95,7 +97,7 @@ export function ListTitle({ children, extra }: { children: string; extra?: React
   return <View style={styles.listTitle}><Text style={styles.listText} accessibilityRole="header">{children}</Text>{typeof extra === 'string' ? <Text style={styles.count}>{extra}</Text> : extra}</View>;
 }
 /** Lo que no es una tabla: formularios y avisos, con margen y sin estirarse. */
-export const Pad = ({ children }: { children: React.ReactNode }) => <View style={styles.pad}>{children}</View>;
+export const Pad = ({ children }: { children: React.ReactNode }) => <Inset.Provider value><View style={styles.pad}>{children}</View></Inset.Provider>;
 /** Una línea de estado o de error, con su botón si se puede hacer algo. */
 export function Note({ children, error, action, onAction }: { children: React.ReactNode; error?: boolean; action?: string; onAction?: () => void }) {
   return (
@@ -105,9 +107,10 @@ export function Note({ children, error, action, onAction }: { children: React.Re
     </View>
   );
 }
+const InPhoneDetail = createContext(false);
 /** El detalle de lo elegido: en el ordenador va en el panel (esto no pinta nada); en el teléfono, en una ventana. */
 export function PhoneDetail({ title, open, onClose, children }: { title: string; open: boolean; onClose: () => void; children: React.ReactNode }) {
-  return useWide() ? null : <Dialog title={title} visible={open} onClose={onClose}>{children}</Dialog>;
+  return useWide() ? null : <Dialog title={title} visible={open} onClose={onClose}><InPhoneDetail.Provider value>{children}</InPhoneDetail.Provider></Dialog>;
 }
 export const Dim = ({ children }: { children: React.ReactNode }) => <Text style={styles.dim}>{children}</Text>;
 

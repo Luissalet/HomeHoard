@@ -4,7 +4,7 @@ import React, { useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { newId } from '../db/ids';
 import { colors, space, type } from '../theme';
-import { Button, Input, NavRow } from '../ui/components';
+import { Button, CheckRow, Input, NavRow } from '../ui/components';
 import { formatRestockAmount, type RestockOrder } from './RestockOrders';
 import { flushLocal, uiCall } from './serverApi';
 import type { HandoffResult } from './stockHandoffs';
@@ -85,11 +85,10 @@ export function ReservationRestock({ collection, name, finished, hasShortages, v
           const state = [
             line.on_order ? `${t.incoming} ${measure(line.on_order, line.unit)}` : '',
             line.unconfirmed ? `${t.awaiting} ${measure(line.unconfirmed, line.unit)}` : '',
-          ].filter(Boolean).join(' · ');
-          const status = state ? ` · ${state}` : '';
-          return line.to_order ? <Button key={line.id}
-            label={`${picked ? '✓ ' : ''}${line.name} · ${t.stillNeeded} ${measure(line.to_order, line.unit)}${status}`}
-            variant={picked ? 'primary' : 'ghost'} disabled={send.isPending}
+          ].filter(Boolean).join(', ');
+          const status = state ? `, ${state}` : '';
+          return line.to_order ? <CheckRow key={line.id} title={line.name}
+            subtitle={`${t.stillNeeded} ${measure(line.to_order, line.unit)}${status}`} checked={picked} disabled={send.isPending}
             onPress={() => setSelection(picked ? selected.filter(id => id !== line.id) : [...selected, line.id])} />
             : <Text key={line.id} style={styles.detail}>{line.name}{status}</Text>;
         })}

@@ -1,6 +1,6 @@
 // Sheets de creación/edición de habitaciones y muebles: nombre + tipo (con
 // icono) + color en un solo paso, en lugar de un prompt de texto plano.
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons } from '../ui/Icon';
 import React, { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { tr } from '../i18n';

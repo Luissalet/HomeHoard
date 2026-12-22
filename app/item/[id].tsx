@@ -84,7 +84,7 @@ export default function ItemScreen() {
   const item = q.data?.item;
   if (q.isError || !item) {
     return <FamilyDetailState back={() => router.replace('/(tabs)')}
-      missingLabel={from === 'hoard' ? undefined : 'Objeto no encontrado'} retry={q.isError ? () => { void q.refetch(); } : undefined} />;
+      missingLabel={from === 'hoard' ? undefined : tr('Objeto no encontrado', 'Item not found')} retry={q.isError ? () => { void q.refetch(); } : undefined} />;
   }
 
   const tags = q.data!.tags ?? [];
@@ -128,7 +128,7 @@ export default function ItemScreen() {
           </View>
         </FamilyArrival>
         {delivery ? <ItemDeliveryContext item={id} receipt={delivery} line={line} english={english} /> : null}
-        <ItemForm
+        <ItemForm itemId={id}
           initial={{ name: item.name, description: item.description, quantity: item.quantity, photoUri: item.photo_uri, favorite: item.favorite === 1, tagIds: tags.map((t) => t.id), location: { roomId: item.room_id, containerId: item.container_id, label } }}
           submitLabel={tr('Guardar cambios', 'Save changes')} saveWhenChanged
           onSubmit={async (_v: ItemFormValues, patch) => {

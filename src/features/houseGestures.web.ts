@@ -1,7 +1,7 @@
 // Los gestos de la familia (Espacio, Ctrl K, bandeja, arrastrar: /api/family/gestures.js) con lo que esta casa sabe hacer:
 // abrir sus cosas sin recargar, buscar objetos y sitios, y mover un objeto soltándolo encima de una habitación o un mueble.
 import { useQueryClient } from '@tanstack/react-query';
-import { useRouter } from 'expo-router';
+import { usePathname, useRouter } from 'expo-router';
 import { useEffect, useRef } from 'react';
 import { getServerSync } from '../db/serverSync';
 import { useData } from '../db/provider';
@@ -33,6 +33,18 @@ export function useHouseGestures(): void {
   const actions = useItemActions();
   const live = useRef({ router, store, qc, toast, actions });
   live.current = { router, store, qc, toast, actions };
+
+  // El enrutador deja a veces una marca suya en la dirección al abrir algo desde fuera de una pantalla: no es parte del enlace.
+  const path = usePathname();
+  useEffect(() => {
+    const clean = setTimeout(() => {   // la dirección se escribe después de cambiar de pantalla
+      const at = new URL(window.location.href);
+      if (!at.searchParams.has('__EXPO_ROUTER_key')) return;
+      at.searchParams.delete('__EXPO_ROUTER_key');
+      window.history.replaceState(window.history.state, '', at);
+    }, 300);
+    return () => clearTimeout(clean);
+  }, [path]);
 
   useEffect(() => {
     const go = (path: string) => live.current.router.push(path as never);

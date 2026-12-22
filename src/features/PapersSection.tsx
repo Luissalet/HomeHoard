@@ -1,14 +1,15 @@
 // «Papeles» y «Manual» del objeto: documentos de Kafka's Hoard vinculados (factura, garantía, manual…), su garantía,
 // vincular uno existente, subir uno nuevo y buscar dentro de los manuales con cita de página. Todo pasa por el ordenador
 // y el Hoard Hub; cuando no están, se dice por qué.
-import { Ionicons } from '@expo/vector-icons';
+import { tr } from '../i18n';
+import { Ionicons } from '../ui/Icon';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import React, { useState } from 'react';
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useData } from '../db/provider';
 import type { ID } from '../db/types';
 import { useSyncStatus } from '../db/useSync';
-import { colors, radius, space, type } from '../theme';
+import { colors, space, type } from '../theme';
 import { Button, Input } from '../ui/components';
 import { Badge, Segmented } from '../ui/form';
 import { useToast } from '../ui/ToastProvider';
@@ -22,9 +23,9 @@ import {
 } from './serverApi';
 
 const UPLOAD_KINDS = [
-  { key: 'invoice', label: 'Factura' },
-  { key: 'receipt', label: 'Ticket' },
-  { key: 'warranty', label: 'Garantía' },
+  { key: 'invoice', label: tr('Factura', 'Invoice') },
+  { key: 'receipt', label: tr('Ticket', 'Receipt') },
+  { key: 'warranty', label: tr('Garantía', 'Warranty') },
   { key: 'manual', label: 'Manual' },
 ] as const;
 
@@ -98,14 +99,14 @@ export function PapersSection({ itemId, itemName }: { itemId: ID; itemName: stri
       await flushLocal();
       const r = await kafkaUpload(itemId, uploadKind, file.name, file.data);
       if (!r.ok) {
-        toast(r.message ?? 'Kafka no ha podido archivarlo');
+        toast(r.message ?? tr('Kafka no ha podido archivarlo', 'Kafka could not file it'));
         return;
       }
       await refreshFromServer();
       await qc.invalidateQueries();
-      toast(r.duplicate_of ? 'Kafka ya tenía ese documento: queda vinculado' : 'Archivado en Kafka y vinculado');
+      toast(r.duplicate_of ? tr('Kafka ya tenía ese documento: queda vinculado', 'Kafka already had that document: it is now linked') : tr('Archivado en Kafka y vinculado', 'Filed in Kafka and linked'));
     } catch (e) {
-      toast(e instanceof Error ? e.message : 'No se pudo subir');
+      toast(e instanceof Error ? e.message : tr('No se pudo subir', 'It could not be uploaded'));
     } finally {
       setBusy(false);
     }
@@ -118,7 +119,7 @@ export function PapersSection({ itemId, itemName }: { itemId: ID; itemName: stri
       const r = await manualSearch(itemId, query.trim());
       setHits({ results: r.results ?? [], message: r.message });
     } catch (e) {
-      setHits({ results: [], message: e instanceof Error ? e.message : 'No se pudo buscar' });
+      setHits({ results: [], message: e instanceof Error ? e.message : tr('No se pudo buscar', 'The search failed') });
     }
   }
 
@@ -131,68 +132,65 @@ export function PapersSection({ itemId, itemName }: { itemId: ID; itemName: stri
     <View style={styles.card}>
       <View style={styles.head}>
         <Ionicons name="folder-open-outline" size={16} color={colors.textDim} />
-        <Text style={styles.title}>Papeles</Text>
+        <Text style={styles.title}>{tr('Papeles', 'Papers')}</Text>
         <View style={{ flex: 1 }} />
-        {linked.length ? <Text style={styles.dim}>{linked.length === 1 ? '1 documento' : `${linked.length} documentos`}</Text> : null}
+        {linked.length ? <Text style={styles.dim}>{linked.length === 1 ? tr('1 documento', '1 document') : tr(`${linked.length} documentos`, `${linked.length} documents`)}</Text> : null}
       </View>
       {!connected ? (
         <Text style={styles.dim}>
-          Las facturas, garantías y manuales viven en Kafka's Hoard, en el ordenador. {OFFLINE_MESSAGE}
-          {linked.length ? ` Este objeto tiene ${linked.length} vinculados.` : ''}
+          {tr('Las facturas, garantías y manuales están en Kafka, en el ordenador.', 'Invoices, warranties and manuals are in Kafka, on the computer.')} {OFFLINE_MESSAGE}
         </Text>
       ) : (
         <View style={{ gap: space(2) }}>
-          {papers.isLoading ? <Text style={styles.dim}>Consultando Kafka…</Text> : null}
+          {papers.isLoading ? <Text style={styles.dim}>{tr('Consultando Kafka…', 'Asking Kafka…')}</Text> : null}
           {papers.error ? <Text style={styles.warn}>{(papers.error as Error).message}</Text> : null}
           {kafkaProblem ? <Text style={styles.warn}>{kafkaProblem}</Text> : null}
           {docs.map((d) => (
             <View key={d.id} style={styles.doc}>
               <View style={{ flex: 1 }}>
                 <PaperLink docId={d.id} uri={d.uri} label={d.title ?? d.id} />
-                <Text style={styles.dim}>{[d.kind_label ?? d.kind, d.issuer, d.issue_date ? formatDay(d.issue_date) : null].filter(Boolean).join(' · ')}</Text>
+                <Text style={styles.dim}>{[d.kind_label ?? d.kind, d.issuer, d.issue_date ? formatDay(d.issue_date) : null].filter(Boolean).join(', ')}</Text>
               </View>
-              <Pressable accessibilityLabel={`Desvincular ${d.title ?? d.id}`} hitSlop={8} onPress={() => setLinks(linked.filter((x) => x !== d.id))}>
+              <Pressable accessibilityLabel={tr(`Desvincular ${d.title ?? d.id}`, `Unlink ${d.title ?? d.id}`)} hitSlop={8} onPress={() => setLinks(linked.filter((x) => x !== d.id))}>
                 <Ionicons name="close-circle-outline" size={20} color={colors.textDim} />
               </Pressable>
             </View>
           ))}
-          {p?.missing?.length ? <Text style={styles.dim}>{p.missing.length} vinculados ya no están en Kafka.</Text> : null}
+          {p?.missing?.length ? <Text style={styles.dim}>{tr(`${p.missing.length} vinculados ya no están en Kafka.`, `${p.missing.length} linked are no longer in Kafka.`)}</Text> : null}
           {warranty ? (
             <View style={styles.warranty}>
-              <Badge label={warranty.active ? 'En garantía' : 'Garantía terminada'} tone={warranty.active ? 'good' : 'dim'} />
+              <Badge label={warranty.active ? tr('En garantía', 'In warranty') : tr('Garantía terminada', 'Warranty ended')} tone={warranty.active ? 'good' : 'dim'} />
               <Text style={styles.v}>{warrantyLine(warranty.until)?.text}</Text>
               <Text style={styles.dim}>{warranty.basis} {warranty.cite}</Text>
               {details.data?.warranty_until !== warranty.until ? (
-                <Pressable onPress={async () => { await data.saveItemDetails(itemId, { warranty_until: warranty.until, warranty_source: 'kafka' }); await qc.invalidateQueries(); toast('Garantía copiada a la ficha'); }}>
-                  <Text style={styles.link}>Usar esta fecha en la ficha</Text>
+                <Pressable onPress={async () => { await data.saveItemDetails(itemId, { warranty_until: warranty.until, warranty_source: 'kafka' }); await qc.invalidateQueries(); toast(tr('Garantía copiada a la ficha', 'Warranty copied to the details')); }}>
+                  <Text style={styles.link}>{tr('Usar esta fecha en la ficha', 'Use this date in the details')}</Text>
                 </Pressable>
               ) : null}
             </View>
           ) : null}
           <View style={styles.actions}>
-            <Button label="Vincular documento" variant="ghost" onPress={() => setLinking(true)} />
-          </View>
-          <View style={{ gap: space(2) }}>
             <Segmented options={UPLOAD_KINDS.map((k) => ({ key: k.key as string, label: k.label }))} value={uploadKind} onChange={setUploadKind} />
-            <Button label={busy ? 'Subiendo…' : 'Subir factura / manual'} onPress={() => { if (!busy) void upload(); }} />
+            <Button label={busy ? tr('Subiendo…', 'Uploading…') : tr('Subir', 'Upload')} icon="add" variant="ghost" disabled={busy} onPress={() => { void upload(); }} />
+            <Button label={tr('Vincular uno que ya esté', 'Link an existing one')} variant="ghost" onPress={() => setLinking(true)} />
           </View>
 
           <MemoryPapers itemId={itemId} itemName={itemName} />
           <View style={styles.sep} />
           <View style={styles.head}>
-            <Ionicons name="book-outline" size={18} color={colors.accent} />
+            <Ionicons name="book-outline" size={16} color={colors.textDim} />
             <Text style={styles.title}>Manual</Text>
           </View>
           <View style={{ flexDirection: 'row', gap: space(2) }}>
-            <Input style={{ flex: 1, minWidth: 0 }} value={query} onChangeText={setQuery} placeholder={`Buscar en el manual de ${itemName}`} accessibilityLabel="Buscar en el manual" onSubmitEditing={search} />
-            <Button label="Buscar" variant="ghost" onPress={search} />
+            <Input style={{ flex: 1, minWidth: 0 }} value={query} onChangeText={setQuery} placeholder={tr('Buscar en el manual', 'Search the manual')} accessibilityLabel={tr('Buscar en el manual', 'Search the manual')} onSubmitEditing={search} />
+            <Button label={tr('Buscar', 'Search')} variant="ghost" onPress={search} />
           </View>
           {hits?.results.map((h, i) => (
             <View key={`${h.doc_id}-${h.page}-${i}`} style={styles.doc}>
               <View style={{ flex: 1, gap: 2 }}>
                 <Snippet text={h.snippet} />
                 <PaperLink docId={h.doc_id} uri={h.uri} locator={h.locator} page={h.page} cite
-                  label={[h.title, 'p. ' + h.page, h.cite].join(' · ')} />
+                  label={[h.title, 'p. ' + h.page, h.cite].join(', ')} />
               </View>
             </View>
           ))}
@@ -210,25 +208,25 @@ function LinkSheet({ visible, onClose, linked, itemName, onLink }: { visible: bo
   const q = useQuery({ queryKey: ['kafkaSearch', submitted, visible], enabled: visible, retry: false, queryFn: () => kafkaSearch(submitted) });
   const docs = (q.data?.documents ?? []).filter((d) => !linked.includes(d.id));
   return (
-    <SheetShell title="Vincular un documento de Kafka" visible={visible} onClose={onClose}>
+    <SheetShell title={tr('Vincular un documento de Kafka', 'Link a document from Kafka')} visible={visible} onClose={onClose}>
       <View style={{ flexDirection: 'row', gap: space(2) }}>
-        <Input style={{ flex: 1, minWidth: 0 }} value={query} onChangeText={setQuery} placeholder="Título, emisor o texto" accessibilityLabel="Buscar en Kafka" onSubmitEditing={() => setSubmitted(query)} />
-        <Button label="Buscar" variant="ghost" onPress={() => setSubmitted(query)} />
+        <Input style={{ flex: 1, minWidth: 0 }} value={query} onChangeText={setQuery} placeholder={tr('Título, emisor o texto', 'Title, issuer or text')} accessibilityLabel={tr('Buscar en Kafka', 'Search in Kafka')} onSubmitEditing={() => setSubmitted(query)} />
+        <Button label={tr('Buscar', 'Search')} variant="ghost" onPress={() => setSubmitted(query)} />
       </View>
-      {q.isLoading ? <Text style={styles.dim}>Buscando en Kafka…</Text> : null}
+      {q.isLoading ? <Text style={styles.dim}>{tr('Buscando en Kafka…', 'Searching in Kafka…')}</Text> : null}
       {q.error ? <Text style={styles.warn}>{(q.error as Error).message}</Text> : null}
       {q.data && !q.data.ok ? <Text style={styles.warn}>{q.data.message}</Text> : null}
       {docs.map((d) => (
         <Pressable key={d.id} style={styles.doc} accessibilityRole="button" onPress={() => { onLink(d); onClose(); }}>
           <View style={{ flex: 1, gap: 2 }}>
             <Text style={styles.docTitle}>{d.title ?? d.id}</Text>
-            <Text style={styles.dim}>{[d.kind_label ?? d.kind, d.issuer, d.issue_date ? formatDay(d.issue_date) : null].filter(Boolean).join(' · ')}</Text>
+            <Text style={styles.dim}>{[d.kind_label ?? d.kind, d.issuer, d.issue_date ? formatDay(d.issue_date) : null].filter(Boolean).join(', ')}</Text>
             {d.snippet ? <Snippet text={d.snippet} /> : null}
           </View>
           <Ionicons name="link-outline" size={20} color={colors.accent} />
         </Pressable>
       ))}
-      {q.data?.ok && !docs.length ? <Text style={styles.dim}>Kafka no tiene documentos que encajen.</Text> : null}
+      {q.data?.ok && !docs.length ? <Text style={styles.dim}>{tr('Kafka no tiene documentos que encajen.', 'Kafka has no matching documents.')}</Text> : null}
     </SheetShell>
   );
 }
@@ -239,11 +237,11 @@ const styles = StyleSheet.create({
   title: { color: colors.text, fontSize: type.f2, fontWeight: '600' },
   dim: { color: colors.textDim, fontSize: type.f2 },
   warn: { color: colors.warn, fontSize: type.f2, fontWeight: '600' },
-  doc: { flexDirection: 'row', alignItems: 'center', gap: space(3), padding: space(3), borderRadius: radius.md, backgroundColor: colors.surface2 },
-  docTitle: { color: colors.accent, fontSize: type.f2, fontWeight: '600' },
-  warranty: { gap: space(1), padding: space(3), borderRadius: radius.md, borderWidth: 1, borderColor: colors.border },
+  doc: { flexDirection: 'row', alignItems: 'center', gap: space(3), paddingVertical: space(1.5), borderBottomWidth: 1, borderBottomColor: colors.border },
+  docTitle: { color: colors.text, fontSize: type.f2, fontWeight: '500' },
+  warranty: { gap: space(1) },
   actions: { flexDirection: 'row', gap: space(2), flexWrap: 'wrap' },
-  link: { color: colors.accent, fontWeight: '600' },
+  link: { color: colors.text, textDecorationLine: 'underline', fontSize: type.f2 },
   v: { color: colors.text, fontSize: type.f2 },
   hit: { fontWeight: '600', backgroundColor: colors.litSoft, color: colors.text },
   cite: { color: colors.accent, fontSize: type.f1, fontWeight: '600' },

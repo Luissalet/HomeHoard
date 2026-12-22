@@ -54,16 +54,16 @@ export default function RootLayout() {
                     <Stack.Screen name="container/[id]" options={{ headerShown: false }} />
                     <Stack.Screen name="item/[id]" options={{ headerShown: false }} />
                     <Stack.Screen name="+not-found" options={{ headerShown: false }} />
-                    <Stack.Screen name="add" options={{ title: tr('Guardar un objeto', 'Add an item') }} />
+                    <Stack.Screen name="add" options={{ headerShown: false }} />
                     <Stack.Screen name="scan" options={{ title: tr('Escanear una etiqueta', 'Scan a label') }} />
-                    <Stack.Screen name="stock-locations" options={{ title: tr('Existencias por ubicación', 'Stock by location') }} />
-                    <Stack.Screen name="stocktake" options={{ title: tr('Recontar existencias', 'Count stock') }} />
-                    <Stack.Screen name="purchase-reconciliation" options={{ title: tr('Conciliar compra', 'Reconcile purchase') }} />
-                    <Stack.Screen name="deliveries" options={{ title: tr('Recepciones', 'Deliveries') }} />
-                    <Stack.Screen name="restock" options={{ title: tr('Reposición', 'Restock') }} />
+                    <Stack.Screen name="stock-locations" options={{ headerShown: false }} />
+                    <Stack.Screen name="stocktake" options={{ headerShown: false }} />
+                    <Stack.Screen name="purchase-reconciliation" options={{ headerShown: false }} />
+                    <Stack.Screen name="deliveries" options={{ headerShown: false }} />
+                    <Stack.Screen name="restock" options={{ headerShown: false }} />
                     <Stack.Screen name="loans" options={{ headerShown: false }} />
-                    <Stack.Screen name="kits" options={{ title: tr('Kits y equipo', 'Kits and gear') }} />
-                    <Stack.Screen name="warranties" options={{ title: tr('Garantías', 'Warranties') }} />
+                    <Stack.Screen name="kits" options={{ headerShown: false }} />
+                    <Stack.Screen name="warranties" options={{ headerShown: false }} />
                   </Stack>
                 </Shell>
               </ItemActionsProvider>
