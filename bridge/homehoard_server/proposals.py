@@ -187,6 +187,13 @@ def _things(name: str, args: dict[str, Any], result: Any) -> list[str]:
     return out
 
 
+def _known(ctx: T.Ctx, uri: str) -> bool:
+    """Whether the address is of something that is there: «Lavadora» and an id look the same, and a name is found when the tool runs."""
+    kind, rid = uri.rsplit("/", 2)[1:]
+    load = {"item": load_item, "task": load_task, "album": CF.load}.get(kind)
+    return load is None or load(ctx, unquote(rid)) is not None
+
+
 def _goes(change: dict[str, Any]) -> Optional[str]:
     """Where a change leaves an object: the path of the place it is moved to or created in."""
     after = change.get("after")
@@ -208,7 +215,8 @@ class HomeProposals:
         core.kind("room", load=_place_doc("rooms"), apply=_place_apply("rooms"), title=name_of("rooms"), label=_label, url=lambda rid, path: f"/room/{rid}")
         core.kind("container", load=_place_doc("containers"), apply=_place_apply("containers"), title=name_of("containers"), label=_label, url=lambda rid, path: f"/container/{rid}")
         CF.adopt(core)
-        core.tools(T.TOOLS_BY_NAME, call=T.call, rehearse=REHEARSE | CF.REHEARSE, things=_things)
+        core.tools(T.TOOLS_BY_NAME, call=T.call, rehearse=REHEARSE | CF.REHEARSE,
+                   things=lambda name, args, result: [uri for uri in _things(name, args, result) if result is not None or _known(ctx, uri)])
 
     def listing(self, uri: str, status: str, limit: int) -> dict[str, Any]:
         """The proposals of a thing. A room or a piece of furniture also shows those that touch what is kept in it or bring something

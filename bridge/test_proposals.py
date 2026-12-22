@@ -48,6 +48,15 @@ class ProposalsTest(unittest.TestCase):
     def place(self, rid):
         return self.app.store.get("items", rid)["container_id"]
 
+    def test_an_object_called_by_a_name_of_one_word_can_be_proposed_on(self):
+        made = self.http("/api/agent/call", {"name": "home_update_item", "arguments": {"item": "Taladro", "note": "Con brocas"}, "reason": "Ordenar", "mode": "propose"},
+                         Authorization=f"Bearer {self.app.token}", **{"X-Agent-Id": "faustus"})
+        self.assertEqual(self.http(f"/api/family/proposals/{made['proposal']['id']}")["uri"], "hoard://homehoard/item/drill")
+        self.assertIsNone(self.app.store.get("items", "drill").get("description"))
+        added = self.http("/api/agent/call", {"name": "maintenance_add", "arguments": {"target_kind": "item", "target": "Linterna", "title": "Cambiar pilas", "every_months": 6}, "reason": "Ordenar", "mode": "propose"},
+                          Authorization=f"Bearer {self.app.token}", **{"X-Agent-Id": "faustus"})
+        self.assertIn("/task/", self.http(f"/api/family/proposals/{added['proposal']['id']}")["uri"])
+
     def test_some_are_kept_some_discarded_and_one_taken_back(self):
         opened = self.agent("proposal_open", uri="hoard://homehoard/room/r", request="Ordena el trastero")
         version = self.app.store.info()["version"]
