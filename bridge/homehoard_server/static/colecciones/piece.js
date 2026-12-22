@@ -72,7 +72,7 @@ function wire(side, p) {
     box.querySelector('[data-open]')?.addEventListener('click', () => { openCopy = openCopy === c.id ? '' : c.id; drawPiece(side, p); });
     box.querySelector('form')?.addEventListener('change', (e) => { const { name, value: v } = e.target; if (name) send('copy', { [name]: name === 'place' ? placeRef(v) : name === 'cost' ? v.trim() || null : v }); });
     box.querySelector('form')?.addEventListener('submit', (e) => { e.preventDefault(); document.activeElement.blur(); });
-    box.querySelector('[data-listing]')?.addEventListener('click', async (e) => { const r = await ask('/api/family/open', { uri: e.target.dataset.listing, start: true }).catch((err) => ({ ok: false, reason: err.message })); if (!r.ok) toast(X.failed, { bad: true }); });
+    box.querySelector('[data-listing]')?.addEventListener('click', async (e) => { const r = await ask('/api/family/open', { uri: e.target.dataset.listing, start: true, mode: window.hoardGestures?.openMode?.() }).catch((err) => ({ ok: false, reason: err.message })); if (!r.ok) toast(X.failed, { bad: true }); else if (!r.opened) window.hoardGestures?.arrive?.(r); });
     box.querySelector('[data-photo]')?.addEventListener('click', async (e) => {
       const put = async () => { const file = await pickFile('image/*', { capture: matchMedia('(pointer:coarse)').matches }); if (file) try { send('copy', { photo: (await shrink(file)).url() }); } catch { toast(X.failed, { bad: true }); } };
       if (c.photo) menu(e.currentTarget, [[X.addPhoto, put], [X.removePhoto, () => send('copy', { photo: '' })]]); else put();
