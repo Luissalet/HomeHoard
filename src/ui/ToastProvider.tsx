@@ -98,7 +98,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: space(4),
     maxWidth: 480,
-    marginHorizontal: space(5),
+    marginHorizontal: 60, // junto a la llave del asistente, nunca debajo
     backgroundColor: colors.surface,
     ...web({ boxShadow: 'var(--hoard-s3, 0 12px 34px rgba(0,0,0,.45)), 0 0 0 1px var(--hoard-borde)' }),
     borderRadius: radius.md,
