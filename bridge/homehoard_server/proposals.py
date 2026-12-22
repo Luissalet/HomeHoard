@@ -1,11 +1,15 @@
-"""An agent's changes to the home, kept apart until the person keeps or discards each one (``hoard_link/fam_proposals.py``).
+"""An agent's changes to the home, kept apart until the person keeps or discards each one (``hoard_link/fam_proposals.py``), and the
+record of what it wrote at once, place by place, so that any of it can be taken back (``hoard_link/fam_undo.py``).
 
 The home is a JSON file, so a tool is rehearsed on a copy of the tables that is thrown away (:meth:`HomeStore.rehearsal`).
 Documents leave out ids and dates that change on their own; a place is written as its path, which is what the person reads."""
 from __future__ import annotations
 
 import json
+import logging
 import re
+import threading
+import time
 from typing import Any, Optional
 from urllib.parse import parse_qs, unquote
 
@@ -13,10 +17,15 @@ from . import APP_ID
 from . import maintenance as MT
 from . import tools as T
 from .collecting import family as CF
-from .hoard_link import agent_journal
+from .hoard_link import agent_journal, fam_undo
 from .hoard_link.agentkit import AppError
 from .hoard_link.fam_proposals import MISSING, PATH, SCRIPT_PATH, Proposals
 
+log = logging.getLogger("homehoard.proposals")
+UNDO_PATH = "/api/agent/changes"
+#: which thing the rows of each table belong to, and the field that names it
+ROWS = {"items": ("item", "id"), "item_details": ("item", "item_id"), "itemTags": ("item", "item_id"), "maintenance_tasks": ("task", "id"),
+        "packing_kits": ("kit", "id"), "rooms": ("room", "id"), "containers": ("container", "id")}
 TASK_FIELDS = ("title", "next_due", "every_days", "every_months", "anchor_month", "notes", "basis", "legal_ref", "paused")
 TASK_ROW = ("target_kind", "target_id", "template_id")
 LABELS = {"name": "Nombre", "place": "Sitio", "quantity": "Cantidad", "unit": "Unidad", "note": "Nota", "favorite": "Favorito", "tags": "Etiquetas", "requests": "Contenido",
@@ -217,6 +226,66 @@ class HomeProposals:
         CF.adopt(core)
         core.tools(T.TOOLS_BY_NAME, call=T.call, rehearse=REHEARSE | CF.REHEARSE,
                    things=lambda name, args, result: [uri for uri in _things(name, args, result) if result is not None or _known(ctx, uri)])
+        self._here = threading.local()                       # the rows that the call of this thread writes
+        app.store.listeners.append(self._wrote)
+
+    # ------------------------------------------------------------------ what an agent writes at once
+    def _wrote(self, event: dict[str, Any]) -> None:
+        rows = getattr(self._here, "rows", None)
+        if rows is not None:
+            rows += [(table, rid) for table, ids in event["changed"].items() for rid in ids]
+
+    def _named(self, before: dict[str, Any], rows: list[tuple[str, str]]) -> list[str]:
+        """The addresses of the things those rows belong to."""
+        out, now = [], self.app.store
+        for table, rid in rows:
+            kind, field = ROWS.get(table, ("", ""))
+            row = now.get(table, rid) or before.get(table, {}).get(rid) or {}
+            owner = rid if field == "id" else row.get(field) or row.get("id")
+            if kind and owner:
+                out.append(f"hoard://{APP_ID}/{kind}/{owner}")
+        return list(dict.fromkeys(out))
+
+    def _recorded(self, name: str, arguments: dict[str, Any], *, agent: str, session: str, reason: str) -> dict[str, Any]:
+        """Run a write and keep what it changed, place by place. The tool finds things by their name, so which ones it wrote is known
+        when it has written them: the home as it was is looked at then."""
+        store, changes, started = self.app.store, self.core.changes, time.monotonic()
+        before, self._here.rows = store.freeze(), []
+        watch = changes.begin(name, arguments, session=session or agent, uris=CF.named(self.app.ctx, name, arguments))
+        result, error = None, None
+        try:
+            result = T.call(self.app.ctx, name, arguments)
+            return result
+        except Exception as problem:
+            error = problem
+            raise
+        finally:
+            rows, self._here.rows = self._here.rows, None
+            try:
+                with store.as_of(before):
+                    for uri in self._named(before, rows) if watch is not None else ():
+                        if uri not in watch.docs:
+                            old = self.core.document(uri)
+                            if old is not MISSING or self.core.kinds[uri.split("/")[3]].whole:
+                                watch.docs[uri] = old        # a room made on the way is not a thing the agent was asked for
+                changes.note(watch, name, arguments, result, agent=agent, session=session, reason=reason, ok=error is None, error=str(error or ""),
+                             ms=int((time.monotonic() - started) * 1000))
+            except Exception:  # noqa: BLE001 - the record never breaks a call
+                changes.drop(watch)
+                log.exception("the changes of %s could not be recorded", name)
+
+    def undoing(self, handler: Any, verb: str, asked: dict[str, Any]) -> bool:
+        """The routes of the record, for the Hub: what was changed, what an undo would do, and doing it."""
+        if not handler._bearer_ok():
+            handler._json(401, {"ok": False, "error": "Token no válido", "code": "unauthorized"})
+            return True
+        body, status = fam_undo.answer(self.core.changes, verb, asked)
+        handler._json(status, body)
+        return True
+
+    def promises(self, tools: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """The catalogue with, on each write, whether it can be taken back: said before it is called."""
+        return [t if t["annotations"]["readOnlyHint"] else {**t, "x-undo": self.core.changes.promise(t["name"], t["annotations"])} for t in tools]
 
     def listing(self, uri: str, status: str, limit: int) -> dict[str, Any]:
         """The proposals of a thing. A room or a piece of furniture also shows those that touch what is kept in it or bring something
@@ -255,7 +324,12 @@ class HomeProposals:
                 or (name in CF.READING and CF.READING[name](arguments)) or name == "home_photo_inventory"     # it only opens a proposal of its own
             apart = self.core.plan(name, arguments, write=not reading, agent=agent, session=session, reason=str(body.get("reason") or ""),
                                    mode=str(headers.get("X-Hoard-Mode") or body.get("mode") or ""), proposal=str(headers.get("X-Hoard-Proposal") or body.get("proposal") or ""))
-            return apart() if apart else T.call(self.app.ctx, name, arguments)
+            if apart:
+                return apart()
+            if reading:
+                self.core.changes.looked(name, arguments, session or agent)
+                return T.call(self.app.ctx, name, arguments)
+            return self._recorded(name, arguments, agent=agent, session=session, reason=str(body.get("reason") or ""))
         except AppError as error:
             raise T.ToolError(error.code, error.message, getattr(error, "hint", "") or "") from error
 
@@ -272,6 +346,8 @@ class HomeProposals:
             from .hoard_link.proposals_element import PROPOSALS_JS
             handler._send(200, PROPOSALS_JS.encode("utf-8"), "application/javascript; charset=utf-8", {"Cache-Control": "no-cache"})
             return True
+        if path == UNDO_PATH:
+            return self.undoing(handler, "list", {k: v[0] for k, v in parse_qs(raw_query).items()})
         if path != PATH and not path.startswith(PATH + "/"):
             return False
         if path == PATH:
@@ -281,7 +357,8 @@ class HomeProposals:
         return self._answer(handler, lambda: self.core.get(unquote(path[len(PATH) + 1:])))
 
     def post(self, handler: Any, path: str) -> bool:
-        if path != PATH and not path.startswith(PATH + "/"):
+        undo = path in (UNDO_PATH + "/plan", UNDO_PATH + "/apply")
+        if not undo and path != PATH and not path.startswith(PATH + "/"):
             return False
         length = int(handler.headers.get("Content-Length") or 0)
         try:
@@ -289,6 +366,8 @@ class HomeProposals:
         except ValueError:
             body = {}
         body = body if isinstance(body, dict) else {}
+        if undo:
+            return self.undoing(handler, path.rsplit("/", 1)[1], body)
         text = lambda key: str(body.get(key) or "")  # noqa: E731
         if path == PATH:
             return self._answer(handler, lambda: self.core.open(text("uri"), text("request"), title=text("title"), agent=text("agent"), session=text("session"), changes=body.get("changes")))

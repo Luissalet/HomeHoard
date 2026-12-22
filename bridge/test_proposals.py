@@ -3,6 +3,7 @@ import json
 import threading
 import unittest
 import urllib.error
+import urllib.parse
 import urllib.request
 from http.server import ThreadingHTTPServer
 from pathlib import Path
@@ -96,6 +97,47 @@ class ProposalsTest(unittest.TestCase):
         done = self.http(f"/api/family/proposals/{pid}/decide", {"keep": [change]})
         self.assertEqual((done["kept"], len(done["stale"])), ([], 1))
         self.assertEqual(self.app.store.get("items", "tent")["quantity"], 7)
+
+    def changed(self, **query):
+        return self.http("/api/agent/changes?" + urllib.parse.urlencode(query), Authorization=f"Bearer {self.app.token}")["changes"]
+
+    def undo(self, *ids):
+        bearer, select = {"Authorization": f"Bearer {self.app.token}"}, {"ids": list(ids)}
+        plan = self.http("/api/agent/changes/plan", {"select": select}, **bearer)
+        return plan, self.http("/api/agent/changes/apply", {"select": select, "digest": plan["digest"], "op": "-".join(ids)}, **bearer)
+
+    def test_what_is_written_at_once_is_kept_place_by_place_and_goes_back(self):
+        self.agent("home_update_item", item="Taladro", note="Con brocas", tags=["herramientas"])        # by its name: the tool finds it
+        self.agent("home_move_items", items=["tent", "lamp"], location="Estantería")
+        moved, edited = self.changed()
+        self.assertEqual((edited["tool"], edited["agent"], edited["session"], edited["reason"], edited["undo"]), ("home_update_item", "faustus", "s1", "Ordenar", "yes"))
+        self.assertEqual({(s["path"], json.dumps(s["before"]), json.dumps(s["after"], ensure_ascii=False)) for s in edited["steps"]},
+                         {("note", "null", '"Con brocas"'), ("tags", '""', '"herramientas"')})
+        self.assertEqual({(s["uri"].rsplit("/", 1)[1], s["before"], s["after"]) for s in moved["steps"]}, {("tent", ROOM, SHELF), ("lamp", ROOM, SHELF)})
+        self.app.store.patch_item("lamp", {"container_id": None})                                       # the person takes one out again
+        plan, done = self.undo(moved["id"], edited["id"])
+        self.assertEqual((plan["counts"]["back"], len(done["left"])), (3, 0))
+        self.assertEqual((self.place("tent"), self.place("lamp"), self.app.store.get("items", "drill")["description"]), (None, None, None))
+        self.assertEqual({c["state"] for c in self.changed() if c["what"] == "write"}, {"undone"})
+
+    def test_what_was_bought_goes_away_whole_and_the_same_purchase_again_does_not(self):
+        bought = self.agent("item_add_from_purchase", name="Router Demo", price=39.9, date="2026-12-20", source_ref="hoard://hub/purchase/7")
+        [line] = self.changed()
+        whole = self.http("/api/agent/changes?id=" + line["id"], Authorization=f"Bearer {self.app.token}")["change"]
+        self.assertEqual([(s["uri"].rsplit("/", 1)[1], s["op"], s["path"]) for s in whole["steps"]], [(bought["item_id"], "insert", "")])
+        self.assertIn("Por colocar", whole["steps"][0]["after"])
+        self.agent("item_add_from_purchase", name="router demo", source_ref="hoard://hub/purchase/7")
+        self.assertEqual(self.changed()[0]["steps"], [])
+        _plan, done = self.undo(line["id"])
+        self.assertEqual((len(done["undone"]), done["left"]), (1, []))
+        self.assertIsNotNone(self.app.store.get("items", bought["item_id"])["deleted_at"])
+        self.undo(self.changed()[0]["id"])                                                              # and the undo is undone
+        self.assertIsNone(self.app.store.get("items", bought["item_id"])["deleted_at"])
+
+    def test_the_catalogue_says_before_what_can_be_taken_back_and_the_record_asks_for_the_token(self):
+        said = {t["name"]: t.get("x-undo") for t in self.http("/api/agent/tools")["tools"]}
+        self.assertEqual((said["home_find_item"], said["home_move_item"], said["item_add_from_purchase"]), (None, "yes", "partly"))
+        self.assertEqual(self.http("/api/agent/changes")["code"], "unauthorized")
 
     def test_writes_outside_a_proposal_go_straight_in(self):
         self.agent("home_move_item", item="lamp", location="c")

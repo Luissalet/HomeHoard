@@ -582,7 +582,7 @@ def make_handler(app: App, *, phone_only: bool = False) -> type[BaseHTTPRequestH
                     one = lambda key: (q.get(key) or [""])[0]  # noqa: E731
                     self._json(200, AG.answer(lambda: app.ctx, one("from") or None, one("to") or None, one("sphere")))
                 elif path == "/api/agent/tools":
-                    self._json(200, {"app": APP_ID, "tools": [*T.catalog(), *app.proposals.catalog()], "instructions": T.INSTRUCTIONS})
+                    self._json(200, {"app": APP_ID, "tools": [*app.proposals.promises(T.catalog()), *app.proposals.catalog()], "instructions": T.INSTRUCTIONS})
                 elif path == "/api/settings":
                     self._json(200, app.public_settings())
                 elif path == "/api/homeassistant/status":

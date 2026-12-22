@@ -81,6 +81,21 @@ class HomeStore:
             finally:
                 self.state, self.rehearsing = real, False
 
+    def freeze(self) -> dict[str, dict[str, Any]]:
+        """The tables as they are now, to look at them later with :meth:`as_of`. A row that changes is replaced, never edited in place."""
+        with self.lock:
+            return {table: dict(rows) for table, rows in self.state["tables"].items()}
+
+    @contextlib.contextmanager
+    def as_of(self, tables: dict[str, dict[str, Any]]) -> Iterator[None]:
+        """Reads inside this block see the home as it was when those tables were frozen."""
+        with self.lock:
+            real, self.state = self.state, {**self.state, "tables": tables}
+            try:
+                yield
+            finally:
+                self.state = real
+
     def _save(self) -> None:
         if self.rehearsing:
             return

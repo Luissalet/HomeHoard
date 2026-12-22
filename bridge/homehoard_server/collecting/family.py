@@ -275,6 +275,19 @@ def adopt(core: Any) -> None:
               url=lambda cid, path: f"/colecciones/{cid}")
 
 
+def named(ctx: T.Ctx, name: str, args: dict[str, Any]) -> list[str]:
+    """The album a call names, by its id or by its name, before it runs."""
+    if not name.startswith("collection") or ctx.collecting is None or ctx.collecting.empty:
+        return []
+    try:
+        if args.get("piece") and not args.get("collection"):
+            found = _piece(ctx, str(args["piece"]).rsplit("/", 1)[-1])
+            return [address("album", found[0].id)] if found else []
+        return [address("album", S.open_album(ctx, args).id)] if args.get("collection") else []
+    except (T.ToolError, Problem):                           # a new one, or one that is not found: the tool will say
+        return []
+
+
 def touched(name: str, args: dict[str, Any], result: Any) -> list[str]:
     """The album a call is about."""
     if not name.startswith("collection"):
