@@ -54,6 +54,7 @@ class PhotoLookTest(unittest.TestCase):
         self.server.shutdown()
         self.server.server_close()
         self.app.proposals.core.close()
+        self.app.ctx.collecting.close()
         self.tmp.cleanup()
 
     def http(self, path, body=None):

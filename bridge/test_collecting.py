@@ -328,6 +328,7 @@ class Market(Case):
 class WithTheFamily(Case):
     def setUp(self):
         super().setUp()
+        self.addCleanup(lambda: self.app.proposals.core.close())
         self.call("collection_save", name="Estampas", kind="Cartas", series=[{"name": "Norte Boreal", "code": "NB", "total": 12}])
         self.call("collection_piece", action="update", piece="NB 2", name="Lince", barcode="8412345678905")
         self.call("collection_add", text="1, tres del 2", place="Caja roja", grade="Nuevo")
