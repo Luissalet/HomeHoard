@@ -3,6 +3,7 @@
 import { L, lang, day, days, num } from './textos.js';
 import { esc, api, call, toast, pickPhoto, icon } from './comun.js';
 import { openReader, readPhoto } from './lector.js';
+import * as looks from './fotos.js';
 
 const main = document.getElementById('main'), bar = document.getElementById('bar'), strip = document.getElementById('strip');
 const sheet = document.getElementById('sheet'), viewer = document.getElementById('viewer');
@@ -183,12 +184,14 @@ function drawPlace(v) {
   const s = session.get();
   const row = (i) => `<li><button type="button" class="row" data-do="go" data-kind="item" data-id="${esc(i.id)}" data-code="${i.code || ''}">${i.photo ? `<img src="${esc(i.photo)}" alt="" loading="lazy">` : `<span class="noimg">${icon('box')}</span>`}<div><strong>${esc(i.name)}</strong>${[amount(i), i.broken ? L.isBroken : '', i.due ? L.isDue : ''].filter(Boolean).map((x) => `<span>${x}</span>`).join('')}</div></button></li>`;
   main.innerHTML = `<header class="thing"><div><h1>${esc(v.name)}</h1>${v.place.length ? `<p class="crumbs">${icon('pin')}<span>${crumbs(v.place)}</span></p>` : ''}</div></header>
+    <section id="fotos" hidden></section>
     ${section('tareas', L.maintenance, v.tasks.length ? `<ul class="list">${v.tasks.map(taskRow).join('')}</ul>` : '')}
     ${section('dentro', v.kind === 'room' ? L.loose : L.inside, v.items.length ? `<ul class="list">${v.items.map(row).join('')}</ul>` : v.containers.length ? '' : `<p class="muted">${L.empty}</p>`)}
     ${section('colecciones', L.collections, v.collections?.length ? `<ul class="list">${v.collections.map((c) => `<li><a class="row" href="/colecciones/${esc(c.id)}"><span class="noimg">${icon('star')}</span><div><strong>${esc(c.name)}</strong><span>${num(c.count)}</span></div></a></li>`).join('')}</ul>` : '')}
     ${section('muebles', L.containers, v.containers.length ? `<ul class="list">${v.containers.map((c) => `<li><button type="button" class="row" data-do="go" data-kind="container" data-id="${esc(c.id)}" data-code="${c.code || ''}"><span class="noimg">${icon('drawer')}</span><div><strong>${esc(c.name)}</strong><span>${L.things(c.count)}</span></div></button></li>`).join('')}</ul>` : '')}
     <p class="code"><span>${esc(v.code)}</span>${v.full ? `<a href="/${v.kind}/${encodeURIComponent(v.id)}">${L.openFull}</a>` : ''}</p>`;
-  bar.innerHTML = button('take-out', L.takeOut, 'out') + button('put-in', s && !s.out && s.id === v.id ? L.keepReading : L.putHere, 'in', 'primary');
+  bar.innerHTML = button('take-out', L.takeOut, 'out') + button('photos', L.photos, 'camera') + button('put-in', s && !s.out && s.id === v.id ? L.keepReading : L.putHere, 'in', 'primary');
+  looks.load(v, () => seen === v);
 }
 
 // ------------------------------------------------------------------ una etiqueta que todavía no es de nada
@@ -317,6 +320,12 @@ const acts = {
   async loose() { closeSheet(); const m = (await call('home_scan_move', { codes: [seen.code], out: true })).moved[0]; await again(); notice(m, { out: true }); },
   'put-in'() { session.set({ id: seen.id, name: seen.name, kind: seen.kind }); draw(); read(); },
   'take-out'() { session.set({ out: true, id: seen.id, name: seen.name }); draw(); read(); },
+  photos() { looks.openPicker(openSheet, seen); },
+  'one-photo': () => looks.onePhoto(),
+  'drop-photo': (b) => looks.dropPhoto(Number(b.dataset.n)),
+  async look() { await looks.send(seen, lang); closeSheet(); await looks.load(seen, (v => () => seen === v)(seen)); document.getElementById('fotos')?.scrollIntoView({ block: 'start' }); },
+  async 'look-again'() { await looks.again(); await looks.load(seen, (v => () => seen === v)(seen)); },
+  async 'look-forget'() { await looks.forget(); await looks.load(seen, (v => () => seen === v)(seen)); },
   async photo() {
     const photo = await pickPhoto();
     if (!photo) return;
@@ -361,6 +370,7 @@ function read() {
 }
 
 const forms = {
+  async look(f) { const n = await looks.decide(f); await again(); toast(n ? L.keptHere(n) : L.nothingKept); },
   find: (f) => find(f.elements.q), assign: (f) => find(f.elements.q), move: (f) => find(f.elements.q),
   manual: (f) => searchManual(f.elements.q.value.trim()),
   async broken(f) {

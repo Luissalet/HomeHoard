@@ -63,6 +63,8 @@ def apply_item(ctx: T.Ctx, ref: Any, value: Any) -> None:
         old = ctx.store.get("items", ref.id) or {"household_id": T._household(ctx), "photo_uri": None, "created_at": ctx.now_ms()}
         ctx.store.put("items", {**old, "id": ref.id, "deleted_at": None, "name": value["name"], "quantity": value["quantity"], "stock_unit": value.get("unit"),
                                 "description": value.get("note"), "favorite": int(bool(value.get("favorite"))), **_place_of(ctx, value["place"])})
+        if ctx.looks and not ctx.store.rehearsing and not old.get("photo_uri") and (photo := ctx.looks.data_url(ref.id)):   # seen in a photo: its piece
+            ctx.store.put("items", {**ctx.store.get("items", ref.id), "photo_uri": photo})
         T._set_tags(ctx, ref.id, value.get("tags") or [])
         card = {k: v for k, v in (value.get("card") or {}).items() if v not in (None, "", [])}
         if card:
@@ -242,7 +244,7 @@ class HomeProposals:
             if tool is None:
                 return T.call(self.app.ctx, name, arguments)
             reading = tool.read_only or (name == "home_item_details" and not arguments.get("set")) or (name == "home_kits" and arguments.get("action", "list") in ("list", "get")) \
-                or (name in CF.READING and CF.READING[name](arguments))
+                or (name in CF.READING and CF.READING[name](arguments)) or name == "home_photo_inventory"     # it only opens a proposal of its own
             apart = self.core.plan(name, arguments, write=not reading, agent=agent, session=session, reason=str(body.get("reason") or ""),
                                    mode=str(headers.get("X-Hoard-Mode") or body.get("mode") or ""), proposal=str(headers.get("X-Hoard-Proposal") or body.get("proposal") or ""))
             return apart() if apart else T.call(self.app.ctx, name, arguments)

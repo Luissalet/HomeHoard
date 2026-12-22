@@ -78,6 +78,14 @@ dd span { display: block; }
 #main form:not(.find) { margin-top: 14px; }
 #main form:not(.find) > button { margin-bottom: 10px; }
 
+label.row { cursor: pointer; }
+label.row input { width: 24px; height: 24px; min-height: 0; flex: none; accent-color: var(--acento); }
+#fotos .wide { margin-top: 10px; }
+.shots { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.shots li { position: relative; }
+.shots img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 2px; }
+.shots button { position: absolute; top: 0; right: 0; width: 44px; padding: 0; }
+
 #viewer { position: fixed; z-index: 30; inset: 0; display: flex; flex-direction: column; background: var(--pozo); }
 #viewer header, #viewer footer { padding: 4px 12px; background: var(--alza); }
 #viewer header button { min-width: 0; padding: 0 6px 0 0; background: none; box-shadow: none; }

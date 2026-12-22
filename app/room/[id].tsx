@@ -10,6 +10,8 @@ import { FamilyDetailState } from '../../src/features/FamilyDetailState';
 import { ItemQuick } from '../../src/features/ItemActionsSheet';
 import { MaintenanceBlock } from '../../src/features/MaintenanceBlock';
 import { PlaceList } from '../../src/features/PlaceList';
+import { PhotoLooks, PhotoLookSheet } from '../../src/features/PhotoLook';
+import { useLooks } from '../../src/features/lookApi';
 import { placeUri, Proposals, useChanges } from '../../src/features/Proposals';
 import { PublishDeliveryLocation } from '../../src/features/PublishDeliveryLocation';
 import { things, tr } from '../../src/i18n';
@@ -23,6 +25,8 @@ export default function RoomScreen() {
   const data = useData();
   const router = useRouter();
   const changes = useChanges();
+  const [looking, setLooking] = useState(false);
+  const looks = useLooks('room', id);
   const toast = useToast();
   const qc = useQueryClient();
   const [furnitureSheet, setFurnitureSheet] = useState(false);
@@ -104,6 +108,7 @@ export default function RoomScreen() {
       tools={[
         { label: tr('Objeto', 'Item'), icon: 'add', primary: true, onPress: () => router.push({ pathname: '/add', params: { roomId: id } }) },
         { label: tr('Mueble', 'Furniture'), icon: 'add', onPress: () => setFurnitureSheet(true) },
+        online && { label: tr('Inventariar con fotos', 'Inventory from photos'), icon: 'camera-outline', onPress: () => setLooking(true) },
         { label: tr('Editar habitación', 'Edit room'), menu: true, onPress: () => setEditSheet(true) },
         online && { label: tr('Etiquetas', 'Labels'), menu: true, onPress: () => window.location.assign(`${getServerSync()?.status.base || ''}/etiquetas?de=room:${encodeURIComponent(id)}`) },
         { label: tr('Mover objetos de aquí', 'Move items from here'), menu: true, onPress: () => router.push({ pathname: '/(tabs)/search', params: { scope: id, kind: 'room' } }) },
@@ -118,12 +123,14 @@ export default function RoomScreen() {
       </>}>
       <FamilyArrival active={from === 'hoard'} title={room.name}>
         {empty && !waiting ? <EmptyState title={tr('Aquí no hay nada todavía', 'Nothing here yet')} subtitle={tr('Añade un mueble o guarda un objeto suelto.', 'Add a piece of furniture or a loose item.')} /> : null}
-        <PlaceList here={room.name} boxes={containers} items={loose} boxesTitle={tr('Muebles', 'Furniture')} itemsTitle={tr('Objetos sueltos', 'Loose items')} chosen={picked} onChoose={setChosen}
+        <PhotoLooks looks={looks} kind="room" id={id} />
+        <PlaceList photos={new Set(looks.flatMap((x) => x.added.filter((y) => y.cut).map((y) => y.item!)))} here={room.name} boxes={containers} items={loose} boxesTitle={tr('Muebles', 'Furniture')} itemsTitle={tr('Objetos sueltos', 'Loose items')} chosen={picked} onChoose={setChosen}
           onOpenBox={(box) => router.push(`/container/${box}`)} onOpenItem={(item) => router.push(`/item/${item}`)} />
       </FamilyArrival>
       <ContainerSheet visible={furnitureSheet} onClose={() => setFurnitureSheet(false)} onSubmit={createFurniture} />
       <RoomSheet visible={editSheet} onClose={() => setEditSheet(false)} onSubmit={saveRoomMeta} title={tr('Editar habitación', 'Edit room')} submitLabel={tr('Guardar', 'Save')}
         initial={{ name: room.name, kind: room.kind, color: room.color ?? undefined }} />
+      <PhotoLookSheet kind="room" id={id} name={room.name} visible={looking} onClose={() => setLooking(false)} />
     </Page>
   );
 }

@@ -8,15 +8,25 @@ A fully local home inventory: record where things live and find them by name, ro
 
 HomeHoard keeps a hierarchy of Home > Floor > Room > Furniture > Item, with photos, tags, quantities, appliance data sheets, warranties and maintenance tasks. No account or cloud service is needed.
 
-The HomeHoard server (`python bridge/server.py`, loopback only, `127.0.0.1:5196` by default) stores the inventory and photos, serves the web app and answers Faustus. The web app syncs with it and keeps a browser copy for offline use. The mobile app uses SQLite on the device and transfers its data to the computer through a local JSON export. The interface is in Spanish. The [initial design of the data model, 2D plan and interface](HomeHoard_Spec-Tecnico_ModeloDatos-Plano2D-UI.md) is available as a historical reference in Spanish.
+The HomeHoard server (`python bridge/server.py`, loopback only, `127.0.0.1:5196` by default) stores the inventory and photos, serves the web app and answers Faustus. The web app syncs with it and keeps a browser copy for offline use. The mobile app uses SQLite on the device and transfers its data to the computer through a local JSON export. The interface is in Spanish or English, following the language of the browser or the phone. The [initial design of the data model, 2D plan and interface](HomeHoard_Spec-Tecnico_ModeloDatos-Plano2D-UI.md) is available as a historical reference in Spanish.
 
 ## What it does
+
+**The house at a glance**
+- The home page shows the plan with what each room holds, the latest things and what is pending: maintenance, purchases to put away, stock to replace and unfinished packing lists. Select a room on the plan to open it.
+- On the computer, rooms and furniture are in a tree at the side, and the thing you choose opens in a panel next to the list. On the phone, the same pages use one column, with the rooms as a list and a bar at the bottom.
+- Drag a thing to a room or a piece of furniture to move it, with **Undo**. Right click or a long press opens its actions, Space previews it and Ctrl K searches things, places and commands.
+
+**Inventory from photos**
+- **Inventory from photos**, in a room, a piece of furniture or a box, reads up to 8 photos with the vision model of this computer and proposes what is in them. The button **Photos** on the label page of a drawer or a room does the same on the phone.
+- New things come with their name, quantity, tags and their piece of the photo. What was written down in another place is proposed as a move, and what there is more of, as a new quantity. You keep or discard each one; nothing is saved before.
+- It also says what should be there and is not in the photos, leaving out what is on loan. Photos taken with the model off wait and are read when it is back.
 
 **Inventory**
 - Quick item entry with a photo, location chosen from context, tags, quantity and favourite flag; duplicate warnings and "save and add another".
 - Accent-insensitive, multiword relevance search across names, notes, tags and locations; an empty search shows favourites and recent items.
 - Quick quantity, move, favourite and delete actions; deletion is undoable (tombstones).
-- Room and furniture views with nested contents. Manage tags and view inventory statistics in Settings (Ajustes).
+- Room and furniture views with nested contents. Manage tags and view inventory statistics in Settings.
 - Labels for items, furniture and rooms, on paper or from the 3D printer (see “Labels”). The phone app still reads earlier QR labels offline.
 - Filament spools counted in grams: what is left, where each one is and what each print used. What runs out goes to the shopping list.
 - Portable JSON backup with embedded photos; older backup versions remain importable.
@@ -66,9 +76,9 @@ HomeHoard listens only on this computer until you turn it on in **Labels › Pho
 - Papers in Kafka's Hoard: link invoices, receipts, warranties and manuals to an object, see the warranty status with its basis and citation, upload papers, and search inside linked manuals with page citations.
 
 **Maintenance**
-- Tasks on an object, furniture, room or the home, every N days or months, optionally in a given month. A Mantenimiento tab (overdue, this month, upcoming, by place), mark done with date, note, cost and who, history, pause and fixed dates.
+- Tasks on an object, furniture, room or the home, every N days or months, optionally in a given month. A Maintenance page (overdue, this month, upcoming, by place), mark done with date, note, cost and who, history, pause and fixed dates.
 - Templates marked as legal duties cite the applicable regulation (for example, the RITE for gas boilers and air conditioning). Other templates are marked as advice.
-- Reminders through Kafka: with "Avisar mediante Kafka" on (default) each active task is kept as one Kafka deadline, moved when marked done and closed when deleted or paused; if Kafka or the hub is away the change is queued and retried.
+- Reminders through Kafka: with "Remind through Kafka" on (default) each active task is kept as one Kafka deadline, moved when marked done and closed when deleted or paused; if Kafka or the hub is away the change is queued and retried.
 
 **Deliveries**
 
@@ -98,7 +108,7 @@ HomeHoard listens only on this computer until you turn it on in **Labels › Pho
 
 - **Stock by location** shows the places where the same material is stored and how much can be moved. Transfer a quantity and open the destination item. Loaned and reserved stock stays assigned to the source record.
 
-- Open **Deliveries** from Home or **Receive stock** from an item. **Deliveries here** filters the history by its original destination and selects that destination when recording a package. **Item deliveries** shows the packages linked to an item. Pick a room or container and record the quantities received, including fractions. The receipt opens the location and the stock record for each line. Connected apps can submit the same lines through `receive_delivery_lines` and recover the original receipt with `family_delivery_get`.
+- Open **Deliveries** from Home or **Receive stock** from an item. **Deliveries here** filters the history by its original destination and selects that destination when recording a package. **Deliveries** in an item shows the packages linked to it. Pick a room or container and record the quantities received, including fractions. The receipt opens the location and the stock record for each line. Connected apps can submit the same lines through `receive_delivery_lines` and recover the original receipt with `family_delivery_get`.
 
 **Purchase reconciliation**
 
@@ -125,7 +135,7 @@ HomeHoard listens only on this computer until you turn it on in **Labels › Pho
 - **Include the whole home** allows one reservation to draw stock from several rooms in the same home. The selected location stays the destination for incoming deliveries.
 - **Pick by room** lists what is still to collect in each room. Mark one room as picked while the other rooms stay pending.
 - **Finish and deduct picked materials** records stock used in a repair or activity and closes the reservation. Reopening retains the consumption history and starts a fresh picking list.
-- Opening a saved packing list by its address shows the list on its own. **Back to kits** returns to the saved kits and editor.
+- Opening a saved packing list by its address shows the list on its own. The back arrow returns to the saved kits and editor.
 - Use **Copy reservation link** or **Copy receipt link** in the corresponding detail screen to share its exact family address.
 - **Order missing materials** starts a purchase tracker from a reservation using its original project. It shows what is already incoming and links to the orders created for the reservation.
 - The purchase order suggests the reservation's location when receiving stock. Both the order and delivery receipt link back to the original reservation.
@@ -133,18 +143,18 @@ HomeHoard listens only on this computer until you turn it on in **Labels › Pho
 
 - A plan sent through `reserve_inventory` opens as a saved packing list with the reserved quantity, shortages and links to the stock items. Finishing the list releases its reservation.
 - Compare requested quantities with recorded stock (`home_check_list`): repeated ids are combined and shortages are shown with full locations. The check reads one snapshot and changes nothing.
-- Saved reusable kits (`home_kits`), searchable by name and notes, which can be combined. Open **Preparar un kit** (`/kits`) in the connected web app to edit them and check stock. Temporary collection checkmarks leave stock unchanged. See [packing lists](docs/PACKING_LISTS.md) and [kit search](docs/kits-search.md).
+- Saved reusable kits (`home_kits`), searchable by name and notes, which can be combined. Open **Kits and gear** (`/kits`) in the connected web app to edit them and check stock. Temporary collection checkmarks leave stock unchanged. See [packing lists](docs/PACKING_LISTS.md) and [kit search](docs/kits-search.md).
 
 **Purchases**
 - `item_add_from_purchase` records a purchase (shop, price, date, source reference, warranty paper) and reuses an existing item when the source reference and name match. Without a matching place, the tool files it in the «Por colocar» room. In the web app, `#/add?name=...` opens the prefilled form for you to review and save.
 
 **Home Assistant**
-- On the computer, open **Ajustes → Home Assistant** or go to `/homeassistant` to connect an instance using its address and a long-lived token. The settings API returns only whether the token is set.
+- On the computer, open **Settings → Home Assistant** or go to `/homeassistant` to connect an instance using its address and a long-lived token. The settings API returns only whether the token is set.
 - Entities and states (`ha_list_entities`, `ha_get_state`), filtered by domain and by text, with unit and attributes; service calls (`ha_call_service`) for lights, climate, scripts and the rest.
 - Rules «when X changes to Y, notify or call Z» (`ha_watch`): the server listens to the instance's event bus over WebSocket, and a matching change sends a notification through the family's notifications (toast, ntfy, Telegram or mail, with the hub's quiet hours and limits) and/or calls a service. Rules live in `data/homeassistant-rules.json`, accept a domain wildcard (`light.*`) and a cooldown. The page `/homeassistant` edits the connection, browses the entities, calls a service and manages the rules. See [`docs/HOME_ASSISTANT.md`](docs/HOME_ASSISTANT.md).
 
 **Appearance**
-- Dark theme by default with the family's palette; a light palette is available in Ajustes > Apariencia. The header shows whether the home is synced with the computer, offline or on the device.
+- Dark theme by default with the family's palette; a light palette is available in Settings. The header shows whether the home is synced with the computer, offline or on the device.
 
 ## Run it
 
@@ -188,11 +198,11 @@ The QR scanner uses `expo-camera`; adding its permission needs a new native buil
 - `npm run build:web` exports the web app into `bridge/web/`, served at `/` with deep links.
 - The web app loads the home from the server, keeps `localStorage` as an offline copy, pushes changes (debounced, retried) and polls for changes made by Faustus. Offline it says so and edits wait in the browser.
 - Merge rule: per record the newest `updated_at` wins and a tombstone wins a tie. Photos become server files; the sample home is never sent.
-- Import phone backups (versions 1–4) on the computer at `http://127.0.0.1:5196/importar` or from **Ajustes → Copia de seguridad** in the synced web app. Both merge by record. The `/importar` page preserves existing server photos when the backup omits them. On the phone or in a browser that has never synced, importing from Settings replaces the local inventory.
+- Import phone backups (versions 1–4) on the computer at `http://127.0.0.1:5196/importar` or from the backup section of **Settings** in the synced web app. Both merge by record. The `/importar` page preserves existing server photos when the backup omits them. On the phone or in a browser that has never synced, importing from Settings replaces the local inventory.
 
 ## Connect to Faustus and the Hoard family
 
-**Proposals.** An agent can work on a proposal: what it changes in objects, their cards, maintenance tasks and kits is kept apart (`proposals.db` in the data folder) and shows in its place on the object, room and furniture pages, with keep and discard for each change. Its reads see its own changes. The app adds the family's common `proposal_*` tools; the code is in `bridge/homehoard_server/proposals.py`.
+**Proposals.** An agent can work on a proposal: what it changes in objects, their cards, maintenance tasks and kits is kept apart (`proposals.db` in the data folder) and shows in its place on the home, room, furniture, object, maintenance and kit pages: the old value struck through next to the new one, and the things that would arrive as rows of the list, with keep and discard for each change. Its reads see its own changes. The app adds the family's common `proposal_*` tools; the code is in `bridge/homehoard_server/proposals.py`.
 
 **Materials.** Objects, rooms, furniture, maintenance tasks, kits, loans, deliveries and the house plan can be previewed and exported by the Hub and the other apps: contents and kits as CSV or Markdown, tasks as a calendar entry, the house as GLB or OBJ. A bought product can be added to the home, an image can become the photo of an object (`home_item_photo`) and a PDF, photo or document can be filed with it (`home_item_add_paper`). The declaration is in `x-family.materials` of the manifest and the code in `bridge/homehoard_server/family_materials.py`.
 
@@ -202,6 +212,7 @@ The QR scanner uses `expo-camera`; adding its permission needs a new native buil
 | Area | Tools |
 | --- | --- |
 | Find and read | `home_find_item`, `home_list_location`, `home_item_details` (without `set`), `home_inventory_status` |
+| Inventory from photos | `home_photo_inventory` |
 | Change | `home_add_item`, `item_add_from_purchase`, `home_update_item`, `home_move_item`, `home_item_details` (with `set`) |
 | Packing | `home_check_list`, `home_kits` |
 | Warranties and papers | `home_warranties`, `home_item_papers`, `home_manual_search` |

@@ -1,9 +1,10 @@
 // Llamadas de la web al servidor de HomeHoard (el ordenador): herramientas, Kafka y ajustes.
 // Solo funcionan cuando la web está conectada con el ordenador; si no, lanzan un error que se puede mostrar.
 import { getServerSync } from '../db/serverSync';
+import { tr } from '../i18n';
 import { FAMILY_OPEN_PATH } from './familyUri';
 
-export const OFFLINE_MESSAGE = 'Disponible con HomeHoard abierto en el ordenador.';
+export const OFFLINE_MESSAGE = tr('Disponible cuando el ordenador está encendido.', 'Available when the computer is on.');
 
 export interface KafkaProblem {
   ok: false;
@@ -36,12 +37,16 @@ async function request<T>(path: string, body?: unknown, timeoutMs = 60000): Prom
     return data as T;
   } catch (e) {
     if (e instanceof Error && e.message === OFFLINE_MESSAGE) throw e;
-    if (e instanceof TypeError || (e as { name?: string })?.name === 'AbortError') throw new Error('Sin conexión con el ordenador.');
+    if (e instanceof TypeError || (e as { name?: string })?.name === 'AbortError') throw new Error(tr('Sin conexión con el ordenador.', 'No connection to the computer.'));
     throw e;
   } finally {
     if (timer) clearTimeout(timer);
   }
 }
+
+/** Una ruta del servidor: con cuerpo, POST. */
+export const serverCall = <T = Record<string, unknown>>(path: string, body?: unknown, timeoutMs?: number) => request<T>(path, body, timeoutMs);
+export const serverUrl = (path: string): string => getServerSync()?.url(path) ?? path;
 
 /** Antes de pedir algo al ordenador sobre un objeto, que tenga los últimos cambios de esta web. */
 export async function flushLocal(): Promise<void> {

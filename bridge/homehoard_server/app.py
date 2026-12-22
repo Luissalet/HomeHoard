@@ -34,6 +34,7 @@ from . import proposals as PR
 from .gestures import Gestures
 from .collecting import web as CW
 from .collecting.market import Lookout
+from .photo_look import Looks
 from .collecting.store import Collecting
 from .hoard_link import family, fam_open, fam_refs
 from .hoard_link.atomic import write_text_atomic
@@ -142,6 +143,7 @@ class App:
         self.store.listeners.append(self._changed)
         self.things = FM.Things(self)
         self.proposals = PR.HomeProposals(self)
+        self.looks = self.ctx.looks = Looks(self)
         self._kafka_probe: tuple[float, dict[str, Any]] = (0.0, {})
 
     # ---------------------------------------------------------------- setup
@@ -541,6 +543,8 @@ def make_handler(app: App, *, phone_only: bool = False) -> type[BaseHTTPRequestH
             url = urlparse(self.path)
             path = url.path
             try:
+                if app.looks.get(self, path, parse_qs(url.query), "/api/t/looks"):       # from the phone, standing before the shelf
+                    return
                 if self._label_get(path, url.query) or CW.get(app, self, path, url.query, phone=phone_only):
                     return
                 if phone_only and path == "/":
@@ -558,7 +562,7 @@ def make_handler(app: App, *, phone_only: bool = False) -> type[BaseHTTPRequestH
                     return
                 if app.copilot is not None and app.copilot.handle(self):   # the Faustus relay: info, panel, launcher
                     return
-                if app.things.handle(self, path, url.query) or app.proposals.get(self, path, url.query) or app.gestures.get(self, path, url.query):
+                if app.things.handle(self, path, url.query) or app.proposals.get(self, path, url.query) or app.gestures.get(self, path, url.query) or app.looks.get(self, path, parse_qs(url.query)):
                     return
                 if path in ("/api/status", "/api/health"):
                     self._json(200, app.health())
@@ -633,6 +637,8 @@ def make_handler(app: App, *, phone_only: bool = False) -> type[BaseHTTPRequestH
                 return
             path = urlparse(self.path).path
             try:
+                if app.looks.post(self, path, MAX_SYNC_BODY, "/api/t/looks"):
+                    return
                 if self._label_post(path) or CW.post(app, self, path, phone=phone_only):
                     return
                 if phone_only:
@@ -643,7 +649,7 @@ def make_handler(app: App, *, phone_only: bool = False) -> type[BaseHTTPRequestH
                     return
                 if app.copilot is not None and app.copilot.handle(self):   # the Faustus relay: proxy
                     return
-                if app.proposals.post(self, path) or app.gestures.post(self, path, urlparse(self.path).query):
+                if app.proposals.post(self, path) or app.gestures.post(self, path, urlparse(self.path).query) or app.looks.post(self, path, MAX_SYNC_BODY):
                     return
                 if path == "/api/home/sync":
                     body = self._body(MAX_SYNC_BODY)

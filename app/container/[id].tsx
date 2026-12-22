@@ -10,6 +10,8 @@ import { FamilyArrival } from '../../src/features/FamilyArrival';
 import { FamilyDetailState } from '../../src/features/FamilyDetailState';
 import { ItemQuick } from '../../src/features/ItemActionsSheet';
 import { PlaceList } from '../../src/features/PlaceList';
+import { PhotoLooks, PhotoLookSheet } from '../../src/features/PhotoLook';
+import { useLooks } from '../../src/features/lookApi';
 import { placeUri, Proposals, useChanges } from '../../src/features/Proposals';
 import { PublishDeliveryLocation } from '../../src/features/PublishDeliveryLocation';
 import { printLabel } from '../../src/features/qrLabels';
@@ -25,6 +27,8 @@ export default function ContainerScreen() {
   const data = useData();
   const router = useRouter();
   const changes = useChanges();
+  const [looking, setLooking] = useState(false);
+  const looks = useLooks('container', id);
   const toast = useToast();
   const qc = useQueryClient();
   const [subSheet, setSubSheet] = useState(false);
@@ -113,6 +117,7 @@ export default function ContainerScreen() {
       tools={[
         { label: tr('Objeto', 'Item'), icon: 'add', primary: true, onPress: () => router.push({ pathname: '/add', params: { roomId: container.room_id, containerId: id } }) },
         { label: tr('Cajón o caja', 'Drawer or box'), icon: 'add', onPress: () => setSubSheet(true) },
+        online && { label: tr('Inventariar con fotos', 'Inventory from photos'), icon: 'camera-outline', onPress: () => setLooking(true) },
         { label: tr('Editar mueble', 'Edit furniture'), menu: true, onPress: () => setEditSheet(true) },
         { label: tr('Imprimir etiqueta QR', 'Print QR label'), menu: true, onPress: () => { void printContainerLabel(); } },
         online && { label: tr('Etiquetas', 'Labels'), menu: true, onPress: () => window.location.assign(`${getServerSync()?.status.base || ''}/etiquetas?de=container:${encodeURIComponent(id)}`) },
@@ -143,11 +148,13 @@ export default function ContainerScreen() {
           </View>
         ) : null}
         {empty && !changes.length ? <EmptyState title={tr('Está vacío', 'It is empty')} subtitle={tr('Guarda aquí un objeto o añade sus cajones.', 'Add an item here or its drawers.')} /> : null}
-        <PlaceList here={[room?.name, ...ancestors.map((a) => a.name), container.name].filter(Boolean).join(' › ')} boxes={children} items={items} boxesTitle={tr('Dentro', 'Inside')} itemsTitle={tr('Objetos', 'Items')} chosen={picked} onChoose={setChosen}
+        <PhotoLooks looks={looks} kind="container" id={id} />
+        <PlaceList photos={new Set(looks.flatMap((x) => x.added.filter((y) => y.cut).map((y) => y.item!)))} here={[room?.name, ...ancestors.map((a) => a.name), container.name].filter(Boolean).join(' › ')} boxes={children} items={items} boxesTitle={tr('Dentro', 'Inside')} itemsTitle={tr('Objetos', 'Items')} chosen={picked} onChoose={setChosen}
           onOpenBox={(box) => router.push(`/container/${box}`)} onOpenItem={(item) => router.push(`/item/${item}`)} />
       </FamilyArrival>
       <ContainerSheet visible={subSheet} onClose={() => setSubSheet(false)} onSubmit={createSub} title={tr('Cajón o caja', 'Drawer or box')} />
       <ContainerSheet visible={editSheet} onClose={() => setEditSheet(false)} onSubmit={saveMeta} title={tr('Editar mueble', 'Edit furniture')} submitLabel={tr('Guardar', 'Save')} initial={{ name: container.name, kind: container.kind }} />
+      <PhotoLookSheet kind="container" id={id} name={container.name} visible={looking} onClose={() => setLooking(false)} />
     </Page>
   );
 }

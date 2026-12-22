@@ -4,6 +4,8 @@ Para localizar un objeto, usa `home_find_item` con su nombre o una descripción 
 
 ## Inventario y existencias
 
+- `home_photo_inventory` hace el inventario de una habitación, un mueble o una caja con fotos: pasa `location` y en `photos` las rutas de las fotos en este ordenador. Lo que ve se queda en una propuesta (`proposal`) para que la persona la revise en el sitio: cosas nuevas (`added`), las que estaban apuntadas en otro lado (`moved`) y aquello de lo que hay más (`more`). No repitas esos cambios con `home_add_item`. `missing` es lo que debería estar y no se ve: pregunta antes de moverlo o borrarlo. Con `status: "waiting"` el modelo está apagado y las fotos se guardan: vuelve a llamar con `look`.
+
 - Con `home_stock_locations(item, map3d=true)`, `map3d.url` abre todas las ubicaciones del material en Casa 3D. Cada `locations[].point.url` centra una ficha sin perder el conjunto. Si `point` es nulo, esa ficha queda fuera del plano actual. Si `automatic` es verdadero, la posición es aproximada. Los totales incluyen las fichas fuera del plano. Usa `movable` de la ficha de origen antes de trasladar una cantidad y vuelve a consultar el reparto después.
 
 - `home_reservation_status` recupera una reserva por su dirección o identificador, con su revisión, lo recogido y el estado de cierre. Sin identificador lista las reservas terminadas más recientes.
@@ -18,7 +20,7 @@ Para localizar un objeto, usa `home_find_item` con su nombre o una descripción 
 - Pasa `place` a `home_refresh_reservation` para reasignar una reserva desde otra ubicación. Conserva su dirección, el plan y lo recogido.
 - `whole_home` en `home_refresh_reservation` amplía la reserva a las habitaciones de la misma vivienda. La ubicación elegida sigue siendo el destino de las entregas. Pasa `false` para volver a usar solo esa ubicación.
 - `home_reservation_alternatives` devuelve habitaciones que reducen los faltantes de una reserva sin empeorar otras líneas. Permite comparar el material disponible antes de pasar `place` a `home_refresh_reservation`.
-- La dirección de una recogida abre sus datos directamente. Desde **Volver a Kits** se vuelve a las listas guardadas y al editor.
+- La dirección de una recogida abre sus datos directamente. Desde la flecha de volver se llega a las listas guardadas y al editor.
 - La reserva y el justificante de recepción permiten copiar sus direcciones de familia desde sus propias fichas.
 - `home_reservation_restock` muestra los faltantes, las cantidades pendientes de llegar y los pedidos de la reserva. Pasa `collection` y los identificadores de línea como `items` a `home_track_restock` para pedir material con el ámbito y proyecto del plan.
 - En los pedidos nacidos de una reserva, `home_restock_orders` y `home_deliveries` devuelven su referencia y la ubicación sugerida si sigue disponible.

@@ -30,7 +30,7 @@ function SideRow({ icon, label, count, on, onPress, depth = 0, open, onToggle, m
       <Text style={[styles.sideText, on && { color: colors.text }]} numberOfLines={1}>{label}</Text>
       {count ? <Text style={styles.count}>{count}</Text> : null}
       {onToggle ? (
-        <Pressable accessibilityRole="button" accessibilityLabel={open ? tr('Cerrar', 'Collapse') : tr('Abrir', 'Expand')} onPress={(e) => { e.stopPropagation?.(); onToggle(); }} hitSlop={8} style={styles.toggle}>
+        <Pressable accessibilityRole="button" accessibilityLabel={open ? tr(`Plegar ${label}`, `Collapse ${label}`) : tr(`Desplegar ${label}`, `Expand ${label}`)} onPress={(e) => { e.stopPropagation?.(); onToggle(); }} hitSlop={8} style={styles.toggle}>
           <Ionicons name={open ? 'chevron-down' : 'chevron-forward'} size={12} color={colors.textDim} />
         </Pressable>
       ) : <View style={{ width: 4 }} />}

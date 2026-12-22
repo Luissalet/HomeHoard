@@ -8,9 +8,19 @@ Inventario doméstico totalmente local: anota dónde está cada cosa y encuéntr
 
 HomeHoard guarda una jerarquía Casa > Planta > Habitación > Mueble > Objeto, con fotos, etiquetas, cantidades, fichas de electrodomésticos, garantías y tareas de mantenimiento. No necesita cuenta ni servicio en la nube.
 
-El servidor de HomeHoard (`python bridge/server.py`, solo en loopback, `127.0.0.1:5196` por defecto) guarda el inventario y las fotos, sirve la aplicación web y responde a Faustus. La web se sincroniza con el servidor y conserva una copia en el navegador para trabajar sin conexión. La app móvil usa SQLite en el dispositivo y transfiere los datos al ordenador mediante una exportación JSON local. La interfaz está en castellano. El [diseño inicial del modelo de datos, el plano 2D y la interfaz](HomeHoard_Spec-Tecnico_ModeloDatos-Plano2D-UI.md) se conserva como referencia histórica.
+El servidor de HomeHoard (`python bridge/server.py`, solo en loopback, `127.0.0.1:5196` por defecto) guarda el inventario y las fotos, sirve la aplicación web y responde a Faustus. La web se sincroniza con el servidor y conserva una copia en el navegador para trabajar sin conexión. La app móvil usa SQLite en el dispositivo y transfiere los datos al ordenador mediante una exportación JSON local. La interfaz está en castellano o en inglés, según el idioma del navegador o del móvil. El [diseño inicial del modelo de datos, el plano 2D y la interfaz](HomeHoard_Spec-Tecnico_ModeloDatos-Plano2D-UI.md) se conserva como referencia histórica.
 
 ## Qué hace
+
+**La casa de un vistazo**
+- La portada enseña el plano con lo que guarda cada habitación, lo último que se ha guardado y lo pendiente: mantenimiento, compras por colocar, lo que hay que reponer y las recogidas a medias. Al pulsar una habitación en el plano, se abre.
+- En el ordenador, las habitaciones y los muebles están en un árbol al lado, y la cosa que eliges se abre en un panel junto a la lista. En el móvil, las mismas páginas van en una columna, con las habitaciones en lista y una barra abajo.
+- Arrastra una cosa a una habitación o un mueble para moverla, con **Deshacer**. El botón derecho o una pulsación larga abre sus acciones, Espacio la enseña y Ctrl K busca cosas, sitios y órdenes.
+
+**Inventario con fotos**
+- **Inventariar con fotos**, en una habitación, un mueble o una caja, lee hasta 8 fotos con el modelo de visión de este ordenador y propone lo que hay en ellas. El botón **Fotos** de la página de la etiqueta de un cajón o una habitación hace lo mismo desde el móvil.
+- Lo nuevo viene con su nombre, su cantidad, sus etiquetas y su trozo de foto. Lo que estaba apuntado en otro sitio se propone como traslado, y aquello de lo que hay más, como cantidad nueva. Cada cosa se conserva o se descarta; antes no se guarda nada.
+- También dice qué debería estar y no sale en las fotos, sin contar lo prestado. Las fotos hechas con el modelo apagado esperan y se leen cuando vuelve.
 
 **Inventario**
 - Alta rápida de objetos con foto, ubicación elegida según el contexto, etiquetas, cantidad y marca de favorito; avisos de duplicados y «guardar y añadir otro».
@@ -98,7 +108,7 @@ HomeHoard sigue escuchando solo en este ordenador hasta que lo activas en **Hace
 
 - **Existencias por ubicación** en la ficha muestra dónde está guardado el mismo material y cuánto se puede trasladar. Puedes mover una parte y abrir la ficha de destino. Las cantidades prestadas o reservadas se quedan asignadas a su ficha de origen.
 
-- Abre **Recepciones** desde Inicio o **Recibir existencias** desde una ficha. **Recepciones aquí** filtra el historial por el destino original y lo preselecciona al registrar un bulto. **Recepciones del objeto** muestra los bultos que alimentaron esa ficha. Elige la habitación o el mueble y registra las cantidades que han llegado, incluidas las fracciones. El justificante abre la ubicación y la ficha exacta de cada línea. Las aplicaciones de la familia pueden enviar esas líneas con `receive_delivery_lines` y recuperar el justificante con `family_delivery_get`.
+- Abre **Recepciones** desde Inicio o **Recibir existencias** desde una ficha. **Recepciones aquí** filtra el historial por el destino original y lo preselecciona al registrar un bulto. **Recepciones**, en una ficha, muestra los bultos que la alimentaron. Elige la habitación o el mueble y registra las cantidades que han llegado, incluidas las fracciones. El justificante abre la ubicación y la ficha exacta de cada línea. Las aplicaciones de la familia pueden enviar esas líneas con `receive_delivery_lines` y recuperar el justificante con `family_delivery_get`.
 
 **Conciliación de compras**
 
@@ -125,7 +135,7 @@ HomeHoard sigue escuchando solo en este ordenador hasta que lo activas en **Hace
 - **Incluir toda la vivienda** reúne el material de varias habitaciones de la misma vivienda en una reserva. Las entregas conservan el destino elegido.
 - **Recoger por habitación** muestra el material aún por recoger en cada habitación. Puedes marcar una habitación de una vez y continuar con las demás.
 - **Terminar y descontar lo recogido** registra el material utilizado y cierra la reserva. Al reabrirla, se conserva el historial de consumos y empieza una recogida nueva.
-- Al abrir una recogida guardada por su enlace se muestra directamente su contenido. **Volver a Kits** devuelve al listado y al editor.
+- Al abrir una recogida guardada por su enlace se muestra directamente su contenido. La flecha de volver devuelve al listado y al editor.
 - **Copiar enlace de la reserva** y **Copiar enlace del justificante** permiten compartir su dirección exacta desde la ficha correspondiente.
 - **Pedir material que falta** crea un seguimiento de compra desde la reserva con el proyecto del plan. Muestra qué cantidades ya están en camino y enlaza los pedidos de la recogida.
 - Al recibir material de una reserva, el pedido propone su ubicación. El pedido y su justificante permiten abrir la reserva de origen.
@@ -133,7 +143,7 @@ HomeHoard sigue escuchando solo en este ordenador hasta que lo activas en **Hace
 
 - Un plan recibido con `reserve_inventory` abre una recogida guardada con la cantidad reservada, el material que falta y los enlaces a las fichas. Al terminar la recogida se liberan las existencias reservadas.
 - Compara las cantidades pedidas con las existencias registradas (`home_check_list`): los ids repetidos se suman y las faltas se muestran con sus ubicaciones completas. La comprobación lee una instantánea y no cambia nada.
-- Kits reutilizables guardados (`home_kits`), con búsqueda por nombre y notas, que se pueden combinar. Abre **Preparar un kit** (`/kits`) en la web conectada para editarlos y comprobar las existencias. Las marcas temporales de recogida dejan las existencias intactas. Véanse las [listas de equipaje](docs/PACKING_LISTS.md) y la [búsqueda de kits](docs/kits-search.md).
+- Kits reutilizables guardados (`home_kits`), con búsqueda por nombre y notas, que se pueden combinar. Abre **Kits y equipo** (`/kits`) en la web conectada para editarlos y comprobar las existencias. Las marcas temporales de recogida dejan las existencias intactas. Véanse las [listas de equipaje](docs/PACKING_LISTS.md) y la [búsqueda de kits](docs/kits-search.md).
 
 **Compras**
 - `item_add_from_purchase` registra una compra (tienda, precio, fecha, referencia de origen y documento de garantía) y reutiliza un objeto existente si coinciden la referencia de origen y el nombre. Si no encuentra la ubicación, la herramienta lo guarda en la habitación «Por colocar». En la web, `#/add?name=...` abre el formulario prerrellenado para que lo revises y lo guardes.
@@ -144,7 +154,7 @@ HomeHoard sigue escuchando solo en este ordenador hasta que lo activas en **Hace
 - Reglas «cuando X cambie a Y, avisa o haz Z» (`ha_watch`): el servidor escucha el bus de eventos de la instancia por WebSocket y, cuando un cambio coincide, manda un aviso por las notificaciones de la familia (toast, ntfy, Telegram o correo, con las horas de silencio y los límites del Hub) y/o llama a un servicio. Las reglas viven en `data/homeassistant-rules.json`, admiten comodín de dominio (`light.*`) y una espera entre avisos. La página `/homeassistant` edita la conexión, recorre las entidades, llama a un servicio y gestiona las reglas. Véase [`docs/HOME_ASSISTANT.md`](docs/HOME_ASSISTANT.md).
 
 **Apariencia**
-- Tema oscuro por defecto con la paleta de la familia; hay una paleta clara en Ajustes > Apariencia. La cabecera indica si la casa está sincronizada con el ordenador, sin conexión o en el dispositivo.
+- Tema oscuro por defecto con la paleta de la familia; hay una paleta clara en Ajustes. La cabecera indica si la casa está sincronizada con el ordenador, sin conexión o en el dispositivo.
 
 ## Cómo se ejecuta
 
@@ -188,11 +198,11 @@ El lector de QR usa `expo-camera`; añadir su permiso exige una nueva compilaci�
 - `npm run build:web` exporta la aplicación web a `bridge/web/`, servida en `/` con enlaces profundos.
 - La aplicación web carga la casa desde el servidor, conserva `localStorage` como copia sin conexión, envía los cambios (con retardo y reintentos) y consulta periódicamente los cambios hechos por Faustus. Sin conexión lo indica y las ediciones esperan en el navegador.
 - Regla de fusión: por registro gana el `updated_at` más reciente y, en empate, gana la marca de borrado. Las fotos pasan a ser archivos del servidor; la casa de ejemplo nunca se envía.
-- Importa las copias del móvil (versiones 1 a 4) en el ordenador desde `http://127.0.0.1:5196/importar` o desde **Ajustes → Copia de seguridad** en la web sincronizada. Las dos vías fusionan por registro. La página `/importar` conserva las fotos del servidor si la copia las omite. En el móvil o en un navegador que nunca se ha sincronizado, importar desde Ajustes sustituye el inventario local.
+- Importa las copias del móvil (versiones 1 a 4) en el ordenador desde `http://127.0.0.1:5196/importar` o desde la copia de seguridad de **Ajustes** en la web sincronizada. Las dos vías fusionan por registro. La página `/importar` conserva las fotos del servidor si la copia las omite. En el móvil o en un navegador que nunca se ha sincronizado, importar desde Ajustes sustituye el inventario local.
 
 ## Conexión con Faustus y la familia Hoard
 
-**Propuestas.** Un agente puede trabajar en una propuesta: lo que cambia en los objetos, sus fichas, el mantenimiento y los kits se guarda aparte (`proposals.db` en la carpeta de datos) y se ve en su sitio en las páginas del objeto, la habitación y el mueble, con conservar y descartar en cada cambio. Sus lecturas ven sus propios cambios. La app añade las herramientas comunes `proposal_*` de la familia; el código está en `bridge/homehoard_server/proposals.py`.
+**Propuestas.** Un agente puede trabajar en una propuesta: lo que cambia en los objetos, sus fichas, el mantenimiento y los kits se guarda aparte (`proposals.db` en la carpeta de datos) y se ve en su sitio en la portada y en las páginas de la habitación, el mueble, el objeto, el mantenimiento y los kits: el valor de antes tachado junto al nuevo y lo que llegaría como filas de la lista, con conservar y descartar en cada cambio. Sus lecturas ven sus propios cambios. La app añade las herramientas comunes `proposal_*` de la familia; el código está en `bridge/homehoard_server/proposals.py`.
 
 **Materiales.** El Hub y las demás apps pueden ver y sacar los objetos, las habitaciones, los muebles, las tareas de mantenimiento, los kits, los préstamos, las entregas y el plano de la casa: el contenido y los kits en CSV o Markdown, las tareas como cita de calendario y la casa en GLB u OBJ. Un producto comprado se puede añadir a la casa, una imagen puede ser la foto de un objeto (`home_item_photo`) y un PDF, una foto o un documento se guardan con él (`home_item_add_paper`). La declaración está en `x-family.materials` del manifiesto y el código en `bridge/homehoard_server/family_materials.py`.
 
@@ -202,6 +212,7 @@ El lector de QR usa `expo-camera`; añadir su permiso exige una nueva compilaci�
 | Área | Herramientas |
 | --- | --- |
 | Buscar y leer | `home_find_item`, `home_list_location`, `home_item_details` (sin `set`), `home_inventory_status` |
+| Inventario con fotos | `home_photo_inventory` |
 | Cambiar | `home_add_item`, `item_add_from_purchase`, `home_update_item`, `home_move_item`, `home_item_details` (con `set`) |
 | Equipaje | `home_check_list`, `home_kits` |
 | Garantías y papeles | `home_warranties`, `home_item_papers`, `home_manual_search` |

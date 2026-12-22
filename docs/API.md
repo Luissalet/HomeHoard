@@ -63,6 +63,23 @@ current stock when opened.
 | `POST /api/agent/call` | `{name, arguments, caller?}`: run one tool (bearer token) |
 | `GET /api/family/agenda?from&to&sphere` | maintenance tasks as agenda items (bearer token) |
 
+## Inventory from photos
+
+The same routes exist under `/api/t/looks` for the phone pages, on the home network port too.
+
+| Route | What it does |
+|---|---|
+| `POST /api/photo-looks` | `{place: "container:<id>", photos: [data URL, …], note?, lang?}`: keep the photos and look at them in the background. Answers `{look}` |
+| `GET /api/photo-looks?place=<kind>:<id>` | the looks at a place that still say something: `status` (`looking`, `waiting`, `failed`, `done`), `added`, `moved`, `more`, `same`, `missing`, and in each thing whether it is still `pending` |
+| `GET /api/photo-looks/<id>`, `/<id>/photo/<n>`, `/crop/<item>` | one look, one of its photos, the piece of photo of a new thing |
+| `POST /api/photo-looks/<id>/again` | look again at photos that were waiting or failed |
+| `POST /api/photo-looks/<id>/crops` | `{crops: {<item>: data URL}}`: the pieces cut by the page when the server has no Pillow |
+| `POST /api/photo-looks/<id>/decide` | `{keep: [item, …] \| "all", discard: …}` |
+| `POST /api/photo-looks/<id>/forget` | drop the photos and what was said of them; what is proposed stays |
+
+The photos wait in `<data>/photo-looks` and go after 14 days. When a look finishes it replaces the earlier ones of its place; what was already
+proposed and is seen again is the same change, not a second one.
+
 ## Faustus copilot (`/api/copilot/*`)
 
 The vendored Hoard Link `CopilotRelay` (standard library), wired in by `bridge/homehoard_server/copilot.py`; absent with `HOARD_COPILOT=0`. Behind the same family

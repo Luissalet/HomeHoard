@@ -71,6 +71,7 @@ class Ctx:
     ha: Any = None                                                      # the Home Assistant gateway (entities, services, rules)
     phone: Any = None                                                   # the way in for phones and the address printed on labels
     collecting: Any = None                                              # the collections (data/collections.db)
+    looks: Any = None                                                   # the photos of places being read (data/photo-looks)
     ocr: Optional[Callable[..., dict[str, Any]]] = None                 # reads the text of a photo (default: Kafka through the hub)
 
     def spawn(self, fn: Callable[[], Any]) -> None:
@@ -3333,6 +3334,9 @@ TOOLS += LABEL_TOOLS
 from .filament import FILAMENT_TOOLS  # noqa: E402 - spools, counted in grams
 
 TOOLS += FILAMENT_TOOLS
+from .photo_look import PHOTO_TOOLS  # noqa: E402 - what a place holds, from photos of it
+
+TOOLS += PHOTO_TOOLS
 from .collecting import catalog as _collecting  # noqa: E402 - the collections
 from .collecting.desk import inside as _collecting_inside, kept as _collecting_kept  # noqa: E402
 
