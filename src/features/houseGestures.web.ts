@@ -3,6 +3,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { useEffect, useRef } from 'react';
+import { getServerSync } from '../db/serverSync';
 import { useData } from '../db/provider';
 import type { ID } from '../db/types';
 import { tr } from '../i18n';
@@ -52,6 +53,7 @@ export function useHouseGestures(): void {
         { id: 'new', title: tr('Guardar un objeto', 'Add an item'), icon: 'plus', when: none, run: () => go('/add') },
         { id: 'scan', title: tr('Escanear una etiqueta', 'Scan a label'), icon: 'eye', when: none, run: () => go('/scan') },
         ...nav.map(([path, title]) => ({ id: `go${path}`, title, icon: 'go', when: none, run: () => go(path) })),
+        { id: 'collections', title: tr('Colecciones', 'Collections'), icon: 'go', when: none, run: () => window.location.assign(`${getServerSync()?.status.base || ''}/colecciones`) },
         { id: 'theme', title: tr('Cambiar entre claro y oscuro', 'Switch between light and dark'), icon: 'moon', when: none, run: () => { setTheme(themeName === 'dark' ? 'light' : 'dark'); } },
       ],
     });

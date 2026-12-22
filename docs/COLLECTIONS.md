@@ -35,6 +35,9 @@ remove or fix a box. Kafka reads the text (`ocr_image`) and the words of each bo
 series codes of the collection, letting some letters be wrong. Each box is `sure`, `maybe` or `no`; only what the person confirms
 is stored, with its crop as the photo of the copy. Without Kafka the boxes still work: type the numbers in reading order.
 
+Several photos can be chosen at once: they are read one after another, the strip under the photo shows how many pieces of each one are
+known, and those already read can be corrected in the meantime.
+
 `collection_photo` does the same with a file on this computer. With `add: true` it stores the sure ones and returns the rest.
 
 ## Lists

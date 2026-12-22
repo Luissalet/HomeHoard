@@ -19,7 +19,7 @@ import { ShellContext } from './Page';
 type IconName = keyof typeof Ionicons.glyphMap;
 const DAILY: [string, string, IconName][] = [['/', tr('Casa', 'Home'), 'home-outline'], ['/search', tr('Buscar', 'Search'), 'search-outline'], ['/plan', tr('Plano', 'Plan'), 'map-outline'], ['/maintenance', tr('Mantenimiento', 'Maintenance'), 'construct-outline']];
 const REST: [string, string, IconName][] = [['/kits', tr('Kits y equipo', 'Kits and gear'), 'bag-handle-outline'], ['/loans', tr('Préstamos', 'Loans'), 'swap-horizontal-outline'], ['/restock', tr('Reposición', 'Restock'), 'basket-outline'],
-  ['/deliveries', tr('Recepciones', 'Deliveries'), 'cube-outline'], ['/warranties', tr('Garantías', 'Warranties'), 'shield-checkmark-outline'], ['/settings', tr('Ajustes', 'Settings'), 'options-outline']];
+  ['/deliveries', tr('Recepciones', 'Deliveries'), 'cube-outline'], ['/warranties', tr('Garantías', 'Warranties'), 'shield-checkmark-outline'], ['/colecciones', tr('Colecciones', 'Collections'), 'albums-outline'], ['/settings', tr('Ajustes', 'Settings'), 'options-outline']];
 
 function SideRow({ icon, label, count, on, onPress, depth = 0, open, onToggle, mark }: {
   icon: IconName; label: string; count?: number; on: boolean; onPress: () => void; depth?: number; open?: boolean; onToggle?: () => void; mark?: object;
@@ -98,11 +98,13 @@ function HouseTree({ go, path }: { go: (path: string) => void; path: string }) {
 function Side({ onGo }: { onGo?: () => void }) {
   const router = useRouter();
   const path = usePathname();
-  const go = (to: string) => { onGo?.(); if (to !== path) router.push(to as never); };
+  const sync = useSyncStatus();
+  const served = (to: string) => to === '/colecciones';   // la sirve el ordenador, fuera de esta app: sin él no hay página que abrir
+  const go = (to: string) => { onGo?.(); if (served(to)) window.location.assign(`${sync.base || ''}${to}`); else if (to !== path) router.push(to as never); };
   const on = (to: string) => (to === '/' ? path === '/' : path.startsWith(to));
   return (
     <ScrollView contentContainerStyle={styles.sideList}>
-      {[...DAILY, ...REST].map(([to, label, icon]) => <SideRow key={to} icon={icon} label={label} on={on(to)} onPress={() => go(to)} />)}
+      {[...DAILY, ...REST].filter(([to]) => !served(to) || (Platform.OS === 'web' && sync.mode === 'online')).map(([to, label, icon]) => <SideRow key={to} icon={icon} label={label} on={on(to)} onPress={() => go(to)} />)}
       <HouseTree go={go} path={path} />
     </ScrollView>
   );
