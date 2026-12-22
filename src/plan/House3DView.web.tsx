@@ -54,7 +54,7 @@ export function House3DView({ focusItemId, onShowPlan }: House3DProps) {
   return React.createElement('iframe', {
     key: src,
     src,
-    title: 'Casa en 3D',
+    title: tr('Casa en 3D', 'House in 3D'),
     allow: 'fullscreen',
     style: { border: 0, width: '100%', height: '100%', display: 'block', backgroundColor: colors.bg },
   });

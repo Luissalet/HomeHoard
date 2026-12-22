@@ -29,7 +29,7 @@ let turn = 0, pageAt = 0, result = null;
 
 // ------------------------------------------------------------------ la página
 document.documentElement.lang = lang;
-document.title = `${X.title} · HomeHoard`;
+document.title = `${X.title}, HomeHoard`;
 $('app').innerHTML = `<header class="top"><a href="/" class="button" aria-label="${X.back}">${icon('back')}</a><h1>${X.title}</h1><button type="button" id="phone-button">${icon('scan')}<span id="phone-state"></span></button></header>
 <div class="work">
   <section class="choose" aria-label="${X.find}">
