@@ -13,7 +13,7 @@ export default function ScanScreen() {
   const router = useRouter();
   const data = useData();
   const [permission, requestPermission] = useCameraPermissions();
-  const [message, setMessage] = useState('Apunta a una etiqueta de HomeHoard.');
+  const [message, setMessage] = useState(tr('Apunta a una etiqueta de HomeHoard.', 'Point at a HomeHoard label.'));
   const busy = useRef(false);
   const sync = useSyncStatus();
   // Con el servidor delante, su lector entiende todas las etiquetas, también las pequeñas.
@@ -31,7 +31,7 @@ export default function ScanScreen() {
       }
       const label = parseLabel(raw);
       if (!label) {
-        setMessage('Este QR no es una etiqueta de HomeHoard.');
+        setMessage(tr('Este QR no es una etiqueta de HomeHoard.', 'This QR code is not a HomeHoard label.'));
         return;
       }
       const found = label.kind === 'container' ? await data.getContainer(label.id) : await data.getItem(label.id);

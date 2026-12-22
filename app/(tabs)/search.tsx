@@ -78,7 +78,7 @@ const searchText = {
     savedLoadError: 'Saved searches could not be loaded.',
     savedWriteError: 'The change could not be saved.',
     scan: 'Scan QR label',
-    favorites: 'Favorites',
+    favorites: 'Favourites',
     recent: 'Recent',
     showRecent: 'Show favorites and recent items',
     showAll: 'View all items',

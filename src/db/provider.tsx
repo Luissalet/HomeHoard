@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { tr } from '../i18n';
 import { colors, space, type } from '../theme';
 import { data } from './index';
 import type { DataSource } from './types';
@@ -61,7 +62,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
           </>
         ) : (
           <>
-            <Text style={styles.errTitle}>No se pudo abrir la base de datos</Text>
+            <Text style={styles.errTitle}>{tr('No se pudo abrir la base de datos', 'The database could not be opened')}</Text>
             <Text style={styles.dim}>{error}</Text>
           </>
         )}

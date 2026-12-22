@@ -14,7 +14,7 @@ import { formatDay, todayIso } from '../../src/features/dates';
 import { groupOf, type DueGroup } from '../../src/features/maintenanceCore';
 import { AddTaskSheet, DoneSheet, EditTaskSheet, GROUP_LABEL, TaskRow } from '../../src/features/MaintenanceSheets';
 import { kafkaStatus, runMirror, saveSettings } from '../../src/features/serverApi';
-import { tr } from '../../src/i18n';
+import { said, tr } from '../../src/i18n';
 import { colors, size, space, type } from '../../src/theme';
 import { Button, EmptyState } from '../../src/ui/components';
 import { Block, Dim, ListTitle, Page } from '../../src/ui/Page';
@@ -67,7 +67,7 @@ export default function MaintenanceScreen() {
 
   const mirrorOf = (id: string) => {
     const m = mirror.data?.mirror?.tasks?.[id];
-    return connected && mirror.data?.mirror?.enabled && m ? { ok: !!m.ok && !m.closed, error: m.error } : null;
+    return connected && mirror.data?.mirror?.enabled && mirror.data.kafka.reachable && m ? { ok: !!m.ok && !m.closed, error: m.error } : null;
   };
   const row = (t: MaintenanceWithTarget) => {
     const content = <TaskRow task={t} mirror={mirrorOf(t.id)} onDone={() => setDone(t)} onEdit={() => setEditing(t)} />;
@@ -89,7 +89,7 @@ export default function MaintenanceScreen() {
     try {
       const s = await runMirror();
       await mirror.refetch();
-      toast(s.mirror?.pending ? tr(`${s.mirror.pending} pendientes: ${s.kafka.message ?? 'Kafka no responde'}`, `${s.mirror.pending} pending: ${s.kafka.message ?? 'Kafka does not answer'}`) : tr('Avisos enviados a Kafka', 'Reminders sent to Kafka'));
+      toast(s.mirror?.pending ? tr(`${s.mirror.pending} pendientes: ${s.kafka.message ?? 'Kafka no responde'}`, `${s.mirror.pending} pending: ${said(s.kafka.message ?? 'Kafka does not answer')}`) : tr('Avisos enviados a Kafka', 'Reminders sent to Kafka'));
     } catch (e) {
       toast(e instanceof Error ? e.message : tr('No se pudo enviar', 'It could not be sent'));
     }
@@ -114,8 +114,7 @@ export default function MaintenanceScreen() {
                 <Text style={styles.rowTitle}>{tr('Avisar mediante Kafka', 'Remind through Kafka')}</Text>
                 <Toggle value={st?.settings.kafka_mirror ?? true} onChange={toggleMirror} label={tr('Avisar mediante Kafka', 'Remind through Kafka')} />
               </View>
-              <Dim>{tr('Cada tarea pasa a Kafka como plazo, con su base legal, y él avisa por sus canales.', 'Each task goes to Kafka as a deadline, with its legal basis, and it reminds you through its channels.')}</Dim>
-              {st ? <Dim>{st.kafka.reachable ? tr('Kafka responde.', 'Kafka answers.') : st.kafka.message ?? tr('Kafka no responde.', 'Kafka does not answer.')}{st.mirror ? tr(` ${st.mirror.mirrored} en Kafka, ${st.mirror.pending} pendientes.`, ` ${st.mirror.mirrored} in Kafka, ${st.mirror.pending} pending.`) : ''}</Dim>
+              {st ? <Dim>{st.kafka.reachable ? tr('Kafka responde.', 'Kafka answers.') : said(st.kafka.message ?? tr('Kafka no responde.', 'Kafka does not answer.'))}{st.mirror ? tr(` ${st.mirror.pending ? `${st.mirror.pending} ${st.mirror.pending === 1 ? 'tarea' : 'tareas'} sin enviar.` : `${st.mirror.mirrored} ${st.mirror.mirrored === 1 ? 'tarea avisada' : 'tareas avisadas'}.`}`, ` ${st.mirror.pending ? `${st.mirror.pending} not sent.` : `${st.mirror.mirrored} reminded.`}`) : ''}</Dim>
                 : mirror.error ? <Dim>{(mirror.error as Error).message}</Dim> : null}
               {st?.mirror?.pending ? <Button label={tr('Reintentar', 'Retry')} variant="ghost" onPress={retry} /> : null}
             </>

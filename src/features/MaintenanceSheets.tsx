@@ -45,7 +45,7 @@ export function TaskRow({ task, onDone, onEdit, showTarget = true, mirror }: {
   const every = now.every_months ?? now.every_days;
   const group = groupOf(task.next_due, todayIso());
   const when = task.paused ? tr('En pausa', 'Paused') : task.next_due ? `${formatDay(task.next_due)} (${relativeDue(task.next_due)})` : GROUP_LABEL[group];
-  const facts = [showTarget ? task.targetPath : null, every ? null : intervalText(task), BASIS_LABEL[task.basis], task.basis === 'law' ? task.legal_ref : null, mirror && !mirror.ok ? tr('sin enviar a Kafka', 'not sent to Kafka') : null].filter(Boolean).join(', ');
+  const facts = [showTarget ? task.targetPath : null, every ? null : intervalText(task), task.basis === 'law' ? `${tr('obligación legal', 'legal duty')}${task.legal_ref ? ` (${task.legal_ref})` : ''}` : task.basis === 'maker' ? tr('lo pide el fabricante', 'the maker asks for it') : null, mirror?.error ? tr('sin enviar a Kafka', 'not sent to Kafka') : null].filter(Boolean).join(', ');
   const due = now.next_due ? <Now change={now.next_due} style={styles.dim} /> : <Text style={[styles.dim, group === 'overdue' && !task.paused && { color: colors.danger }]} numberOfLines={1}>{when}</Text>;
   return (
     <Pressable onPress={onEdit} accessibilityRole="button" accessibilityLabel={tr(`Tarea ${task.title}`, `Task ${task.title}`)} style={styles.row} {...merge(thing('task', task.id, task.title, proposed('*', placeUri('task', task.id))), 'lookRow')}>

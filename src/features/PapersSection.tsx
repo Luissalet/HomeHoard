@@ -1,7 +1,7 @@
 // «Papeles» y «Manual» del objeto: documentos de Kafka's Hoard vinculados (factura, garantía, manual…), su garantía,
 // vincular uno existente, subir uno nuevo y buscar dentro de los manuales con cita de página. Todo pasa por el ordenador
 // y el Hoard Hub; cuando no están, se dice por qué.
-import { tr } from '../i18n';
+import { said, tr } from '../i18n';
 import { Ionicons } from '../ui/Icon';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import React, { useState } from 'react';
@@ -124,7 +124,7 @@ export function PapersSection({ itemId, itemName }: { itemId: ID; itemName: stri
   }
 
   const p = papers.data;
-  const kafkaProblem = p && !p.kafka.ok ? p.kafka.message : null;
+  const kafkaProblem = p && !p.kafka.ok ? said(p.kafka.message ?? '') : null;
   const docs = p?.documents ?? [];
   const warranty = p?.kafka_warranty;
 

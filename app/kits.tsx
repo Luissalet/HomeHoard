@@ -491,7 +491,6 @@ export default function KitsScreen() {
         <View {...proposed('name')}><Field label={tr('Nombre del kit', 'Kit name')}><Input accessibilityLabel={tr('Nombre del kit', 'Kit name')} value={name} onChangeText={setName} editable={editable} maxLength={160} placeholder={tr('Por ejemplo: equipo de fin de semana', 'For example: weekend gear')}/></Field><NowUnder change={now.name}/></View>
         <View {...proposed('note')}><Field label={tr('Notas', 'Notes')}><Input accessibilityLabel={tr('Notas del kit', 'Kit notes')} value={notes} onChangeText={setNotes} editable={editable} multiline placeholder={tr('Recordatorios para preparar este equipo', 'Reminders for preparing this gear')} style={{minHeight: 65}}/></Field><NowUnder change={now.note}/></View>
         <View style={styles.sectionHeading}><Text accessibilityRole="header" style={styles.section}>{tr('Objetos y cantidades', 'Items and quantities')}</Text><Text style={styles.help}>{requests.length ? kinds(requests.length) : ''}</Text></View>
-        {!requests.length && <Text style={styles.help}>{tr('Busca un objeto de tu inventario y añádelo a la lista.', 'Find an item in your inventory and add it to the list.')}</Text>}
         {requests.map(row => {
           const item = itemById.get(row.item_id);
           return <View key={row.item_id} style={styles.requestRow} {...proposed(`requests/${row.item_id}`)}>

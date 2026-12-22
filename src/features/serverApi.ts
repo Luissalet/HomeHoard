@@ -1,7 +1,7 @@
 // Llamadas de la web al servidor de HomeHoard (el ordenador): herramientas, Kafka y ajustes.
 // Solo funcionan cuando la web está conectada con el ordenador; si no, lanzan un error que se puede mostrar.
 import { getServerSync } from '../db/serverSync';
-import { tr } from '../i18n';
+import { said, tr } from '../i18n';
 import { FAMILY_OPEN_PATH } from './familyUri';
 
 export const OFFLINE_MESSAGE = tr('Disponible cuando el ordenador está encendido.', 'Available when the computer is on.');
@@ -32,7 +32,7 @@ async function request<T>(path: string, body?: unknown, timeoutMs = 60000): Prom
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
       const problem = data as { error?: string; code?: string };
-      throw new ServerError(problem.error || `Error ${res.status}`, problem.code);
+      throw new ServerError(said(problem.error || `Error ${res.status}`), problem.code);
     }
     return data as T;
   } catch (e) {

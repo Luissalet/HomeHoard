@@ -7,7 +7,7 @@ import { useData } from '../../src/db/provider';
 import { getServerSync, SERVER_URL } from '../../src/db/serverSync';
 import { SYNC_LABEL, useSyncStatus } from '../../src/db/useSync';
 import { discardRestoredPhotos, exportBackup, pickBackup, updateFaustus } from '../../src/features/backup';
-import { things, tr } from '../../src/i18n';
+import { said, things, tr } from '../../src/i18n';
 import { colors, setTheme, space, themeName, type ThemeName, type } from '../../src/theme';
 import { Field, Segmented } from '../../src/ui/form';
 import { Button, Chip, Input } from '../../src/ui/components';
@@ -80,7 +80,7 @@ export default function AjustesScreen() {
       const count = await updateFaustus(data);
       toast(tr(`Guardado en el ordenador: ${count} objetos`, `Saved on the computer: ${count} items`));
     } catch (error) {
-      toast(error instanceof Error ? error.message : tr('No se pudo actualizar Faustus', 'It could not be sent'));
+      toast(error instanceof Error ? said(error.message) : tr('No se pudo actualizar Faustus', 'It could not be sent'));
     }
   }
 
@@ -99,7 +99,7 @@ export default function AjustesScreen() {
     } catch (error) {
       await discardRestoredPhotos(bundle);
       toast(error instanceof Error && error.message.includes('espacio disponible')
-        ? error.message : tr('El archivo no es una copia válida de HomeHoard', 'The file is not a valid copy of this app'));
+        ? said(error.message) : tr('El archivo no es una copia válida de HomeHoard', 'The file is not a valid copy of this app'));
     }
   }
 
@@ -167,11 +167,9 @@ export default function AjustesScreen() {
             </> : <Dim>{tr('Exporta una copia, pásala al ordenador e impórtala en http://127.0.0.1:5196/importar.', 'Export a copy, move it to the computer and import it at http://127.0.0.1:5196/importar.')}</Dim>}
           </Block>
           <Block title={tr('Etiquetas para imprimir', 'Printed labels')}>
-            <Dim>{tr('Para cosas, cajones y habitaciones, en papel o en 3D. Al leerlas con el móvil sale su ficha.', 'For things, drawers and rooms, on paper or in 3D. Read them with the phone to see the item.')}</Dim>
             <Button label={tr('Hacer etiquetas', 'Make labels')} variant="ghost" onPress={() => page('/etiquetas')} />
           </Block>
           <Block title="Home Assistant">
-            <Dim>{tr('Estados, servicios y avisos de los aparatos de la casa.', 'States, services and alerts of the devices at home.')}</Dim>
             <Button label={tr('Conexión y reglas', 'Connection and rules')} variant="ghost" onPress={() => page('/homeassistant')} />
           </Block>
         </View>
