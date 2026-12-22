@@ -197,7 +197,7 @@ class BridgeTest(unittest.TestCase):
                             if wrapper and (Path(wrapper.exe()).resolve() != venv_python.resolve()
                                             or "fake_lifetime_app" not in wrapper.cmdline()):
                                 wrapper = None
-                            proc.kill_tree(pid, grace_s=0)
+                            proc.kill_tree(pid, created_at=created, grace_s=0)
                             if wrapper:
                                 # The Windows venv redirector inherits the log handle until it exits too.
                                 wrapper.wait(timeout=5)
