@@ -285,7 +285,7 @@ async function design(args, fault) {
     return;
   }
   const q = r.questions[0], p = r.part || { name: r.piece.title };
-  box.innerHTML = `<h3>${r.part ? L.designed : esc(r.piece.title)}</h3><ul class="list">${r.part ? partRow({ ...p, label: r.piece.title }, fault || 'none') : ''}</ul>${r.part ? '' : `<p class="muted">${esc(r.message)}</p>`}${r.reference ? `<p class="muted small">${esc(L.measuredWith(L.references[r.reference] || r.reference))}</p>` : ''}${q ? `<form data-form="answer" data-piece="${r.piece.id}" data-fault="${fault || ''}"><p>${esc(lang === 'en' ? q.en : q.es)}</p>${answer(q)}</form>` : ''}${button('design-again', L.otherPart, '', '', `data-fault="${fault || ''}"`)}`;
+  box.innerHTML = `<h3>${r.part ? L.designed : esc(r.piece.title)}</h3>${p.thumb ? `<img class="made-picture" src="${p.thumb}" alt="${esc(r.piece.title)}">` : ''}<ul class="list">${r.part ? partRow({ ...p, thumb: '', label: r.piece.title }, fault || 'none') : ''}</ul>${r.part ? '' : `<p class="muted">${esc(r.message)}</p>`}${r.reference ? `<p class="muted small">${esc(L.measuredWith(L.references[r.reference] || r.reference))}</p>` : ''}${q ? `<form data-form="answer" data-piece="${r.piece.id}" data-fault="${fault || ''}"><p>${esc(lang === 'en' ? q.en : q.es)}</p>${answer(q)}</form>` : ''}${button('design-again', L.otherPart, '', '', `data-fault="${fault || ''}"`)}`;
   if (r.part && !seen.parts.some((x) => x.ref === p.ref)) seen.parts.push({ ...p, label: r.piece.title });
   if (r.part) document.querySelectorAll('#part-hits > .muted').forEach((x) => x.remove());   // "library off" and the like, no longer true
 }

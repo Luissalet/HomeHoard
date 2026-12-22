@@ -529,7 +529,9 @@ def _design(ctx: T.Ctx, item: dict[str, Any], a: dict[str, Any]) -> dict[str, An
     model = kept["library"]
     ref = f"hoard://vulcan/model/{model['id']}"
     row = _link_part(ctx, item, ref, piece["title"])
-    out["part"] = {**_part_out(row), **{k: model.get(k) for k in ("size_mm", "grams", "minutes")}}
+    seen = _vulcan(ctx, "made_for_list", {"ref": uri, "models": [model["id"]], "thumbs": True})      # its picture: the phone cannot reach Vulcan
+    live = next((m for m in seen.get("models") or [] if isinstance(m, dict) and m.get("ref") == ref), {}) if seen["ok"] else {}
+    out["part"] = {**_part_out(row), "thumb": live.get("thumb"), **{k: model.get(k) for k in ("size_mm", "grams", "minutes")}}
     if fault_id and not piece_id:
         _fault_step(ctx, fault_id, "designed", piece["title"], ref=ref, part_ref=ref, part_name=piece["title"])
     return out

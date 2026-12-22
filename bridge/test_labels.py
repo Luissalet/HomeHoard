@@ -190,6 +190,7 @@ class LabelTest(unittest.TestCase):
         fault = self.call("home_faults", action="open", item="washer", title="Tapa del filtro rota")["fault"]
         made = self.call("home_item_parts", action="design", item="washer", text="tapa de 62 x 48 mm", fault=fault["id"])
         self.assertEqual((made["ok"], made["part"]["ref"], made["part"]["grams"], made["questions"][0]["id"]), (True, "hoard://vulcan/model/21", 9.6, "tabs"))
+        self.assertEqual([a["models"] for _, t, a in self.vulcan.calls if t == "made_for_list" and a.get("models")], [[21]])   # its picture, to see it before printing
         asked = next(a for _, t, a in self.vulcan.calls if t == "heron_piece_from_text")
         self.assertTrue(asked["origin"].startswith("hoard://homehoard/item/") and asked["origin_title"])
         self.call("home_item_parts", action="design", item="washer", piece=made["piece"]["id"], params={"tabs": 2}, fault=fault["id"])
