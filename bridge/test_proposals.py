@@ -58,6 +58,19 @@ class ProposalsTest(unittest.TestCase):
                           Authorization=f"Bearer {self.app.token}", **{"X-Agent-Id": "faustus"})
         self.assertIn("/task/", self.http(f"/api/family/proposals/{added['proposal']['id']}")["uri"])
 
+    def test_of_two_boxes_called_the_same_the_proposed_one_gets_the_object(self):
+        self.app.store.merge({"containers": [{"id": "c2", "room_id": "r", "name": "Estantería", "created_at": 5, "updated_at": 5}]})
+        move = lambda place: self.http("/api/agent/call", {"name": "home_move_item", "arguments": {"item": "lamp", "location": place}, "reason": "Ordenar", "mode": "propose"},  # noqa: E731
+                                       Authorization=f"Bearer {self.app.token}", **{"X-Agent-Id": "faustus"})
+        made = move("c2")
+        self.http(f"/api/family/proposals/{made['proposal']['id']}/decide", {"keep": "all"})
+        self.assertEqual(self.place("lamp"), "c2")
+        again = move("c")
+        self.http(f"/api/family/proposals/{again['proposal']['id']}/decide", {"keep": "all"})
+        self.assertEqual(self.place("lamp"), "c")
+        self.http(f"/api/family/proposals/{again['proposal']['id']}/undo", {})
+        self.assertEqual(self.place("lamp"), "c2")
+
     def test_some_are_kept_some_discarded_and_one_taken_back(self):
         opened = self.agent("proposal_open", uri="hoard://homehoard/room/r", request="Ordena el trastero")
         version = self.app.store.info()["version"]

@@ -42,14 +42,29 @@ def _live(ctx: T.Ctx, table: str, rid: str) -> Optional[dict[str, Any]]:
     return row if row and row.get("deleted_at") is None else None
 
 
+def _places(p: dict[str, Any]) -> dict[str, str]:
+    """Each room and piece of furniture by its path. Two boxes called the same in a room are told apart by a number, so that what
+    is kept goes to the one that was proposed."""
+    rows = [(room, T._room_path(p, room)) for room in p["rooms"].values()]
+    rows += [(box, T._item_path(p, {"room_id": box.get("room_id"), "container_id": box["id"]})) for box in p["containers"].values()]
+    out, used = {"": ""}, {path for _, path in rows}
+    given: set[str] = set()
+    for row, path in sorted(rows, key=lambda x: (x[0].get("created_at") or 0, str(x[0]["id"]))):
+        name, n = path, 1
+        while name in given or (n > 1 and name in used):
+            n += 1
+            name = f"{path} ({n})"
+        given.add(name)
+        out[row["id"]] = name
+    return out
+
+
 def _place_of(ctx: T.Ctx, path: str) -> dict[str, Any]:
     p = T._paths(ctx)
-    for room in p["rooms"].values():
-        if T._room_path(p, room) == path:
-            return {"room_id": room["id"], "container_id": None}
-    for box in p["containers"].values():
-        if T._item_path(p, {"room_id": box.get("room_id"), "container_id": box["id"]}) == path:
-            return {"room_id": box.get("room_id"), "container_id": box["id"]}
+    found = next((rid for rid, place in _places(p).items() if place == path), None)
+    if found is not None:
+        box = p["containers"].get(found)
+        return {"room_id": box.get("room_id"), "container_id": found} if box else {"room_id": found or None, "container_id": None}
     raise AppError("not_found", f"Ya no existe el sitio «{path}».")
 
 
@@ -58,7 +73,8 @@ def load_item(ctx: T.Ctx, rid: str) -> Optional[dict[str, Any]]:
     if not item:
         return None
     p, card = T._paths(ctx), T.details_of(ctx, rid)
-    return {"name": item.get("name"), "place": T._item_path(p, item), "quantity": item.get("quantity", 1), "unit": item.get("stock_unit"), "note": item.get("description") or None,
+    place = _places(p).get(item.get("container_id") or item.get("room_id") or "") or T._item_path(p, item)
+    return {"name": item.get("name"), "place": place, "quantity": item.get("quantity", 1), "unit": item.get("stock_unit"), "note": item.get("description") or None,
             "tags": T._item_tags(p, rid), "favorite": bool(item.get("favorite")), "card": {k: card.get(k) for k in T.DETAIL_FIELDS}}
 
 
@@ -297,9 +313,8 @@ class HomeProposals:
         if not place:
             return found
         inside = {f"hoard://{APP_ID}/item/{i['id']}" for i in self.app.things._inside(T._paths(self.app.ctx), place.group(1), unquote(place.group(2)))}
-        ctx, kind, rid = self.app.ctx, place.group(1), unquote(place.group(2))
-        p, row = T._paths(ctx), ctx.store.get(kind + "s", rid) or {}
-        here = T._room_path(p, row) if kind == "room" else T._item_path(p, {"room_id": row.get("room_id"), "container_id": rid})
+        ctx, rid = self.app.ctx, unquote(place.group(2))
+        here = _places(T._paths(ctx)).get(rid, MISSING)
         have = {p["id"] for p in found["proposals"]}
         more = [p for p in self.core.list(status=status, limit=limit)["proposals"]
                 if p["id"] not in have and any(c["uri"] in inside or _goes(c) == here for c in self.core.get(p["id"], check=False)["changes"])]
