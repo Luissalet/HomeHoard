@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import React from 'react';
-import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { Tag } from '../db/types';
 import { thing } from '../features/houseMarks';
 import { colors, radius, space } from '../theme';
@@ -37,8 +37,8 @@ export function ItemRow({
   return (
     <Pressable
       onPress={onPress}
-      {...(id ? thing('item', id, title) : null)}
-      onLongPress={id && onMore && Platform.OS === 'web' ? undefined : onLongPress}
+      {...(id ? thing('item', id, title, false, Boolean(onLongPress)) : null)}
+      onLongPress={onLongPress}
       delayLongPress={300}
       accessibilityRole={selected === undefined ? undefined : 'checkbox'}
       accessibilityState={selected === undefined ? undefined : { checked: selected }}
