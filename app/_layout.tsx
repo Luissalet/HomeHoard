@@ -11,6 +11,7 @@ import { colors, fonts, isDark } from '../src/theme';
 import { PromptProvider } from '../src/ui/PromptProvider';
 import { SyncBanner } from '../src/ui/SyncBanner';
 import { ToastProvider } from '../src/ui/ToastProvider';
+import { useHouseDrop } from '../src/features/houseDrop';
 
 /** Web: la dirección `#/add?name=…&source_ref=…` (la que abren los demás Hoards tras una compra) abre el alta con esos datos. */
 function HashEntry() {
@@ -31,6 +32,11 @@ function HashEntry() {
   return null;
 }
 
+function HouseDrop() {
+  useHouseDrop();
+  return null;
+}
+
 export default function RootLayout() {
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
@@ -42,6 +48,7 @@ export default function RootLayout() {
                 <StatusBar style={isDark ? 'light' : 'dark'} />
                 <SyncBanner />
                 <HashEntry />
+                <HouseDrop />
                 <Stack
                   screenOptions={{
                     headerStyle: { backgroundColor: colors.bg },

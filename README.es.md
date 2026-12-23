@@ -63,6 +63,7 @@ HomeHoard sigue escuchando solo en este ordenador hasta que lo activas en **Hace
 **Plano y 3D**
 - En la casa en 3D, selecciona un objeto y pulsa **Existencias en el plano**. Los puntos numerados muestran la cantidad disponible para trasladar. La lista separa las reservas y préstamos e incluye las fichas fuera del plano. Pulsa una ubicación para acercarte o **Ver conjunto** para volver al grupo. Para mover una parte abre la ficha elegida y entra en **Por ubicación**. Solo se agrupan fichas del mismo material y unidad.
 - Plano SVG editable con habitaciones y muebles: zoom, arrastre, redimensionado por esquinas y ajuste a cuadrícula.
+- En la web, arrastra un objeto a una habitación o a un mueble para moverlo ahí, con deshacer.
 - En la web del ordenador, abre **Plano → 3D** o entra en `/casa3d`. Puedes ver el plano guardado desde fuera o caminar por dentro, buscar objetos, abrir sus fichas, editar puertas y ventanas y descargar un GLB. `home_3d_locate` devuelve la posición de la cámara y un enlace que abre la vista centrada en el objeto. `home_3d_export` guarda GLB u OBJ y puede enviar un OBJ a Vulcan's Hoard a través del Hub.
 
 **Electrodomésticos, garantías y papeles**
