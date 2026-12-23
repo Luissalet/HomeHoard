@@ -12,6 +12,7 @@ import { useToast } from '../ui/ToastProvider';
 import { SheetShell } from './CreateSheets';
 import { formatDay, msFromDay, readDay, relativeDue, todayIso } from './dates';
 import { BASIS_LABEL, groupOf, intervalText, MONTHS, suggestTemplates, templateSource, type DueGroup, type MaintenanceTemplate } from './maintenanceCore';
+import { thing } from './houseMarks';
 import { CATALOGUE, TEMPLATES } from './templates';
 
 export const GROUP_LABEL: Record<DueGroup, string> = { overdue: 'Vencido', month: 'Este mes', upcoming: 'Próximos', none: 'Sin fecha' };
@@ -35,7 +36,7 @@ export function TaskRow({ task, onDone, onEdit, showTarget = true, mirror }: {
 }) {
   const group = groupOf(task.next_due, todayIso());
   return (
-    <Pressable onPress={onEdit} accessibilityRole="button" accessibilityLabel={`Tarea ${task.title}`} style={({ pressed }) => [styles.row, pressed && { opacity: 0.75 }]}>
+    <Pressable {...thing('task', task.id, task.title)} onPress={onEdit} accessibilityRole="button" accessibilityLabel={`Tarea ${task.title}`} style={({ pressed }) => [styles.row, pressed && { opacity: 0.75 }]}>
       <View style={{ flex: 1, gap: 3 }}>
         <Text style={styles.rowTitle}>{task.title}</Text>
         {showTarget && task.targetPath ? <Text style={styles.dim} numberOfLines={1}>{task.targetPath}</Text> : null}

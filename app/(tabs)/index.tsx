@@ -13,6 +13,7 @@ import { seedInitialHome } from '../../src/db/seed';
 import { colors, fonts, radius, space } from '../../src/theme';
 import { useSyncStatus } from '../../src/db/useSync';
 import { ItemRow } from '../../src/ui/ItemRow';
+import { thing } from '../../src/features/houseMarks';
 import { usePrompt } from '../../src/ui/PromptProvider';
 import { useToast } from '../../src/ui/ToastProvider';
 
@@ -155,7 +156,7 @@ export default function InicioScreen() {
                 <Ionicons name="arrow-forward" size={17} color={colors.textDim} />
               </Pressable> : null}
               <View style={styles.sectionTop}><Text style={styles.sectionTitle}>Tus espacios</Text><Pressable onPress={() => router.push('/(tabs)/plan')}><Text style={styles.link}>Ver plano →</Text></Pressable></View>
-              {rooms.length ? <View style={styles.rooms}>{rooms.slice(0, 8).map(({ room, label }) => <Pressable key={room.id} accessibilityRole="button" style={styles.roomRow} onPress={() => router.push(`/room/${room.id}`)}><View style={styles.roomIcon}><Ionicons name="grid-outline" size={20} color={colors.accent} /></View><View style={{ flex: 1 }}><Text style={styles.roomName}>{room.name}</Text>{label !== room.name ? <Text style={styles.roomLocation}>{label}</Text> : null}</View><Ionicons name="chevron-forward" size={17} color={colors.textDim} /></Pressable>)}</View> : <Text style={styles.hint}>Aún no hay habitaciones. Añade una desde el plano.</Text>}
+              {rooms.length ? <View style={styles.rooms}>{rooms.slice(0, 8).map(({ room, label }) => <Pressable key={room.id} {...thing('room', room.id, room.name, true)} accessibilityRole="button" style={styles.roomRow} onPress={() => router.push(`/room/${room.id}`)}><View style={styles.roomIcon}><Ionicons name="grid-outline" size={20} color={colors.accent} /></View><View style={{ flex: 1 }}><Text style={styles.roomName}>{room.name}</Text>{label !== room.name ? <Text style={styles.roomLocation}>{label}</Text> : null}</View><Ionicons name="chevron-forward" size={17} color={colors.textDim} /></Pressable>)}</View> : <Text style={styles.hint}>Aún no hay habitaciones. Añade una desde el plano.</Text>}
               <Pressable accessibilityRole="button" style={styles.addAction} onPress={() => router.push('/add')}><Ionicons name="add-circle" size={23} color={colors.accent} /><Text style={styles.addText}>Guardar un objeto</Text><Ionicons name="arrow-forward" size={17} color={colors.accent} /></Pressable>
               <Pressable accessibilityRole="button" style={styles.addAction} onPress={() => router.push('/kits')}><Ionicons name="bag-handle-outline" size={23} color={colors.accent} /><Text style={styles.addText}>Preparar un kit</Text><Ionicons name="arrow-forward" size={17} color={colors.accent} /></Pressable>
               {collections.length ? (
@@ -182,7 +183,7 @@ export default function InicioScreen() {
             </View>
             <View style={[styles.secondaryColumn, width >= 850 && { flex: 1 }]}>
               <View style={styles.sectionTop}><Text style={styles.sectionTitle}>Últimos objetos</Text><Text style={styles.count}>{statsQ.data?.items ?? 0} en total</Text></View>
-              {recent.length ? recent.map((item) => <ItemRow key={item.id} title={item.name} subtitle={item.containerName ? `${item.roomName} › ${item.containerName}` : item.roomName} photoUri={item.photo_uri} quantity={item.quantity} onPress={() => router.push(`/item/${item.id}`)} />) : <View style={styles.emptyRecent}><Ionicons name="cube-outline" size={28} color={colors.accent} /><Text style={styles.emptyTitle}>Aún no hay objetos</Text><Text style={styles.hint}>Añade un objeto y anota dónde está. Aparecerá en esta lista.</Text></View>}
+              {recent.length ? recent.map((item) => <ItemRow key={item.id} id={item.id} title={item.name} subtitle={item.containerName ? `${item.roomName} › ${item.containerName}` : item.roomName} photoUri={item.photo_uri} quantity={item.quantity} onPress={() => router.push(`/item/${item.id}`)} />) : <View style={styles.emptyRecent}><Ionicons name="cube-outline" size={28} color={colors.accent} /><Text style={styles.emptyTitle}>Aún no hay objetos</Text><Text style={styles.hint}>Añade un objeto y anota dónde está. Aparecerá en esta lista.</Text></View>}
             </View>
           </View>
         </>

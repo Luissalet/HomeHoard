@@ -447,6 +447,7 @@ export default function BuscarScreen() {
               <Text style={styles.section}>{row.title}</Text>
             ) : (
               <ItemRow
+                id={row.item.id}
                 title={row.item.name}
                 subtitle={itemSubtitle(row.item, pathsQ.data?.[row.item.id])}
                 quantity={row.item.quantity}

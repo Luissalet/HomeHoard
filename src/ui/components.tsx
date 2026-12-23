@@ -78,14 +78,17 @@ export function NavRow({
   title,
   subtitle,
   onPress,
+  mark,
 }: {
   icon?: keyof typeof Ionicons.glyphMap;
   title: string;
   subtitle?: string;
   onPress: () => void;
+  /** Marcas de `thing()`. */
+  mark?: object;
 }) {
   return (
-    <Pressable onPress={onPress} style={({ pressed }) => [styles.navRow, pressed && { opacity: 0.7 }]}>
+    <Pressable {...mark} onPress={onPress} style={({ pressed }) => [styles.navRow, pressed && { opacity: 0.7 }]}>
       <View style={styles.navIcon}><Ionicons name={icon} size={21} color={colors.accent} /></View>
       <View style={{ flex: 1 }}>
         <Text style={styles.navTitle} numberOfLines={1}>

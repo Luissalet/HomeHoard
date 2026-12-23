@@ -14,6 +14,7 @@ import { PhotoInventory } from '../../src/features/PhotoLook';
 import { PublishDeliveryLocation } from '../../src/features/PublishDeliveryLocation';
 import { colors, space } from '../../src/theme';
 import { Button, NavRow, SectionTitle } from '../../src/ui/components';
+import { thing } from '../../src/features/houseMarks';
 import { ItemRow } from '../../src/ui/ItemRow';
 import { containerLineIcon, containerKindLabel } from '../../src/ui/kinds';
 import { useToast } from '../../src/ui/ToastProvider';
@@ -158,6 +159,7 @@ export default function ContainerScreen() {
             {children.map(({ c, count }) => (
               <NavRow
                 key={c.id}
+                mark={thing('container', c.id, c.name, true)}
                 icon={containerLineIcon(c.kind)}
                 title={c.name}
                 subtitle={`${c.name === containerKindLabel(c.kind) ? '' : `${containerKindLabel(c.kind)} · `}${count === 1 ? '1 objeto' : `${count} objetos`}`}
@@ -186,6 +188,7 @@ export default function ContainerScreen() {
           items.map((it) => (
             <ItemRow
               key={it.id}
+              id={it.id}
               title={it.name}
               quantity={it.quantity}
               photoUri={it.photo_uri}

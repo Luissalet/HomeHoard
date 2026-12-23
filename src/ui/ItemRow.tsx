@@ -1,11 +1,13 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import type { Tag } from '../db/types';
+import { thing } from '../features/houseMarks';
 import { colors, radius, space } from '../theme';
 
 export function ItemRow({
+  id,
   title,
   subtitle,
   quantity,
@@ -17,6 +19,8 @@ export function ItemRow({
   onMore,
   selected,
 }: {
+  /** Con él, la fila es esa cosa para los gestos de la familia. */
+  id?: string;
   title: string;
   subtitle?: string | null;
   quantity?: number;
@@ -33,7 +37,8 @@ export function ItemRow({
   return (
     <Pressable
       onPress={onPress}
-      onLongPress={onLongPress}
+      {...(id ? thing('item', id, title) : null)}
+      onLongPress={id && onMore && Platform.OS === 'web' ? undefined : onLongPress}
       delayLongPress={300}
       accessibilityRole={selected === undefined ? undefined : 'checkbox'}
       accessibilityState={selected === undefined ? undefined : { checked: selected }}

@@ -12,6 +12,7 @@ import { FamilyDetailState } from '../../src/features/FamilyDetailState';
 import { PhotoInventory } from '../../src/features/PhotoLook';
 import { PublishDeliveryLocation } from '../../src/features/PublishDeliveryLocation';
 import { colors, space } from '../../src/theme';
+import { thing } from '../../src/features/houseMarks';
 import { Button, NavRow, SectionTitle } from '../../src/ui/components';
 import { ItemRow } from '../../src/ui/ItemRow';
 import { containerLineIcon, containerKindLabel, roomKindLabel } from '../../src/ui/kinds';
@@ -129,6 +130,7 @@ export default function RoomScreen() {
           containers.map(({ c, count }) => (
             <NavRow
               key={c.id}
+              mark={thing('container', c.id, c.name, true)}
               icon={containerLineIcon(c.kind)}
               title={c.name}
               subtitle={`${c.name === containerKindLabel(c.kind) ? '' : `${containerKindLabel(c.kind)} · `}${count === 1 ? '1 objeto' : `${count} objetos`}`}
@@ -158,6 +160,7 @@ export default function RoomScreen() {
           loose.map((it) => (
             <ItemRow
               key={it.id}
+              id={it.id}
               title={it.name}
               quantity={it.quantity}
               photoUri={it.photo_uri}
