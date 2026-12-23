@@ -2,8 +2,9 @@ import { Ionicons } from '@expo/vector-icons';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { listPackingProgress } from '../../src/features/packingKits';
+import { getServerSync } from '../../src/db/serverSync';
 import { uiCall } from '../../src/features/serverApi';
 import { listSavedSearches } from '../../src/features/savedSearches';
 import { useData } from '../../src/db/provider';
@@ -29,6 +30,11 @@ export default function InicioScreen() {
   const resumeLabel = english ? 'Resume saved packing list' : 'Reanudar recogida guardada';
   const collectionsLabel = english ? 'Saved packing lists' : 'Recogidas guardadas';
   const inboxLabel = english ? 'To put away' : 'Por colocar';
+  // Páginas que sirve el ordenador: solo se ofrecen en la web conectada con él.
+  const computerPages = Platform.OS === 'web' && sync.mode === 'online' ? [
+    { path: '/colecciones', icon: 'albums-outline' as const, label: english ? 'Collections' : 'Colecciones' },
+    { path: '/etiquetas', icon: 'qr-code-outline' as const, label: english ? 'Labels' : 'Etiquetas' },
+  ] : [];
   const inbox = useQuery({
     queryKey: ['purchaseInbox', sync.version],
     enabled: sync.mode === 'online',
@@ -113,7 +119,7 @@ export default function InicioScreen() {
             <Pressable accessibilityRole="button" accessibilityLabel="Buscar objetos" style={styles.searchAction} onPress={() => router.push('/(tabs)/search')}><Ionicons name="search" size={23} color={colors.accent} /><Text style={styles.searchActionText}>Buscar objeto, habitación o mueble…</Text><Ionicons name="arrow-forward" size={18} color={colors.accent} /></Pressable>
           </View>
           <View style={[styles.main, width >= 850 && styles.mainWide]}>
-            <View style={styles.primaryColumn}>
+            <View style={[styles.primaryColumn, width >= 850 && { flex: 1.15 }]}>
               {savedSearches.data?.searches.length ? (
                 <View style={{ gap: space(2) }}>
                   <Text style={styles.sectionTitle}>{english ? 'Saved searches' : 'Búsquedas guardadas'}</Text>
@@ -165,8 +171,16 @@ export default function InicioScreen() {
               <Pressable accessibilityRole="button" accessibilityLabel={english ? 'Deliveries' : 'Recepciones'} style={styles.addAction} onPress={() => router.push('/deliveries')}><Ionicons name="cube-outline" size={23} color={colors.accent} /><Text style={styles.addText}>{english ? 'Deliveries' : 'Recepciones'}</Text><Ionicons name="arrow-forward" size={17} color={colors.textDim} /></Pressable>
               <Pressable accessibilityRole="button" accessibilityLabel={restockLabel} style={styles.addAction} onPress={() => router.push('/restock')}><Ionicons name="basket-outline" size={23} color={colors.accent} /><Text style={styles.addText}>{restockCount ? `${restockLabel} (${restockCount})` : restockLabel}</Text><Ionicons name="arrow-forward" size={17} color={colors.textDim} /></Pressable>
               <Pressable accessibilityRole="button" style={styles.addAction} onPress={() => router.push('/warranties')}><Ionicons name="calendar-outline" size={23} color={colors.accent} /><Text style={styles.addText}>Consultar garantías</Text><Ionicons name="arrow-forward" size={17} color={colors.accent} /></Pressable>
+              {computerPages.map((page) => (
+                <Pressable key={page.path} accessibilityRole="link" accessibilityLabel={page.label} style={styles.addAction}
+                  onPress={() => window.location.assign(getServerSync()!.url(page.path))}>
+                  <Ionicons name={page.icon} size={23} color={colors.accent} />
+                  <Text style={styles.addText}>{page.label}</Text>
+                  <Ionicons name="arrow-forward" size={17} color={colors.textDim} />
+                </Pressable>
+              ))}
             </View>
-            <View style={styles.secondaryColumn}>
+            <View style={[styles.secondaryColumn, width >= 850 && { flex: 1 }]}>
               <View style={styles.sectionTop}><Text style={styles.sectionTitle}>Últimos objetos</Text><Text style={styles.count}>{statsQ.data?.items ?? 0} en total</Text></View>
               {recent.length ? recent.map((item) => <ItemRow key={item.id} title={item.name} subtitle={item.containerName ? `${item.roomName} › ${item.containerName}` : item.roomName} photoUri={item.photo_uri} quantity={item.quantity} onPress={() => router.push(`/item/${item.id}`)} />) : <View style={styles.emptyRecent}><Ionicons name="cube-outline" size={28} color={colors.accent} /><Text style={styles.emptyTitle}>Aún no hay objetos</Text><Text style={styles.hint}>Añade un objeto y anota dónde está. Aparecerá en esta lista.</Text></View>}
             </View>
@@ -197,7 +211,7 @@ const styles = StyleSheet.create({
   exampleAction: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: space(2), paddingVertical: space(2) },
   exampleText: { color: colors.accent, fontWeight: '700' },
   main: { gap: space(8) }, mainWide: { flexDirection: 'row' },
-  primaryColumn: { flex: 1.15, gap: space(3) }, secondaryColumn: { flex: 1, gap: space(3) },
+  primaryColumn: { gap: space(3) }, secondaryColumn: { gap: space(3) },
   sectionTop: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
   sectionTitle: { color: colors.text, fontFamily: fonts.serif, fontSize: 22, fontWeight: '700' },
   link: { color: colors.accent, fontWeight: '700' }, count: { color: colors.textDim, fontSize: 13 },

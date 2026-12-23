@@ -13,7 +13,7 @@ The HomeHoard server (`python bridge/server.py`, loopback only, `127.0.0.1:5196`
 ## What it does
 
 **Inventory from photos**
-- **Inventory from photos**, in a room, a piece of furniture or a box, reads up to 8 photos with the vision model of this computer and proposes what is in them. The button **Photos** on the label page of a drawer or a room does the same on the phone.
+- **Inventory from photos**, in a room, a piece of furniture or a box, reads up to 8 photos with the vision model of this computer and proposes what is in them. On the computer it is the button **Inventory from photos** of the room or the furniture. The button **Photos** on the label page of a drawer or a room does the same on the phone.
 - New things come with their name, quantity, tags and their piece of the photo. What was written down in another place is proposed as a move, and what there is more of, as a new quantity. You keep or discard each one; nothing is saved before.
 - It also says what should be there and is not in the photos, leaving out what is on loan. Photos taken with the model off wait and are read when it is back.
 
@@ -39,7 +39,7 @@ The HomeHoard server (`python bridge/server.py`, loopback only, `127.0.0.1:5196`
 
 **Collections**
 
-- A collection has series, and each series its pieces: the ones at home and the ones that are missing. It opens at `/colecciones`, on the computer or on the phone.
+- A collection has series, and each series its pieces: the ones at home and the ones that are missing. It opens at `/colecciones`, on the computer or on the phone; the home screen of the connected web app has **Collections** and **Labels**.
 - **Album**: the pieces in order, with what is missing in its slot, the repeats and the offer that has been seen. **List**: a row per piece, sortable, with condition, place, cost and value.
 - **Import a list** from CSV, Excel, ODS or pasted text (“12 Name (version) x2”, with the series as headings). It recognises the columns, shows what is going to happen, and importing the same list again repeats nothing.
 - **Add pieces**, many at once: typing “12, 14, 20-27, two of 31” or “all except 3 and 40-44”, tapping the slots, scanning barcodes or with a photo of several. The photo is cropped by itself, Kafka reads the text on this computer and each crop is compared with the list; several photos can be chosen at once and are read one after another while the first ones are reviewed. Everything is confirmed at a glance before it is saved.

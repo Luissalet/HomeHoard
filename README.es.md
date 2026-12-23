@@ -13,7 +13,7 @@ El servidor de HomeHoard (`python bridge/server.py`, solo en loopback, `127.0.0.
 ## Qué hace
 
 **Inventario con fotos**
-- **Inventariar con fotos**, en una habitación, un mueble o una caja, lee hasta 8 fotos con el modelo de visión de este ordenador y propone lo que hay en ellas. El botón **Fotos** de la página de la etiqueta de un cajón o una habitación hace lo mismo desde el móvil.
+- **Inventariar con fotos**, en una habitación, un mueble o una caja, lee hasta 8 fotos con el modelo de visión de este ordenador y propone lo que hay en ellas. En el ordenador es el botón de la habitación o del mueble. El botón **Fotos** de la página de la etiqueta de un cajón o una habitación hace lo mismo desde el móvil.
 - Lo nuevo viene con su nombre, su cantidad, sus etiquetas y su trozo de foto. Lo que estaba apuntado en otro sitio se propone como traslado, y aquello de lo que hay más, como cantidad nueva. Cada cosa se conserva o se descarta; antes no se guarda nada.
 - También dice qué debería estar y no sale en las fotos, sin contar lo prestado. Las fotos hechas con el modelo apagado esperan y se leen cuando vuelve.
 
@@ -39,7 +39,7 @@ El servidor de HomeHoard (`python bridge/server.py`, solo en loopback, `127.0.0.
 
 **Colecciones**
 
-- Una colección tiene series, y cada serie sus piezas: las que están en casa y las que faltan. Se abre en `/colecciones`, en el ordenador o en el móvil.
+- Una colección tiene series, y cada serie sus piezas: las que están en casa y las que faltan. Se abre en `/colecciones`, en el ordenador o en el móvil; la pantalla de inicio de la web conectada tiene **Colecciones** y **Etiquetas**.
 - **Álbum**: las piezas en su orden, con lo que falta en su hueco, las repetidas y la oferta que se haya visto. **Lista**: una fila por pieza, ordenable, con estado, sitio, coste y valor.
 - **Importar una lista** desde CSV, Excel, ODS o texto pegado («12 Nombre (versión) x2», con las series como títulos). Reconoce las columnas, enseña qué va a pasar y volver a importar la misma lista no repite nada.
 - **Meter piezas** muchas a la vez: escribiendo «12, 14, 20-27, dos del 31» o «todas menos 3 y 40-44», tocando los huecos, leyendo códigos de barras o con una foto de varias. La foto se recorta sola, Kafka lee el texto en este ordenador y cada recorte se compara con la lista; se pueden elegir varias fotos a la vez y se leen una detrás de otra mientras se repasan las primeras. Se confirma todo de un vistazo antes de guardar.

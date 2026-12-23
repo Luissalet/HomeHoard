@@ -10,6 +10,7 @@ import { printLabel } from '../../src/features/qrLabels';
 import { useItemActions } from '../../src/features/ItemActionsSheet';
 import { FamilyArrival } from '../../src/features/FamilyArrival';
 import { FamilyDetailState } from '../../src/features/FamilyDetailState';
+import { PhotoInventory } from '../../src/features/PhotoLook';
 import { PublishDeliveryLocation } from '../../src/features/PublishDeliveryLocation';
 import { colors, space } from '../../src/theme';
 import { Button, NavRow, SectionTitle } from '../../src/ui/components';
@@ -149,6 +150,7 @@ export default function ContainerScreen() {
           </View>
         </View>
         <Button label="Imprimir etiqueta QR" variant="ghost" onPress={printContainerLabel} />
+        <PhotoInventory key={`photos-${id}`} kind="container" id={id} name={container.name} />
 
         {children.length ? (
           <>

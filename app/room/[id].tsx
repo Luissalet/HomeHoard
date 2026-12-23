@@ -9,6 +9,7 @@ import { MaintenanceBlock } from '../../src/features/MaintenanceBlock';
 import { useItemActions } from '../../src/features/ItemActionsSheet';
 import { FamilyArrival } from '../../src/features/FamilyArrival';
 import { FamilyDetailState } from '../../src/features/FamilyDetailState';
+import { PhotoInventory } from '../../src/features/PhotoLook';
 import { PublishDeliveryLocation } from '../../src/features/PublishDeliveryLocation';
 import { colors, space } from '../../src/theme';
 import { Button, NavRow, SectionTitle } from '../../src/ui/components';
@@ -120,6 +121,8 @@ export default function RoomScreen() {
             <Button label="＋ Objeto" onPress={() => router.push({ pathname: '/add', params: { roomId: id } })} />
           </View>
         </View>
+
+        <PhotoInventory key={id} kind="room" id={id} name={room.name} />
 
         <SectionTitle>Muebles</SectionTitle>
         {containers.length ? (

@@ -43,6 +43,9 @@ async function request<T>(path: string, body?: unknown, timeoutMs = 60000): Prom
   }
 }
 
+export const serverCall = request;
+export const serverUrl = (path: string): string => base() + path;
+
 /** Antes de pedir algo al ordenador sobre un objeto, que tenga los últimos cambios de esta web. */
 export async function flushLocal(): Promise<void> {
   await getServerSync()?.pushNow();
