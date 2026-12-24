@@ -38,6 +38,12 @@ interface DragState {
   roomOfContainer?: Room;
 }
 
+/** A name cut to the width it is drawn on, so neighbours never write over each other. */
+function fit(name: string, width: number, size: number): string {
+  const room = Math.max(4, Math.floor(width / (size * 0.56)));
+  return name.length <= room ? name : `${name.slice(0, room - 1).trimEnd()}…`;
+}
+
 export function FloorPlanView({
   plan,
   roomCounts,
@@ -314,7 +320,7 @@ export function FloorPlanView({
                 fontFamily="sans-serif"
                 textAnchor="middle"
               >
-                {room.name}
+                {fit(room.name, rect.width_cm, labelSize)}
               </SvgText>
               {count != null && !editable ? (
                 <SvgText
@@ -361,7 +367,7 @@ export function FloorPlanView({
                 fontFamily="sans-serif"
                 textAnchor="middle"
               >
-                {c.name}
+                {fit(c.name, rel.width_cm, Math.min(11 / scale, rel.height_cm * 0.32, rel.width_cm * 0.17))}
               </SvgText>
             </G>
           );
