@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import React from 'react';
-import { Pressable, StyleSheet, Text, TextInput, TextInputProps, View, ViewStyle } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, TextInput, TextInputProps, View, ViewStyle } from 'react-native';
 import { colors, radius, space } from '../theme';
 
 export function Card({
@@ -156,7 +156,8 @@ const styles = StyleSheet.create({
   fab: {
     position: 'absolute',
     right: space(5),
-    bottom: space(6),
+    // In the browser the assistant's round button sits in this corner: "+" stays above it.
+    bottom: Platform.OS === 'web' ? space(22) : space(6),
     width: 60,
     height: 60,
     borderRadius: 30,

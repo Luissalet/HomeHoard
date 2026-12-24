@@ -440,7 +440,7 @@ export default function BuscarScreen() {
           estimatedItemSize={72}
           keyExtractor={(r) => r.key}
           getItemType={(r) => r.type}
-          contentContainerStyle={{ padding: space(4) }}
+          contentContainerStyle={{ padding: space(4), paddingBottom: space(38) }}
           ItemSeparatorComponent={() => <View style={{ height: space(2) }} />}
           renderItem={({ item: row }) =>
             row.type === 'header' ? (

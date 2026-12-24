@@ -220,7 +220,7 @@ const styles = StyleSheet.create({
     paddingBottom: space(2),
   },
   editBannerText: { color: colors.textDim, fontSize: 12 },
-  planContent: { width: '100%', maxWidth: 920, alignSelf: 'center', paddingHorizontal: space(4), paddingBottom: space(20), gap: space(5) },
+  planContent: { width: '100%', maxWidth: 920, alignSelf: 'center', paddingHorizontal: space(4), paddingBottom: space(38), gap: space(5) },
   planFrame: { width: '100%', backgroundColor: colors.surface, borderRadius: radius.lg, overflow: 'hidden' },
   roomDirectory: { gap: space(1) },
   directoryTitle: { color: colors.text, fontSize: 21, fontWeight: '700', marginBottom: space(2) },
