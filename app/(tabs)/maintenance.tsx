@@ -15,6 +15,7 @@ import { colors, radius, space } from '../../src/theme';
 import { Button, Card, EmptyState, SectionTitle } from '../../src/ui/components';
 import { Segmented } from '../../src/ui/form';
 import { useToast } from '../../src/ui/ToastProvider';
+import { Proposals } from '../../src/features/Proposals';
 
 type View_ = 'date' | 'place';
 
@@ -96,6 +97,7 @@ export default function MaintenanceScreen() {
   const st = mirror.data;
   return (
     <ScrollView style={styles.wrap} contentContainerStyle={styles.content}>
+      <Proposals uri="hoard://homehoard/home/tasks" />
       <View style={styles.summary}>
         <Summary n={byGroup.overdue.length} label="vencidas" tone={colors.danger} />
         <Summary n={byGroup.month.length} label="este mes" tone={colors.warn} />

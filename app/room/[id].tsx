@@ -17,6 +17,7 @@ import { Button, NavRow, SectionTitle } from '../../src/ui/components';
 import { ItemRow } from '../../src/ui/ItemRow';
 import { containerLineIcon, containerKindLabel, roomKindLabel } from '../../src/ui/kinds';
 import { useToast } from '../../src/ui/ToastProvider';
+import { Proposals } from '../../src/features/Proposals';
 
 export default function RoomScreen() {
   const { id, from } = useLocalSearchParams<{ id: string; from?: string }>();
@@ -108,6 +109,7 @@ export default function RoomScreen() {
         }}
       />
       <ScrollView contentContainerStyle={styles.content}>
+        <Proposals uri={`hoard://homehoard/room/${encodeURIComponent(id)}`} />
         <FamilyArrival active={from === 'hoard'} title={room.name}>
           <Text style={styles.meta}>
             {roomKindLabel(room.kind)} · {total === 1 ? '1 objeto' : `${total} objetos`} en total

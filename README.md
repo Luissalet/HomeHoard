@@ -63,6 +63,7 @@ HomeHoard listens only on this computer until you turn it on in **Labels › Pho
 **Plan and 3D**
 - Select an object in the 3D house and choose **Stock on the plan**. Numbered markers show movable stock. The list includes reserved and loaned quantities and records outside the open plan. Select a location to focus it, or **See them all** to see the group again. To move part of the stock, open the selected record and choose **By location**. Only records for the same material and unit are grouped.
 - Editable SVG floor plan with rooms and furniture: zoom, drag, corner resizing, grid snapping.
+- The changes an agent leaves as a proposal wait on the page of the item, the room, the furniture, the maintenance or the home, to be kept or discarded one by one.
 - On the web, drag an item onto a room or a piece of furniture to move it there, with undo.
 - In the computer’s web app, open **Plan → 3D** or go to `/casa3d`. Look at the saved floor plan from outside or walk inside it, find objects, open their records, edit doors and windows, and download a GLB. `home_3d_locate` returns the camera position and a link that opens the view focused on the object. `home_3d_export` saves GLB or OBJ and can send an OBJ to Vulcan's Hoard through the Hub.
 

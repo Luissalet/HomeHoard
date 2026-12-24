@@ -19,6 +19,7 @@ import { Button } from '../../src/ui/components';
 import { useToast } from '../../src/ui/ToastProvider';
 import { purchaseReceipts } from '../../src/features/stockHandoffs';
 import { ItemDeliveryContext } from '../../src/features/ItemDeliveryContext';
+import { Proposals } from '../../src/features/Proposals';
 
 export default function ItemScreen() {
   const { id, from, delivery, line } = useLocalSearchParams<{ id: string; from?: string; delivery?: string; line?: string }>();
@@ -108,6 +109,7 @@ export default function ItemScreen() {
         }}
       />
 
+      <Proposals uri={`hoard://homehoard/item/${encodeURIComponent(id)}`} />
       <FamilyArrival active={from === 'hoard'} title={item.name}>
         {/* Ruta clicable: toca para saltar a la habitación o al mueble */}
         <View style={styles.crumbs}>

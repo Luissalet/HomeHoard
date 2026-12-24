@@ -18,6 +18,7 @@ import { thing } from '../../src/features/houseMarks';
 import { ItemRow } from '../../src/ui/ItemRow';
 import { containerLineIcon, containerKindLabel } from '../../src/ui/kinds';
 import { useToast } from '../../src/ui/ToastProvider';
+import { Proposals } from '../../src/features/Proposals';
 
 export default function ContainerScreen() {
   const { id, from } = useLocalSearchParams<{ id: string; from?: string }>();
@@ -116,6 +117,7 @@ export default function ContainerScreen() {
         }}
       />
       <ScrollView contentContainerStyle={styles.content}>
+        <Proposals uri={`hoard://homehoard/container/${encodeURIComponent(id)}`} />
         <FamilyArrival active={from === 'hoard'} title={container.name}>
           {/* Migas de pan */}
           <View style={styles.crumbs}>

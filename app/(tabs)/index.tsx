@@ -16,6 +16,7 @@ import { ItemRow } from '../../src/ui/ItemRow';
 import { thing } from '../../src/features/houseMarks';
 import { usePrompt } from '../../src/ui/PromptProvider';
 import { useToast } from '../../src/ui/ToastProvider';
+import { Proposals } from '../../src/features/Proposals';
 
 export default function InicioScreen() {
   const data = useData();
@@ -115,6 +116,7 @@ export default function InicioScreen() {
       ) : (
         <>
           {isDemo ? <View style={styles.demoBanner}><Text style={styles.demoText}>{pureDemo ? 'Esta es una casa de ejemplo con objetos ficticios.' : 'Esta casa todavía contiene los objetos de ejemplo. También hay objetos añadidos: guarda una copia antes de empezar de cero.'}</Text>{pureDemo ? (confirmDemoReset ? <><Pressable onPress={clearDemo}><Text style={styles.demoLink}>Sí, empezar de cero</Text></Pressable><Pressable onPress={() => setConfirmDemoReset(false)}><Text style={styles.demoLink}>Cancelar</Text></Pressable></> : <Pressable onPress={() => setConfirmDemoReset(true)}><Text style={styles.demoLink}>Empezar con mi casa</Text></Pressable>) : null}</View> : null}
+          <Proposals uri={`hoard://homehoard/home/${encodeURIComponent(home.id)}`} />
           <View style={styles.hero}>
             <View><Text style={styles.heroTitle}>{home.name}</Text><Text style={styles.heroText}>Busca un objeto por nombre, etiqueta o sitio y ve a su ubicación.</Text></View>
             <Pressable accessibilityRole="button" accessibilityLabel="Buscar objetos" style={styles.searchAction} onPress={() => router.push('/(tabs)/search')}><Ionicons name="search" size={23} color={colors.accent} /><Text style={styles.searchActionText}>Buscar objeto, habitación o mueble…</Text><Ionicons name="arrow-forward" size={18} color={colors.accent} /></Pressable>
