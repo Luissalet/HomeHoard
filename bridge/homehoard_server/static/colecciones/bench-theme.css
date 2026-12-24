@@ -1,0 +1,27 @@
+/* The collections are drawn with the parts of bench-parts.css: here they wear the colours, the letter and the flat surfaces of
+   HomeHoard, dark or light as chosen in Settings (src/theme.ts). */
+html[data-hoard-app=homehoard][data-theme=light]:root {
+  --hoard-deep: #f6f3eb; --hoard-sunken: #ece8de; --hoard-surface: #fffefa; --hoard-elevated: #ece8de; --hoard-hover: #e3dfd3;
+  --hoard-border: #d9d5c9; --hoard-border-hover: #b9b4a5; --hoard-text: #182a24; --hoard-text-muted: #3f5048; --hoard-text-dim: #52635a;
+  --hoard-accent: #1d6450; --hoard-accent-strong: #16523f; --hoard-accent-dim: #16523f; --hoard-accent-ink: #ffffff; --hoard-accent-soft: rgba(29, 100, 80, 0.14);
+}
+html[data-hoard-app=homehoard]:root {
+  --hoard-pozo: var(--hoard-sunken); --hoard-campo: var(--hoard-sunken); --hoard-base: var(--hoard-deep); --hoard-alza: var(--hoard-surface);
+  --hoard-tecla: var(--hoard-elevated); --hoard-tecla-alta: var(--hoard-hover); --hoard-tecla-baja: var(--hoard-surface);
+  --hoard-pasar: var(--hoard-elevated); --hoard-elegido: var(--hoard-hover); --hoard-canto: var(--hoard-surface);
+  --hoard-cristal: var(--hoard-surface); --hoard-cristal-denso: var(--hoard-surface); --hoard-grano: none; --hoard-fondo: none;
+  --hoard-desenfoque: none; --hoard-desenfoque-denso: none; --hoard-desenfoque-barra: none;
+  --hoard-tinta: var(--hoard-text); --hoard-tinta-2: var(--hoard-text-muted); --hoard-tinta-3: var(--hoard-text-dim);
+  --hoard-linea: var(--hoard-border); --hoard-linea-suave: var(--hoard-border); --hoard-borde: var(--hoard-border);
+  --hoard-filo: transparent; --hoard-filo-alto: transparent; --hoard-filo-vivo: var(--hoard-border-hover);
+  --hoard-acento: var(--hoard-accent); --hoard-acento-alto: var(--hoard-accent-strong); --hoard-acento-bajo: var(--hoard-accent-dim);
+  --hoard-acento-tinta: var(--hoard-accent); --hoard-sobre-acento: var(--hoard-accent-ink); --hoard-luz: none; --hoard-acento-velo: var(--hoard-accent-soft); --hoard-tono: var(--hoard-accent);
+  --hoard-r2: var(--hoard-radius); --hoard-r3: var(--hoard-radius); --hoard-alto: 32px;
+  --hoard-sans: var(--hoard-font-sans); --hoard-serif: var(--hoard-font-serif);
+}
+html[data-hoard-app=homehoard] body.h { background: var(--hoard-deep); }
+html[data-hoard-app=homehoard] :is(.h-panel, .h-suelto, .h-barra, .h-barra.h-arriba, .h-barra.h-abajo) { --hoard-tinta-2: var(--hoard-text-muted); --hoard-tinta-3: var(--hoard-text-dim); --hoard-elegido: var(--hoard-hover); background: var(--hoard-surface); box-shadow: none; }
+html[data-hoard-app=homehoard] .h-btn:not(.h-btn-0, .h-btn-1) { background: var(--hoard-elevated); box-shadow: inset 0 0 0 1px var(--hoard-border); }
+html[data-hoard-app=homehoard] .h-btn:not(.h-btn-0, .h-btn-1, [disabled]):hover { background: var(--hoard-hover); box-shadow: inset 0 0 0 1px var(--hoard-border-hover); }
+html[data-hoard-app=homehoard] .h-btn-1:not(.h-btn-0, [disabled]) { background: var(--hoard-accent); box-shadow: none; }
+html[data-hoard-app=homehoard] .h-btn-1:not(.h-btn-0, [disabled]):hover { background: var(--hoard-accent-strong); box-shadow: none; }
