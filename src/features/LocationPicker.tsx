@@ -6,6 +6,7 @@ import { useData } from '../db/provider';
 import type { Container, RoomChoice } from '../db/types';
 import { colors, radius, space } from '../theme';
 import { containerLineIcon, roomLineIcon } from '../ui/kinds';
+import { english } from '../i18n';
 
 export interface LocationValue {
   roomId: string | null;
@@ -19,7 +20,7 @@ export function LocationPicker({
   roomOptionLabel,
   openOnMount = false,
   onDismiss,
-  language = 'es',
+  language = english ? 'en' : 'es',
 }: {
   value: LocationValue;
   onChange: (v: LocationValue) => void;
