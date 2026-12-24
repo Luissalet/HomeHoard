@@ -5,8 +5,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
-import React, { createContext, useCallback, useContext, useState } from 'react';
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useData } from '../db/provider';
 import type { ID } from '../db/types';
 import { colors, radius, space } from '../theme';
@@ -50,6 +50,25 @@ function Sheet({ itemId, onClose }: { itemId: ID; onClose: () => void }) {
   });
 
   const item = q.data;
+
+  // In the browser the finger that opened the sheet by holding lifts over it, and that
+  // release arrives as a click: it must neither close the sheet nor press one of its buttons.
+  useEffect(() => {
+    if (Platform.OS !== 'web') return undefined;
+    let pressed = false;
+    const down = () => { pressed = true; };
+    const click = (e: MouseEvent) => {
+      if (pressed || e.detail === 0) return;
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    document.addEventListener('pointerdown', down, true);
+    document.addEventListener('click', click, true);
+    return () => {
+      document.removeEventListener('pointerdown', down, true);
+      document.removeEventListener('click', click, true);
+    };
+  }, []);
 
   const refreshAll = () => qc.invalidateQueries();
 
